@@ -1,0 +1,164 @@
+export type HookEventName =
+  | 'SessionStart'
+  | 'SessionEnd'
+  | 'UserPromptSubmit'
+  | 'PreToolUse'
+  | 'PostToolUse'
+  | 'PostToolUseFailure'
+  | 'SubagentStart'
+  | 'SubagentStop'
+  | 'Notification'
+  | 'Stop';
+
+export type NodeStatus = 'running' | 'completed' | 'failed' | 'idle';
+
+export type EventSource = 'hook' | 'transcript' | 'simulator';
+
+export interface IncomingTelemetryEvent {
+  id?: string;
+  timestamp?: number;
+  sessionId: string;
+  eventName: HookEventName;
+  source?: EventSource;
+  cwd?: string;
+  projectName?: string;
+  agentId?: string;
+  parentAgentId?: string;
+  agentType?: string;
+  agentName?: string;
+  toolUseId?: string;
+  toolName?: string;
+  toolInput?: Record<string, unknown> | string;
+  toolOutput?: string;
+  error?: string;
+  prompt?: string;
+  message?: string;
+  model?: string;
+  tokens?: {
+    input?: number;
+    output?: number;
+    cacheRead?: number;
+    cacheWrite?: number;
+  };
+  durationMs?: number;
+  raw?: Record<string, unknown>;
+}
+
+export interface TelemetryEvent extends IncomingTelemetryEvent {
+  id: string;
+  timestamp: number;
+  source: EventSource;
+}
+
+export interface ToolExecutionNode {
+  id: string;
+  sessionId: string;
+  agentId: string;
+  toolName: string;
+  status: NodeStatus;
+  startedAt: number;
+  endedAt?: number;
+  durationMs?: number;
+  summary: string;
+  input?: Record<string, unknown> | string;
+  output?: string;
+  error?: string;
+}
+
+export interface AgentNode {
+  id: string;
+  sessionId: string;
+  parentAgentId: string | null;
+  name: string;
+  agentType: string;
+  role: 'main' | 'subagent';
+  status: NodeStatus;
+  startedAt: number;
+  endedAt?: number;
+  durationMs?: number;
+  prompt?: string;
+  lastMessage?: string;
+  model?: string;
+  toolIds: string[];
+  tokens: {
+    input: number;
+    output: number;
+    cacheRead: number;
+    cacheWrite: number;
+  };
+}
+
+export interface SessionState {
+  id: string;
+  projectName: string;
+  cwd?: string;
+  source: EventSource;
+  status: NodeStatus;
+  startedAt: number;
+  updatedAt: number;
+  endedAt?: number;
+  prompts: Array<{ id: string; text: string; timestamp: number }>;
+  agents: Record<string, AgentNode>;
+  tools: Record<string, ToolExecutionNode>;
+  events: TelemetryEvent[];
+}
+
+export interface ToolStat {
+  toolName: string;
+  count: number;
+  failed: number;
+  running: number;
+  avgDurationMs: number;
+  totalDurationMs: number;
+}
+
+export interface SessionMetrics {
+  totalAgents: number;
+  activeAgents: number;
+  totalTools: number;
+  runningTools: number;
+  failedTools: number;
+  successRate: number;
+  avgToolDurationMs: number;
+  totalInputTokens: number;
+  totalOutputTokens: number;
+  totalCacheReadTokens: number;
+  estimatedCostUsd: number;
+  toolStats: ToolStat[];
+}
+
+export interface HookStatusInfo {
+  settingsPath: string;
+  relayScriptPath: string;
+  installed: boolean;
+  configuredEvents: string[];
+  claudeProjectsDir: string;
+  claudeProjectsExists: boolean;
+  discoveredTranscripts: number;
+}
+
+export interface ServerSnapshotMessage {
+  type: 'snapshot';
+  sessions: SessionState[];
+  hookStatus: HookStatusInfo;
+  serverInfo: {
+    port: number;
+    version: string;
+    startedAt: number;
+  };
+}
+
+export interface ServerSessionUpdateMessage {
+  type: 'session_update';
+  session: SessionState;
+  latestEvent?: TelemetryEvent;
+}
+
+export interface ServerClearMessage {
+  type: 'cleared';
+}
+
+export type ServerWsMessage =
+  | ServerSnapshotMessage
+  | ServerSessionUpdateMessage
+  | ServerClearMessage;

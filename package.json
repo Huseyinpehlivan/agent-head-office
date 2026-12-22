@@ -1,0 +1,67 @@
+{
+  "name": "claude-pulse",
+  "version": "1.0.0",
+  "description": "Real-time visualizer and agent telemetry dashboard for Claude Code — live DAG flow graph, parallel Gantt timeline, and analytics charts.",
+  "type": "module",
+  "author": "HuseyinPehlivanDev",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/HuseyinPehlivanDev/claude-pulse.git"
+  },
+  "homepage": "https://github.com/HuseyinPehlivanDev/claude-pulse#readme",
+  "bugs": {
+    "url": "https://github.com/HuseyinPehlivanDev/claude-pulse/issues"
+  },
+  "keywords": [
+    "claude-code",
+    "claude",
+    "anthropic",
+    "ai-agents",
+    "subagents",
+    "visualizer",
+    "observability",
+    "dashboard",
+    "realtime",
+    "hooks"
+  ],
+  "bin": {
+    "claude-pulse": "./bin/claude-pulse.mjs"
+  },
+  "scripts": {
+    "dev": "tsx src/server/dev.ts",
+    "dev:server": "tsx watch src/server/index.ts",
+    "dev:client": "vite",
+    "build": "npm run build:client && npm run build:server",
+    "build:client": "vite build",
+    "build:server": "tsc -p tsconfig.server.json",
+    "start": "node dist/server/server/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "hooks:install": "node bin/claude-pulse.mjs init",
+    "hooks:uninstall": "node bin/claude-pulse.mjs uninstall",
+    "hooks:status": "node bin/claude-pulse.mjs status"
+  },
+  "dependencies": {
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "ws": "^8.18.2"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.7",
+    "@types/node": "^22.15.21",
+    "@types/react": "^19.1.5",
+    "@types/react-dom": "^19.1.5",
+    "@types/ws": "^8.18.1",
+    "@vitejs/plugin-react": "^4.5.0",
+    "tailwindcss": "^4.1.7",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "^3.1.4"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

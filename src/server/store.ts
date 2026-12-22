@@ -1,0 +1,510 @@
+import crypto from 'node:crypto';
+import path from 'node:path';
+import type {
+  AgentNode,
+  HookEventName,
+  IncomingTelemetryEvent,
+  SessionMetrics,
+  SessionState,
+  TelemetryEvent,
+  ToolExecutionNode,
+  ToolStat,
+} from '../shared/types.js';
+
+const MAX_EVENTS_PER_SESSION = 1500;
+const MAX_SESSIONS = 30;
+
+export function summarizeToolInput(toolName: string, input: Record<string, unknown> | string | undefined): string {
+  if (!input) return toolName;
+  if (typeof input === 'string') return truncate(input, 72);
+
+  const filePath =
+    (typeof input.file_path === 'string' && input.file_path) ||
+    (typeof input.path === 'string' && input.path) ||
+    (typeof input.notebook_path === 'string' && input.notebook_path);
+  if (filePath) {
+    const normalized = filePath.replace(/\\/g, '/');
+    const parts = normalized.split('/');
+    return truncate(parts.slice(-2).join('/'), 64);
+  }
+
+  if (typeof input.command === 'string') {
+    return truncate(input.command.trim(), 72);
+  }
+  if (typeof input.pattern === 'string') {
+    return truncate(`/${input.pattern}/`, 64);
+  }
+  if (typeof input.query === 'string') {
+    return truncate(input.query, 64);
+  }
+  if (typeof input.url === 'string') {
+    return truncate(input.url, 64);
+  }
+  if (typeof input.description === 'string') {
+    return truncate(input.description, 64);
+  }
+  if (typeof input.prompt === 'string') {
+    return truncate(input.prompt, 64);
+  }
+
+  const keys = Object.keys(input);
+  if (keys.length === 0) return toolName;
+  const firstVal = input[keys[0]];
+  return truncate(`${keys[0]}: ${typeof firstVal === 'string' ? firstVal : JSON.stringify(firstVal)}`, 64);
+}
+
+export function truncate(text: string, maxLen = 120): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, maxLen - 1)}…`;
+}
+
+export function normalizeHookPayload(raw: Record<string, unknown>): IncomingTelemetryEvent {
+  const hookName = String(
+    raw.hook_event_name ?? raw.eventName ?? raw.event ?? 'Notification'
+  ) as HookEventName;
+
+  const sessionId = String(raw.session_id ?? raw.sessionId ?? 'default-session');
+  const cwd = typeof raw.cwd === 'string' ? raw.cwd : undefined;
+  const projectName =
+    typeof raw.projectName === 'string'
+      ? raw.projectName
+      : cwd
+        ? path.basename(cwd)
+        : 'claude-session';
+
+  const toolInput =
+    (raw.tool_input as Record<string, unknown> | string | undefined) ??
+    (raw.toolInput as Record<string, unknown> | string | undefined);
+
+  const rawOutput = raw.tool_response ?? raw.toolOutput ?? raw.response;
+  let toolOutput: string | undefined;
+  if (typeof rawOutput === 'string') {
+    toolOutput = rawOutput.slice(0, 4000);
+  } else if (rawOutput && typeof rawOutput === 'object') {
+    toolOutput = JSON.stringify(rawOutput, null, 2).slice(0, 4000);
+  }
+
+  const rawError = raw.error ?? raw.tool_error;
+  const error = typeof rawError === 'string' ? rawError : rawError ? JSON.stringify(rawError) : undefined;
+
+  return {
+    id: typeof raw.id === 'string' ? raw.id : undefined,
+    timestamp: typeof raw.timestamp === 'number' ? raw.timestamp : Date.now(),
+    sessionId,
+    eventName: hookName,
+    source: (raw.source as IncomingTelemetryEvent['source']) ?? 'hook',
+    cwd,
+    projectName,
+    agentId:
+      typeof raw.agent_id === 'string'
+        ? raw.agent_id
+        : typeof raw.agentId === 'string'
+          ? raw.agentId
+          : undefined,
+    parentAgentId:
+      typeof raw.parent_agent_id === 'string'
+        ? raw.parent_agent_id
+        : typeof raw.parentAgentId === 'string'
+          ? raw.parentAgentId
+          : undefined,
+    agentType:
+      typeof raw.agent_type === 'string'
+        ? raw.agent_type
+        : typeof raw.agentType === 'string'
+          ? raw.agentType
+          : typeof raw.subagent_type === 'string'
+            ? raw.subagent_type
+            : undefined,
+    agentName:
+      typeof raw.agent_name === 'string'
+        ? raw.agent_name
+        : typeof raw.agentName === 'string'
+          ? raw.agentName
+          : undefined,
+    toolUseId:
+      typeof raw.tool_use_id === 'string'
+        ? raw.tool_use_id
+        : typeof raw.toolUseId === 'string'
+          ? raw.toolUseId
+          : undefined,
+    toolName:
+      typeof raw.tool_name === 'string'
+        ? raw.tool_name
+        : typeof raw.toolName === 'string'
+          ? raw.toolName
+          : undefined,
+    toolInput,
+    toolOutput,
+    error,
+    prompt:
+      typeof raw.prompt === 'string'
+        ? raw.prompt
+        : typeof raw.user_prompt === 'string'
+          ? raw.user_prompt
+          : undefined,
+    message:
+      typeof raw.message === 'string'
+        ? raw.message
+        : typeof raw.last_assistant_message === 'string'
+          ? raw.last_assistant_message
+          : undefined,
+    model: typeof raw.model === 'string' ? raw.model : undefined,
+    tokens: raw.tokens as IncomingTelemetryEvent['tokens'],
+    durationMs: typeof raw.durationMs === 'number' ? raw.durationMs : undefined,
+    raw,
+  };
+}
+
+export function computeSessionMetrics(session: SessionState): SessionMetrics {
+  const agents = Object.values(session.agents);
+  const tools = Object.values(session.tools);
+
+  const activeAgents = agents.filter((a) => a.status === 'running').length;
+  const runningTools = tools.filter((t) => t.status === 'running').length;
+  const failedTools = tools.filter((t) => t.status === 'failed').length;
+  const finishedTools = tools.filter((t) => t.status === 'completed' || t.status === 'failed');
+
+  const durations = finishedTools
+    .map((t) => t.durationMs ?? (t.endedAt ? Math.max(0, t.endedAt - t.startedAt) : 0))
+    .filter((d) => d >= 0);
+
+  const avgToolDurationMs =
+    durations.length > 0 ? Math.round(durations.reduce((sum, d) => sum + d, 0) / durations.length) : 0;
+
+  const successRate =
+    finishedTools.length > 0
+      ? Math.round(((finishedTools.length - failedTools) / finishedTools.length) * 1000) / 10
+      : 100;
+
+  let totalInputTokens = 0;
+  let totalOutputTokens = 0;
+  let totalCacheReadTokens = 0;
+  for (const agent of agents) {
+    totalInputTokens += agent.tokens.input;
+    totalOutputTokens += agent.tokens.output;
+    totalCacheReadTokens += agent.tokens.cacheRead;
+  }
+
+  // Approximate Sonnet 4 pricing for local visibility ($3/M input, $15/M output, $0.30/M cache read)
+  const estimatedCostUsd =
+    (totalInputTokens / 1_000_000) * 3 +
+    (totalOutputTokens / 1_000_000) * 15 +
+    (totalCacheReadTokens / 1_000_000) * 0.3;
+
+  const statMap = new Map<string, ToolStat>();
+  for (const tool of tools) {
+    const existing = statMap.get(tool.toolName) ?? {
+      toolName: tool.toolName,
+      count: 0,
+      failed: 0,
+      running: 0,
+      avgDurationMs: 0,
+      totalDurationMs: 0,
+    };
+    existing.count += 1;
+    if (tool.status === 'failed') existing.failed += 1;
+    if (tool.status === 'running') existing.running += 1;
+    const dur = tool.durationMs ?? (tool.endedAt ? Math.max(0, tool.endedAt - tool.startedAt) : 0);
+    existing.totalDurationMs += dur;
+    statMap.set(tool.toolName, existing);
+  }
+
+  const toolStats = Array.from(statMap.values())
+    .map((s) => ({
+      ...s,
+      avgDurationMs: s.count > 0 ? Math.round(s.totalDurationMs / s.count) : 0,
+    }))
+    .sort((a, b) => b.count - a.count);
+
+  return {
+    totalAgents: agents.length,
+    activeAgents,
+    totalTools: tools.length,
+    runningTools,
+    failedTools,
+    successRate,
+    avgToolDurationMs,
+    totalInputTokens,
+    totalOutputTokens,
+    totalCacheReadTokens,
+    estimatedCostUsd: Math.round(estimatedCostUsd * 10000) / 10000,
+    toolStats,
+  };
+}
+
+export class TelemetryStore {
+  private sessions = new Map<string, SessionState>();
+  private listeners = new Set<(session: SessionState, event: TelemetryEvent) => void>();
+
+  onUpdate(listener: (session: SessionState, event: TelemetryEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  getSessions(): SessionState[] {
+    return Array.from(this.sessions.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  getSession(sessionId: string): SessionState | undefined {
+    return this.sessions.get(sessionId);
+  }
+
+  clear(): void {
+    this.sessions.clear();
+  }
+
+  deleteSession(sessionId: string): boolean {
+    return this.sessions.delete(sessionId);
+  }
+
+  ingest(input: IncomingTelemetryEvent): { session: SessionState; event: TelemetryEvent } {
+    const now = input.timestamp ?? Date.now();
+    const event: TelemetryEvent = {
+      ...input,
+      id: input.id ?? crypto.randomUUID(),
+      timestamp: now,
+      source: input.source ?? 'hook',
+    };
+
+    let session = this.sessions.get(event.sessionId);
+    if (!session) {
+      session = {
+        id: event.sessionId,
+        projectName: event.projectName ?? (event.cwd ? path.basename(event.cwd) : 'claude-session'),
+        cwd: event.cwd,
+        source: event.source,
+        status: 'running',
+        startedAt: now,
+        updatedAt: now,
+        prompts: [],
+        agents: {},
+        tools: {},
+        events: [],
+      };
+      this.sessions.set(session.id, session);
+      this.pruneOldSessions();
+    }
+
+    session.updatedAt = Math.max(session.updatedAt, now);
+    if (event.cwd && !session.cwd) session.cwd = event.cwd;
+    if (event.projectName && session.projectName === 'claude-session') {
+      session.projectName = event.projectName;
+    }
+
+    const mainAgentId = `${session.id}:main`;
+    const mainAgent = this.ensureAgent(session, mainAgentId, {
+      parentAgentId: null,
+      name: 'Claude Main',
+      agentType: 'orchestrator',
+      role: 'main',
+      startedAt: session.startedAt,
+      model: event.model,
+    });
+
+    const targetAgentId = event.agentId ? event.agentId : mainAgentId;
+    const targetAgent =
+      targetAgentId === mainAgentId
+        ? mainAgent
+        : this.ensureAgent(session, targetAgentId, {
+            parentAgentId: event.parentAgentId ?? mainAgentId,
+            name: event.agentName ?? event.agentType ?? `Subagent ${targetAgentId.slice(0, 6)}`,
+            agentType: event.agentType ?? 'subagent',
+            role: 'subagent',
+            startedAt: now,
+            model: event.model,
+          });
+
+    if (event.model) targetAgent.model = event.model;
+    if (event.tokens) {
+      targetAgent.tokens.input += event.tokens.input ?? 0;
+      targetAgent.tokens.output += event.tokens.output ?? 0;
+      targetAgent.tokens.cacheRead += event.tokens.cacheRead ?? 0;
+      targetAgent.tokens.cacheWrite += event.tokens.cacheWrite ?? 0;
+    }
+
+    switch (event.eventName) {
+      case 'SessionStart': {
+        session.status = 'running';
+        mainAgent.status = 'running';
+        break;
+      }
+      case 'UserPromptSubmit': {
+        session.status = 'running';
+        mainAgent.status = 'running';
+        if (event.prompt) {
+          session.prompts.push({ id: event.id, text: event.prompt, timestamp: now });
+          mainAgent.prompt = event.prompt;
+        }
+        break;
+      }
+      case 'SubagentStart': {
+        targetAgent.status = 'running';
+        targetAgent.startedAt = Math.min(targetAgent.startedAt, now);
+        if (event.prompt) targetAgent.prompt = event.prompt;
+        if (event.agentName) targetAgent.name = event.agentName;
+        if (event.agentType) targetAgent.agentType = event.agentType;
+        break;
+      }
+      case 'SubagentStop': {
+        targetAgent.status = event.error ? 'failed' : 'completed';
+        targetAgent.endedAt = now;
+        targetAgent.durationMs = event.durationMs ?? Math.max(0, now - targetAgent.startedAt);
+        if (event.message) targetAgent.lastMessage = event.message;
+        // Close any dangling tools owned by this subagent
+        for (const toolId of targetAgent.toolIds) {
+          const tool = session.tools[toolId];
+          if (tool && tool.status === 'running') {
+            tool.status = 'completed';
+            tool.endedAt = now;
+            tool.durationMs = Math.max(0, now - tool.startedAt);
+          }
+        }
+        break;
+      }
+      case 'PreToolUse': {
+        session.status = 'running';
+        targetAgent.status = 'running';
+        const toolName = event.toolName ?? 'Tool';
+        const toolId = event.toolUseId ?? `${targetAgent.id}:tool:${event.id}`;
+        const existingTool = session.tools[toolId];
+        if (!existingTool) {
+          const toolNode: ToolExecutionNode = {
+            id: toolId,
+            sessionId: session.id,
+            agentId: targetAgent.id,
+            toolName,
+            status: 'running',
+            startedAt: now,
+            summary: summarizeToolInput(toolName, event.toolInput),
+            input: event.toolInput,
+          };
+          session.tools[toolId] = toolNode;
+          targetAgent.toolIds.push(toolId);
+        }
+        break;
+      }
+      case 'PostToolUse':
+      case 'PostToolUseFailure': {
+        const failed = event.eventName === 'PostToolUseFailure' || Boolean(event.error);
+        const toolName = event.toolName ?? 'Tool';
+        const tool = this.findOrCreateTool(session, targetAgent, event, toolName, now);
+        tool.status = failed ? 'failed' : 'completed';
+        tool.endedAt = now;
+        tool.durationMs = event.durationMs ?? Math.max(0, now - tool.startedAt);
+        if (event.toolOutput) tool.output = event.toolOutput;
+        if (event.error) tool.error = event.error;
+        break;
+      }
+      case 'Notification': {
+        if (event.message) targetAgent.lastMessage = event.message;
+        break;
+      }
+      case 'Stop':
+      case 'SessionEnd': {
+        targetAgent.status = event.error ? 'failed' : 'completed';
+        targetAgent.endedAt = now;
+        targetAgent.durationMs = Math.max(0, now - targetAgent.startedAt);
+        if (event.message) targetAgent.lastMessage = event.message;
+        if (targetAgent.id === mainAgentId) {
+          session.status = 'completed';
+          session.endedAt = now;
+          // Mark any remaining running tools as completed
+          for (const tool of Object.values(session.tools)) {
+            if (tool.status === 'running') {
+              tool.status = 'completed';
+              tool.endedAt = now;
+              tool.durationMs = Math.max(0, now - tool.startedAt);
+            }
+          }
+          for (const agent of Object.values(session.agents)) {
+            if (agent.status === 'running') {
+              agent.status = 'completed';
+              agent.endedAt = now;
+              agent.durationMs = Math.max(0, now - agent.startedAt);
+            }
+          }
+        }
+        break;
+      }
+    }
+
+    session.events.push(event);
+    if (session.events.length > MAX_EVENTS_PER_SESSION) {
+      session.events.splice(0, session.events.length - MAX_EVENTS_PER_SESSION);
+    }
+
+    for (const listener of this.listeners) {
+      listener(session, event);
+    }
+
+    return { session, event };
+  }
+
+  private ensureAgent(
+    session: SessionState,
+    agentId: string,
+    defaults: Omit<AgentNode, 'id' | 'sessionId' | 'status' | 'toolIds' | 'tokens'>
+  ): AgentNode {
+    const existing = session.agents[agentId];
+    if (existing) return existing;
+    const node: AgentNode = {
+      id: agentId,
+      sessionId: session.id,
+      parentAgentId: defaults.parentAgentId,
+      name: defaults.name,
+      agentType: defaults.agentType,
+      role: defaults.role,
+      status: 'running',
+      startedAt: defaults.startedAt,
+      model: defaults.model,
+      toolIds: [],
+      tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    };
+    session.agents[agentId] = node;
+    return node;
+  }
+
+  private findOrCreateTool(
+    session: SessionState,
+    agent: AgentNode,
+    event: TelemetryEvent,
+    toolName: string,
+    now: number
+  ): ToolExecutionNode {
+    if (event.toolUseId && session.tools[event.toolUseId]) {
+      return session.tools[event.toolUseId];
+    }
+
+    // Match most recent running tool of the same name on this agent
+    for (let i = agent.toolIds.length - 1; i >= 0; i--) {
+      const candidate = session.tools[agent.toolIds[i]];
+      if (candidate && candidate.status === 'running' && candidate.toolName === toolName) {
+        return candidate;
+      }
+    }
+
+    const toolId = event.toolUseId ?? `${agent.id}:tool:${event.id}`;
+    const created: ToolExecutionNode = {
+      id: toolId,
+      sessionId: session.id,
+      agentId: agent.id,
+      toolName,
+      status: 'running',
+      startedAt: Math.max(agent.startedAt, now - (event.durationMs ?? 50)),
+      summary: summarizeToolInput(toolName, event.toolInput),
+      input: event.toolInput,
+    };
+    session.tools[toolId] = created;
+    agent.toolIds.push(toolId);
+    return created;
+  }
+
+  private pruneOldSessions(): void {
+    if (this.sessions.size <= MAX_SESSIONS) return;
+    const sorted = this.getSessions();
+    for (let i = MAX_SESSIONS; i < sorted.length; i++) {
+      this.sessions.delete(sorted[i].id);
+    }
+  }
+}

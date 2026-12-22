@@ -1,0 +1,283 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { WebSocket, WebSocketServer } from 'ws';
+import type { ServerWsMessage } from '../shared/types.js';
+import { getHookStatus, installHooks, uninstallHooks } from './hooksInstaller.js';
+import { MultiAgentSimulator } from './simulator.js';
+import { computeSessionMetrics, normalizeHookPayload, TelemetryStore } from './store.js';
+import { TranscriptWatcher } from './transcriptWatcher.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const VERSION = '1.0.0';
+const DEFAULT_PORT = Number(process.env.PORT ?? 4318);
+
+const MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+};
+
+function findClientDistDir(): string | null {
+  const candidates = [
+    path.resolve(__dirname, '../../client'),
+    path.resolve(__dirname, '../../../dist/client'),
+    path.resolve(process.cwd(), 'dist/client'),
+  ];
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, 'index.html'))) {
+      return dir;
+    }
+  }
+  return null;
+}
+
+async function readJsonBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.setEncoding('utf8');
+    req.on('data', (chunk) => {
+      body += chunk;
+      if (body.length > 2 * 1024 * 1024) {
+        reject(new Error('Payload too large'));
+      }
+    });
+    req.on('end', () => {
+      if (!body.trim()) {
+        resolve({});
+        return;
+      }
+      try {
+        resolve(JSON.parse(body) as Record<string, unknown>);
+      } catch (err) {
+        reject(err);
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function sendJson(res: http.ServerResponse, status: number, payload: unknown): void {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+  });
+  res.end(JSON.stringify(payload));
+}
+
+export function startServer(port = DEFAULT_PORT): {
+  server: http.Server;
+  store: TelemetryStore;
+  close: () => Promise<void>;
+} {
+  const startedAt = Date.now();
+  const store = new TelemetryStore();
+  const simulator = new MultiAgentSimulator();
+  const watcher = new TranscriptWatcher(store);
+  const clientDistDir = findClientDistDir();
+
+  watcher.startPolling(2500);
+
+  const server = http.createServer(async (req, res) => {
+    const method = req.method ?? 'GET';
+    const url = new URL(req.url ?? '/', `http://127.0.0.1:${port}`);
+    const pathname = url.pathname;
+
+    if (method === 'OPTIONS') {
+      res.writeHead(204, {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type',
+      });
+      res.end();
+      return;
+    }
+
+    // Health check
+    if (method === 'GET' && pathname === '/api/health') {
+      sendJson(res, 200, {
+        ok: true,
+        version: VERSION,
+        uptimeMs: Date.now() - startedAt,
+        sessions: store.getSessions().length,
+      });
+      return;
+    }
+
+    // Hook ingestion endpoint
+    if (method === 'POST' && pathname === '/api/events') {
+      try {
+        const body = await readJsonBody(req);
+        const normalized = normalizeHookPayload(body);
+        const { session, event } = store.ingest(normalized);
+        sendJson(res, 200, { ok: true, sessionId: session.id, eventId: event.id });
+      } catch (err) {
+        sendJson(res, 400, {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Invalid JSON payload',
+        });
+      }
+      return;
+    }
+
+    // List sessions
+    if (method === 'GET' && pathname === '/api/sessions') {
+      const sessions = store.getSessions().map((s) => ({
+        ...s,
+        metrics: computeSessionMetrics(s),
+      }));
+      sendJson(res, 200, { sessions });
+      return;
+    }
+
+    // Clear all sessions
+    if (method === 'POST' && pathname === '/api/sessions/clear') {
+      simulator.stopAll();
+      store.clear();
+      broadcast({ type: 'cleared' });
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    // Start realistic multi-agent demo simulation
+    if (method === 'POST' && pathname === '/api/simulate') {
+      const sessionId = simulator.startDemoRun(store);
+      sendJson(res, 200, { ok: true, sessionId });
+      return;
+    }
+
+    // Import recent Claude Code JSONL transcripts
+    if (method === 'POST' && pathname === '/api/transcripts/import') {
+      const result = watcher.importRecent(6);
+      sendJson(res, 200, { ok: true, ...result });
+      return;
+    }
+
+    // Hook status / install / uninstall
+    if (method === 'GET' && pathname === '/api/hooks/status') {
+      sendJson(res, 200, getHookStatus());
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/hooks/install') {
+      try {
+        const result = installHooks({ port });
+        sendJson(res, 200, { ok: true, ...result, status: getHookStatus() });
+      } catch (err) {
+        sendJson(res, 500, {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Failed to install hooks',
+        });
+      }
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/hooks/uninstall') {
+      try {
+        const result = uninstallHooks();
+        sendJson(res, 200, { ok: true, ...result, status: getHookStatus() });
+      } catch (err) {
+        sendJson(res, 500, {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Failed to uninstall hooks',
+        });
+      }
+      return;
+    }
+
+    // Serve built frontend static files
+    if (clientDistDir) {
+      const safePath = pathname === '/' ? '/index.html' : pathname;
+      const fullPath = path.join(clientDistDir, safePath);
+      if (fullPath.startsWith(clientDistDir) && fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
+        const ext = path.extname(fullPath);
+        res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] ?? 'application/octet-stream' });
+        fs.createReadStream(fullPath).pipe(res);
+        return;
+      }
+      // SPA fallback
+      const indexHtml = path.join(clientDistDir, 'index.html');
+      if (fs.existsSync(indexHtml)) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        fs.createReadStream(indexHtml).pipe(res);
+        return;
+      }
+    }
+
+    sendJson(res, 404, {
+      error: 'Not found',
+      hint: 'Run "npm run build" or "npm run dev" to serve the dashboard UI.',
+    });
+  });
+
+  const wss = new WebSocketServer({ server, path: '/ws' });
+
+  const broadcast = (message: ServerWsMessage) => {
+    const serialized = JSON.stringify(message);
+    for (const client of wss.clients) {
+      if (client.readyState === WebSocket.OPEN) {
+        client.send(serialized);
+      }
+    }
+  };
+
+  store.onUpdate((session, latestEvent) => {
+    broadcast({ type: 'session_update', session, latestEvent });
+  });
+
+  wss.on('connection', (ws) => {
+    const snapshot: ServerWsMessage = {
+      type: 'snapshot',
+      sessions: store.getSessions(),
+      hookStatus: getHookStatus(),
+      serverInfo: {
+        port,
+        version: VERSION,
+        startedAt,
+      },
+    };
+    ws.send(JSON.stringify(snapshot));
+  });
+
+  server.listen(port, '127.0.0.1', () => {
+    console.log('');
+    console.log('  ⚡ Claude Pulse — Real-Time Claude Code & Agent Visualizer');
+    console.log(`  ➜ Dashboard:  http://localhost:${port}`);
+    console.log(`  ➜ Hook API:   http://localhost:${port}/api/events`);
+    console.log(`  ➜ WebSocket:  ws://localhost:${port}/ws`);
+    console.log('');
+  });
+
+  const close = () =>
+    new Promise<void>((resolve) => {
+      simulator.stopAll();
+      watcher.stop();
+      wss.close(() => {
+        server.close(() => resolve());
+      });
+    });
+
+  return { server, store, close };
+}
+
+const isDirectExecution =
+  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename);
+
+if (isDirectExecution) {
+  const portArgIndex = process.argv.indexOf('--port');
+  const port =
+    portArgIndex !== -1 && process.argv[portArgIndex + 1]
+      ? Number(process.argv[portArgIndex + 1])
+      : DEFAULT_PORT;
+  startServer(port);
+}
