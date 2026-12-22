@@ -13,8 +13,10 @@ import {
   Play,
   Plug,
   Radio,
+  RotateCcw,
   ScrollText,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Wrench,
@@ -32,6 +34,11 @@ import { computeClientMetrics, formatDuration, formatTokens } from './utils/form
 
 type ActiveTab = 'office' | 'graph' | 'timeline' | 'analytics' | 'events';
 
+const DEFAULT_OFFICE_NAME = 'PehlivanCore';
+const DEFAULT_BOSS_NAME = 'Patron Hüseyin';
+const STORAGE_OFFICE_KEY = 'claude-pulse-office-name';
+const STORAGE_BOSS_KEY = 'claude-pulse-boss-name';
+
 export default function App() {
   const [sessions, setSessions] = useState<SessionState[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
@@ -40,9 +47,40 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('office');
   const [selected, setSelected] = useState<SelectedItem>(null);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
   const [locale, setLocale] = useState<Locale>('tr');
+  const [officeName, setOfficeName] = useState<string>(() => {
+    try {
+      return localStorage.getItem(STORAGE_OFFICE_KEY) || DEFAULT_OFFICE_NAME;
+    } catch {
+      return DEFAULT_OFFICE_NAME;
+    }
+  });
+  const [bossName, setBossName] = useState<string>(() => {
+    try {
+      return localStorage.getItem(STORAGE_BOSS_KEY) || DEFAULT_BOSS_NAME;
+    } catch {
+      return DEFAULT_BOSS_NAME;
+    }
+  });
   const [now, setNow] = useState(() => Date.now());
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_OFFICE_KEY, officeName);
+    } catch {
+      // ignore storage errors
+    }
+  }, [officeName]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_BOSS_KEY, bossName);
+    } catch {
+      // ignore storage errors
+    }
+  }, [bossName]);
 
   // Live clock ticker for smooth elapsed timers while any session is running
   useEffect(() => {
@@ -115,10 +153,21 @@ export default function App() {
     };
   }, []);
 
-  const activeSession = useMemo(
+  const rawActiveSession = useMemo(
     () => sessions.find((s) => s.id === activeSessionId) ?? sessions[0] ?? null,
     [sessions, activeSessionId]
   );
+
+  // Apply customizable Boss/Main Agent name across 3D office, graphs, timeline & inspector
+  const activeSession = useMemo(() => {
+    if (!rawActiveSession) return null;
+    const customBoss = bossName.trim() || DEFAULT_BOSS_NAME;
+    const nextAgents: SessionState['agents'] = {};
+    for (const [id, agent] of Object.entries(rawActiveSession.agents)) {
+      nextAgents[id] = agent.role === 'main' ? { ...agent, name: customBoss } : agent;
+    }
+    return { ...rawActiveSession, agents: nextAgents };
+  }, [rawActiveSession, bossName]);
 
   const metrics = useMemo(
     () => (activeSession ? computeClientMetrics(activeSession) : null),
@@ -177,7 +226,9 @@ export default function App() {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-sm font-bold tracking-tight text-white">Claude Pulse</h1>
+              <h1 className="text-sm font-bold tracking-tight text-white">
+                {officeName.trim() || DEFAULT_OFFICE_NAME}
+              </h1>
               <span
                 className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold ${
                   connected
@@ -229,6 +280,18 @@ export default function App() {
           >
             <FolderDown className="h-3.5 w-3.5 text-indigo-400" />
             <span className="hidden sm:inline">{t(locale, 'importLogs')}</span>
+          </button>
+
+          <button
+            onClick={() => setCustomizeOpen((v) => !v)}
+            className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+              customizeOpen
+                ? 'border-cyan-400 bg-cyan-500/15 text-cyan-200'
+                : 'border-slate-700/80 bg-slate-900 text-slate-200 hover:bg-slate-800'
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 text-amber-400" />
+            <span className="hidden sm:inline">{t(locale, 'customizeOffice')}</span>
           </button>
 
           <button
@@ -433,6 +496,7 @@ export default function App() {
                   selected={selected}
                   onSelect={setSelected}
                   locale={locale}
+                  officeName={officeName}
                 />
               )}
               {activeTab === 'graph' && (
@@ -475,6 +539,71 @@ export default function App() {
                 locale={locale}
               />
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Office & Boss Name Customization Modal */}
+      {customizeOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#0d111a] p-5 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="h-4 w-4 text-amber-400" />
+                <h2 className="text-sm font-semibold text-white">
+                  {t(locale, 'customizeOffice')}
+                </h2>
+              </div>
+              <button
+                onClick={() => {
+                  setOfficeName(DEFAULT_OFFICE_NAME);
+                  setBossName(DEFAULT_BOSS_NAME);
+                }}
+                className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-slate-400 hover:bg-slate-800 hover:text-slate-200 transition cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" />
+                {t(locale, 'resetDefaults')}
+              </button>
+            </div>
+
+            <div className="space-y-3.5 text-xs">
+              <div>
+                <label className="mb-1.5 block font-medium text-slate-300">
+                  {t(locale, 'officeNameLabel')}
+                </label>
+                <input
+                  type="text"
+                  maxLength={28}
+                  value={officeName}
+                  onChange={(e) => setOfficeName(e.target.value)}
+                  placeholder={DEFAULT_OFFICE_NAME}
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-cyan-400 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block font-medium text-slate-300">
+                  {t(locale, 'bossNameLabel')}
+                </label>
+                <input
+                  type="text"
+                  maxLength={28}
+                  value={bossName}
+                  onChange={(e) => setBossName(e.target.value)}
+                  placeholder={DEFAULT_BOSS_NAME}
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-cyan-400 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="mt-5 flex justify-end">
+              <button
+                onClick={() => setCustomizeOpen(false)}
+                className="rounded-xl bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400 transition cursor-pointer"
+              >
+                {t(locale, 'saveClose')}
+              </button>
+            </div>
           </div>
         </div>
       )}

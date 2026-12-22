@@ -35,7 +35,7 @@ export class MultiAgentSimulator {
         delayMs: 0,
         event: {
           eventName: 'SessionStart',
-          agentName: 'Claude Lider',
+          agentName: 'Patron Hüseyin',
           model: 'claude-sonnet-4-6',
           tokens: { input: 1420, output: 180, cacheRead: 6200 },
         },

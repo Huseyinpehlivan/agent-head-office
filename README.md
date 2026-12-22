@@ -20,7 +20,8 @@ Masalar, parlayan bilgisayar monitörleri, klavyede kod yazan hareketli 3D karak
 ## ✨ Öne Çıkan Özellikler
 
 - **🏢 İnteraktif 3D Ajan Ofisi (Three.js WebGL):**
-  - **Gerçekçi İnsan Hareketleri:** Yeni bir alt ajan başladığında Lider masasından kendi çalışma masasına **yürüyerek** gider, sandalyesine oturur ve **klavyede canlı şekilde kod yazar**.
+  - **Gerçek Ofis Ortamı & Özelleştirme:** Neon duvar tabelası (varsayılan **PehlivanCore**), yönetici masasında özelleştirilebilir ana ajan (varsayılan **Patron Hüseyin**), ofis duvarında **Türk Bayrağı** ve **GS Arması**, yanıp sönen LED’li **Sunucu Rafı**, **Mimari Yazı Tahtası** ve **Kahve Köşesi**. Üst çubuktaki **Ofis & Patron** butonundan ofis ve patron adını anlık değiştirebilirsiniz.
+  - **Gerçekçi İnsan Hareketleri:** Yeni bir alt ajan başladığında Patron masasından kendi çalışma masasına **yürüyerek** gider, sandalyesine oturur ve **klavyede canlı şekilde kod yazar**.
   - **Canlı Bilgisayar Ekranları:** Her masadaki monitör, o an çalışan araca göre renk değiştirir ve ekranda akan kod/terminal animasyonu gösterir (`Read/Grep` camgöbeği, `Edit/Write` mor, `Bash` kehribar, hata durumunda kırmızı alarm!).
   - **Görev Aktarım Efektleri:** Ana ajan bir alt ajana görev verdiğinde parlayan veri paketleri havada masaya doğru uçar; `Bash` komutları çalıştığında ofisteki **Sunucu Rafı LED’leri** hızlanır.
   - **Kahve Molası ☕:** Görevini başarıyla bitiren ajanlar masasında sevinç hareketi yapar, ardından kalkıp **Kahve Köşesine** yürüyerek dinlenir.

@@ -13,6 +13,7 @@ interface Props {
   selected: SelectedItem;
   onSelect: (item: SelectedItem) => void;
   locale: Locale;
+  officeName: string;
 }
 
 type CameraMode = 'isometric' | 'top' | 'focus';
@@ -168,23 +169,202 @@ function paintMonitorScreen(
   texture.needsUpdate = true;
 }
 
-function createWallSignTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 96;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#0a101d';
-  ctx.fillRect(0, 0, 512, 96);
-  ctx.strokeStyle = '#22d3ee';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(4, 4, 504, 88);
-  ctx.fillStyle = '#67e8f9';
-  ctx.font = 'bold 34px Inter, sans-serif';
+function paintWallSign(
+  canvas: HTMLCanvasElement,
+  texture: THREE.CanvasTexture,
+  officeName: string
+): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const title = (officeName.trim() || 'PehlivanCore').toUpperCase();
+
+  ctx.fillStyle = '#090f1d';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Subtle top-to-bottom cyan/indigo gradient accent
+  const grad = ctx.createLinearGradient(0, 0, canvas.width, 0);
+  grad.addColorStop(0, '#0ea5e9');
+  grad.addColorStop(0.5, '#22d3ee');
+  grad.addColorStop(1, '#818cf8');
+
+  ctx.strokeStyle = grad;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(5, 5, canvas.width - 10, canvas.height - 10);
+
+  // Adaptive font size so long custom office names always fit cleanly
+  const fontSize = title.length > 18 ? 30 : title.length > 13 ? 38 : 44;
+  ctx.fillStyle = '#e0f2fe';
+  ctx.font = `800 ${fontSize}px Inter, system-ui, sans-serif`;
   ctx.textAlign = 'center';
-  ctx.fillText('⚡ CLAUDE PULSE OFİS', 256, 56);
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = '600 14px monospace';
-  ctx.fillText('CANLI 3D AJAN MERKEZİ', 256, 80);
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`⚡ ${title}`, canvas.width / 2, 52);
+
+  ctx.fillStyle = '#67e8f9';
+  ctx.font = '600 15px monospace';
+  ctx.fillText('CANLI 3D AJAN OFİSİ', canvas.width / 2, 92);
+
+  texture.needsUpdate = true;
+}
+
+function drawFivePointStar(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  outerR: number,
+  innerR: number,
+  rotationRad: number,
+  color: string
+): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(rotationRad);
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const angle = (i * Math.PI) / 5 - Math.PI / 2;
+    const x = Math.cos(angle) * r;
+    const y = Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.restore();
+}
+
+function createTurkishFlagTexture(): THREE.CanvasTexture {
+  const w = 480;
+  const h = 320;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // Official Turkish flag crimson red (#E30A17)
+  ctx.fillStyle = '#E30A17';
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle fabric sheen for 3D realism
+  const sheen = ctx.createLinearGradient(0, 0, w, h);
+  sheen.addColorStop(0, 'rgba(255,255,255,0.08)');
+  sheen.addColorStop(0.5, 'rgba(0,0,0,0)');
+  sheen.addColorStop(1, 'rgba(0,0,0,0.12)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, w, h);
+
+  // Official proportions: G = height (320)
+  const G = h;
+  const outerCx = G * 0.5;
+  const outerCy = G * 0.5;
+  const outerR = G * 0.25;
+  const innerCx = outerCx + G * 0.0625;
+  const innerR = G * 0.2;
+
+  // White crescent
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(outerCx, outerCy, outerR, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#E30A17';
+  ctx.beginPath();
+  ctx.arc(innerCx, outerCy, innerR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Five-pointed white star facing the crescent
+  const starR = G * 0.125;
+  const starCx = innerCx + innerR - starR * 0.15 + G * 0.125;
+  drawFivePointStar(ctx, starCx, outerCy, starR, starR * 0.39, -Math.PI / 10, '#FFFFFF');
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createGSLogoTexture(): THREE.CanvasTexture {
+  const w = 360;
+  const h = 420;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // Deep obsidian display plaque backdrop
+  ctx.fillStyle = '#0c0f18';
+  ctx.fillRect(0, 0, w, h);
+
+  // Gold outer frame border
+  ctx.strokeStyle = '#FDB912';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(8, 8, w - 16, h - 16);
+
+  // 5 Championship Gold Stars arched at the top
+  const starCoords = [
+    { x: 96, y: 54 },
+    { x: 136, y: 40 },
+    { x: 180, y: 34 },
+    { x: 224, y: 40 },
+    { x: 264, y: 54 },
+  ];
+  for (const sc of starCoords) {
+    drawFivePointStar(ctx, sc.x, sc.y, 16, 6.8, 0, '#FDB912');
+  }
+
+  // Iconic Galatasaray Oval/Shield Crest (Sarı #FDB912 + Kırmızı #A90432)
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(w / 2, 218, 114, 134, 0, 0, Math.PI * 2);
+  ctx.clip();
+
+  // Left half Yellow, Right half Red
+  ctx.fillStyle = '#FDB912';
+  ctx.fillRect(0, 70, w / 2, 300);
+  ctx.fillStyle = '#A90432';
+  ctx.fillRect(w / 2, 70, w / 2, 300);
+
+  // Inner dark contrast oval for crisp intertwined GS monogram
+  ctx.beginPath();
+  ctx.ellipse(w / 2, 218, 94, 114, 0, 0, Math.PI * 2);
+  ctx.fillStyle = '#12080c';
+  ctx.fill();
+
+  // Stylized bold intertwined "G" (Yellow) and "S" (Red)
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // Bold G in Sarı (#FDB912)
+  ctx.font = '900 144px Georgia, serif';
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = '#0c0f18';
+  ctx.strokeText('G', w / 2 - 22, 214);
+  ctx.fillStyle = '#FDB912';
+  ctx.fillText('G', w / 2 - 22, 214);
+
+  // Bold S in Kırmızı (#E30A17 / #A90432 bright highlight)
+  ctx.font = '900 132px Georgia, serif';
+  ctx.strokeStyle = '#0c0f18';
+  ctx.lineWidth = 7;
+  ctx.strokeText('S', w / 2 + 24, 232);
+  ctx.fillStyle = '#D90429';
+  ctx.fillText('S', w / 2 + 24, 232);
+
+  ctx.restore();
+
+  // Gold ring around the crest
+  ctx.beginPath();
+  ctx.ellipse(w / 2, 218, 114, 134, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = '#FDB912';
+  ctx.lineWidth = 7;
+  ctx.stroke();
+
+  // 1905 Heritage Footer
+  ctx.fillStyle = '#FDB912';
+  ctx.font = 'bold 26px Inter, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('GALATASARAY · 1905', w / 2, 390);
+
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -642,9 +822,13 @@ export const Office3DScene: React.FC<Props> = ({
   selected,
   onSelect,
   locale,
+  officeName,
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const bubbleRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const signCanvasRef = useRef<{ canvas: HTMLCanvasElement; texture: THREE.CanvasTexture } | null>(
+    null
+  );
   const [cameraMode, setCameraMode] = useState<CameraMode>('isometric');
   const cameraModeRef = useRef<CameraMode>('isometric');
   const sessionRef = useRef<SessionState>(session);
@@ -654,6 +838,13 @@ export const Office3DScene: React.FC<Props> = ({
   sessionRef.current = session;
   onSelectRef.current = onSelect;
   cameraModeRef.current = cameraMode;
+
+  // Live-update the 3D neon wall sign whenever officeName changes!
+  useEffect(() => {
+    if (signCanvasRef.current) {
+      paintWallSign(signCanvasRef.current.canvas, signCanvasRef.current.texture, officeName);
+    }
+  }, [officeName]);
 
   // Ordered agents list for floating 3D-projected HTML bubbles
   const agentsList = useMemo(() => {
@@ -774,19 +965,70 @@ export const Office3DScene: React.FC<Props> = ({
     leftWall.receiveShadow = true;
     scene.add(leftWall);
 
-    // Neon Office Wall Sign
-    const signTex = createWallSignTexture();
+    // Dynamic Neon Office Wall Sign (Center)
+    const signCanvas = document.createElement('canvas');
+    signCanvas.width = 640;
+    signCanvas.height = 124;
+    const signTex = new THREE.CanvasTexture(signCanvas);
+    signTex.colorSpace = THREE.SRGBColorSpace;
+    signCanvasRef.current = { canvas: signCanvas, texture: signTex };
+    paintWallSign(signCanvas, signTex, officeName);
+
     const signMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(5.6, 1.05),
+      new THREE.PlaneGeometry(5.8, 1.12),
       new THREE.MeshStandardMaterial({
         map: signTex,
         emissiveMap: signTex,
         emissive: new THREE.Color('#22d3ee'),
-        emissiveIntensity: 0.65,
+        emissiveIntensity: 0.72,
       })
     );
     signMesh.position.set(0, 3.05, -6.84);
     scene.add(signMesh);
+
+    // Framed Turkish Flag (Left of Center Sign on Back Wall)
+    const trFlagTex = createTurkishFlagTexture();
+    const trFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(2.64, 1.82, 0.08),
+      new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.55, roughness: 0.35 })
+    );
+    trFrame.position.set(-5.1, 2.85, -6.86);
+    scene.add(trFrame);
+
+    const trFlagMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.46, 1.64),
+      new THREE.MeshStandardMaterial({
+        map: trFlagTex,
+        emissiveMap: trFlagTex,
+        emissive: new THREE.Color('#ffffff'),
+        emissiveIntensity: 0.28,
+        roughness: 0.4,
+      })
+    );
+    trFlagMesh.position.set(-5.1, 2.85, -6.81);
+    scene.add(trFlagMesh);
+
+    // Framed Galatasaray (GS) Crest (Right of Center Sign on Back Wall)
+    const gsLogoTex = createGSLogoTexture();
+    const gsFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(1.94, 2.24, 0.08),
+      new THREE.MeshStandardMaterial({ color: '#854d0e', metalness: 0.65, roughness: 0.3 })
+    );
+    gsFrame.position.set(4.75, 2.85, -6.86);
+    scene.add(gsFrame);
+
+    const gsLogoMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.8, 2.1),
+      new THREE.MeshStandardMaterial({
+        map: gsLogoTex,
+        emissiveMap: gsLogoTex,
+        emissive: new THREE.Color('#fde047'),
+        emissiveIntensity: 0.25,
+        roughness: 0.35,
+      })
+    );
+    gsLogoMesh.position.set(4.75, 2.85, -6.81);
+    scene.add(gsLogoMesh);
 
     // Architecture Whiteboard on Left Wall
     const wbTex = createWhiteboardTexture();

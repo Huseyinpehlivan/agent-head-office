@@ -87,6 +87,11 @@ const translations = {
     toolsUnit: 'araç',
     startedLabel: 'Başlangıç',
     noToolsYet: 'Henüz araç çağrısı kaydedilmedi.',
+    customizeOffice: 'Ofis & Patron',
+    officeNameLabel: 'Ofis Adı (Duvar Tabelası)',
+    bossNameLabel: 'Patron / Ana Ajan Adı',
+    resetDefaults: 'Varsayılana Dön',
+    saveClose: 'Tamam',
   },
   en: {
     brandSubtitle: '3D Live Agent Office & Claude Code Telemetry',
@@ -174,6 +179,11 @@ const translations = {
     toolsUnit: 'tools',
     startedLabel: 'Started',
     noToolsYet: 'No tool calls recorded yet.',
+    customizeOffice: 'Office & Boss',
+    officeNameLabel: 'Office Name (Wall Sign)',
+    bossNameLabel: 'Boss / Main Agent Name',
+    resetDefaults: 'Reset Defaults',
+    saveClose: 'Done',
   },
 } as const;
 
