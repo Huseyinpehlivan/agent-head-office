@@ -3,6 +3,7 @@ import {
   Activity,
   BarChart3,
   Bot,
+  Box,
   Clock,
   Coins,
   FolderDown,
@@ -23,22 +24,23 @@ import { AgentFlowGraph, type SelectedItem } from './components/AgentFlowGraph';
 import { AnalyticsCharts } from './components/AnalyticsCharts';
 import { EventStream } from './components/EventStream';
 import { InspectorPanel } from './components/InspectorPanel';
+import { Office3DScene } from './components/Office3DScene';
 import { SetupModal } from './components/SetupModal';
 import { SwimlaneTimeline } from './components/SwimlaneTimeline';
 import { type Locale, t } from './i18n';
 import { computeClientMetrics, formatDuration, formatTokens } from './utils/format';
 
-type ActiveTab = 'graph' | 'timeline' | 'analytics' | 'events';
+type ActiveTab = 'office' | 'graph' | 'timeline' | 'analytics' | 'events';
 
 export default function App() {
   const [sessions, setSessions] = useState<SessionState[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [hookStatus, setHookStatus] = useState<HookStatusInfo | null>(null);
   const [connected, setConnected] = useState(false);
-  const [activeTab, setActiveTab] = useState<ActiveTab>('graph');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('office');
   const [selected, setSelected] = useState<SelectedItem>(null);
   const [setupOpen, setSetupOpen] = useState(false);
-  const [locale, setLocale] = useState<Locale>('en');
+  const [locale, setLocale] = useState<Locale>('tr');
   const [now, setNow] = useState(() => Date.now());
   const [toast, setToast] = useState<string | null>(null);
 
@@ -388,9 +390,10 @@ export default function App() {
 
           {/* Sub-Navigation View Tabs */}
           <div className="flex shrink-0 items-center justify-between border-b border-slate-800/80 bg-[#0c1018] px-4">
-            <nav className="flex items-center gap-1">
+            <nav className="flex items-center gap-1 overflow-x-auto">
               {(
                 [
+                  { id: 'office', label: t(locale, 'tabOffice'), icon: Box },
                   { id: 'graph', label: t(locale, 'tabGraph'), icon: GitBranch },
                   { id: 'timeline', label: t(locale, 'tabTimeline'), icon: GanttChartSquare },
                   { id: 'analytics', label: t(locale, 'tabAnalytics'), icon: BarChart3 },
@@ -400,7 +403,7 @@ export default function App() {
                 <button
                   key={id}
                   onClick={() => setActiveTab(id)}
-                  className={`flex items-center gap-2 border-b-2 px-3.5 py-2.5 text-xs font-medium transition cursor-pointer ${
+                  className={`flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-2.5 text-xs font-medium transition cursor-pointer ${
                     activeTab === id
                       ? 'border-cyan-400 text-cyan-300'
                       : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -414,7 +417,8 @@ export default function App() {
 
             {activeSession.prompts[0] && (
               <div className="hidden max-w-md truncate font-mono text-[11px] text-slate-400 lg:block">
-                Prompt: <span className="text-slate-200">{activeSession.prompts[0].text}</span>
+                {t(locale, 'promptPrefix')}:{' '}
+                <span className="text-slate-200">{activeSession.prompts[0].text}</span>
               </div>
             )}
           </div>
@@ -422,6 +426,15 @@ export default function App() {
           {/* Main Workspace + Inspector */}
           <div className="flex flex-1 overflow-hidden">
             <div className="flex-1 overflow-hidden">
+              {activeTab === 'office' && (
+                <Office3DScene
+                  session={activeSession}
+                  now={now}
+                  selected={selected}
+                  onSelect={setSelected}
+                  locale={locale}
+                />
+              )}
               {activeTab === 'graph' && (
                 <AgentFlowGraph
                   session={activeSession}
@@ -453,7 +466,7 @@ export default function App() {
               )}
             </div>
 
-            {(activeTab === 'graph' || activeTab === 'timeline') && (
+            {(activeTab === 'office' || activeTab === 'graph' || activeTab === 'timeline') && (
               <InspectorPanel
                 session={activeSession}
                 selected={selected}

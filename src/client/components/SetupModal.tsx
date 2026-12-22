@@ -34,11 +34,13 @@ export const SetupModal: React.FC<Props> = ({
       if (data.status) onStatusChange(data.status);
       setFeedback(
         data.ok
-          ? `Installed ${data.eventsConfigured?.length ?? 10} Claude Code hooks successfully.`
-          : data.error || 'Failed to install hooks.'
+          ? locale === 'tr'
+            ? `${data.eventsConfigured?.length ?? 10} Claude Code hook olayı başarıyla kuruldu.`
+            : `Installed ${data.eventsConfigured?.length ?? 10} Claude Code hooks successfully.`
+          : data.error || 'Kurulum başarısız oldu.'
       );
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'Request failed');
+      setFeedback(err instanceof Error ? err.message : 'İstek başarısız');
     } finally {
       setBusy(false);
     }
@@ -51,7 +53,11 @@ export const SetupModal: React.FC<Props> = ({
       const res = await fetch('/api/hooks/uninstall', { method: 'POST' });
       const data = await res.json();
       if (data.status) onStatusChange(data.status);
-      setFeedback('Claude Pulse hooks removed cleanly.');
+      setFeedback(
+        locale === 'tr'
+          ? 'Claude Pulse hookları temiz şekilde kaldırıldı.'
+          : 'Claude Pulse hooks removed cleanly.'
+      );
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : 'Request failed');
     } finally {

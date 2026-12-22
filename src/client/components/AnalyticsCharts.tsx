@@ -89,11 +89,11 @@ export const AnalyticsCharts: React.FC<Props> = ({ session, metrics, now, locale
               {t(locale, 'toolUsageTitle')}
             </h3>
             <span className="font-mono text-xs text-slate-400">
-              {metrics.totalTools} calls
+              {metrics.totalTools} {t(locale, 'callsUnit')}
             </span>
           </div>
           {metrics.toolStats.length === 0 ? (
-            <p className="py-10 text-center text-xs text-slate-500">No tool calls recorded yet.</p>
+            <p className="py-10 text-center text-xs text-slate-500">{t(locale, 'noToolsYet')}</p>
           ) : (
             <div className="space-y-3">
               {metrics.toolStats.map((stat) => {
@@ -200,7 +200,7 @@ export const AnalyticsCharts: React.FC<Props> = ({ session, metrics, now, locale
                   {metrics.successRate}%
                 </div>
                 <div className="text-[10px] uppercase tracking-wider text-slate-400">
-                  Success
+                  {t(locale, 'successRate')}
                 </div>
               </div>
             </div>
@@ -242,7 +242,7 @@ export const AnalyticsCharts: React.FC<Props> = ({ session, metrics, now, locale
               {t(locale, 'agentWorkloadTitle')}
             </h3>
             <span className="font-mono text-xs text-slate-400">
-              {agentWorkload.length} agents
+              {agentWorkload.length} {t(locale, 'agentsUnit')}
             </span>
           </div>
           <div className="space-y-3">
@@ -283,7 +283,7 @@ export const AnalyticsCharts: React.FC<Props> = ({ session, metrics, now, locale
               {t(locale, 'activityRateTitle')}
             </h3>
             <span className="font-mono text-xs text-cyan-300">
-              {session.events.length} events
+              {session.events.length} {t(locale, 'eventsUnit')}
             </span>
           </div>
           <svg viewBox={`0 0 ${sparkW} ${sparkH}`} className="h-40 w-full overflow-visible">

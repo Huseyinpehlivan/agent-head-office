@@ -19,36 +19,37 @@ export class MultiAgentSimulator {
 
   startDemoRun(store: TelemetryStore): string {
     const shortId = crypto.randomBytes(3).toString('hex');
-    const sessionId = `sim-${shortId}`;
-    const projectName = 'ecommerce-api';
-    const cwd = '/workspace/ecommerce-api';
+    const sessionId = `ofis-${shortId}`;
+    const projectName = 'eticaret-api';
+    const cwd = '/workspace/eticaret-api';
     const mainAgentId = `${sessionId}:main`;
 
-    const exploreId = `${sessionId}:explore`;
-    const architectId = `${sessionId}:architect`;
-    const coderId = `${sessionId}:coder`;
-    const testerId = `${sessionId}:tester`;
-    const securityId = `${sessionId}:security`;
+    const exploreId = `${sessionId}:kesif`;
+    const architectId = `${sessionId}:mimar`;
+    const coderId = `${sessionId}:gelistirici`;
+    const testerId = `${sessionId}:test`;
+    const securityId = `${sessionId}:guvenlik`;
 
     const steps: SimStep[] = [
       {
         delayMs: 0,
         event: {
           eventName: 'SessionStart',
+          agentName: 'Claude Lider',
           model: 'claude-sonnet-4-6',
           tokens: { input: 1420, output: 180, cacheRead: 6200 },
         },
       },
       {
-        delayMs: 250,
+        delayMs: 300,
         event: {
           eventName: 'UserPromptSubmit',
           prompt:
-            'Add Stripe webhook idempotency with Redis locks, parallelize codebase exploration, write unit tests, and audit security.',
+            'Redis kilidiyle ödeme webhook tekrar korumasını ekle, kodu paralel tara, testleri yaz ve güvenlik denetimi yap.',
         },
       },
       {
-        delayMs: 500,
+        delayMs: 650,
         event: {
           eventName: 'PreToolUse',
           toolUseId: `${sessionId}:t1`,
@@ -57,52 +58,52 @@ export class MultiAgentSimulator {
         },
       },
       {
-        delayMs: 950,
+        delayMs: 1700,
         event: {
           eventName: 'PostToolUse',
           toolUseId: `${sessionId}:t1`,
           toolName: 'Glob',
-          toolOutput: 'Found 42 TypeScript files across src/payments, src/middleware, src/tests',
+          toolOutput: 'src/odeme, src/middleware ve src/tests altında 42 TypeScript dosyası bulundu.',
           tokens: { input: 980, output: 240, cacheRead: 4200 },
         },
       },
-      // Spawn Explore + Security Audit subagents in parallel
+      // Keşif ve Mimar ajanları aynı anda ofisteki masalarına yürüyüp göreve başlar
       {
-        delayMs: 1200,
+        delayMs: 2000,
         event: {
           eventName: 'SubagentStart',
           agentId: exploreId,
           parentAgentId: mainAgentId,
-          agentName: 'Explore Agent',
+          agentName: 'Keşif Ajanı',
           agentType: 'Explore',
           model: 'claude-haiku-4-5',
-          prompt: 'Locate existing Stripe webhook handlers and Redis client configuration.',
+          prompt: 'Mevcut webhook uç noktalarını ve Redis istemci yapılandırmasını tespit et.',
         },
       },
       {
-        delayMs: 1350,
+        delayMs: 2250,
         event: {
           eventName: 'SubagentStart',
           agentId: architectId,
           parentAgentId: mainAgentId,
-          agentName: 'Architect Agent',
+          agentName: 'Mimari Tasarımcı',
           agentType: 'Plan',
           model: 'claude-opus-4-6',
-          prompt: 'Design idempotency key lifecycle, TTL policy, and retry semantics.',
+          prompt: 'Idempotency anahtar yaşam döngüsünü, TTL politikasını ve yeniden deneme akışını tasarla.',
         },
       },
       {
-        delayMs: 1650,
+        delayMs: 3200,
         event: {
           eventName: 'PreToolUse',
           agentId: exploreId,
           toolUseId: `${sessionId}:t2`,
           toolName: 'Grep',
-          toolInput: { pattern: 'stripe\\.webhooks\\.constructEvent', path: 'src/' },
+          toolInput: { pattern: 'webhooks\\.constructEvent', path: 'src/' },
         },
       },
       {
-        delayMs: 1850,
+        delayMs: 3500,
         event: {
           eventName: 'PreToolUse',
           agentId: architectId,
@@ -112,154 +113,154 @@ export class MultiAgentSimulator {
         },
       },
       {
-        delayMs: 2450,
+        delayMs: 5100,
         event: {
           eventName: 'PostToolUse',
           agentId: exploreId,
           toolUseId: `${sessionId}:t2`,
           toolName: 'Grep',
-          toolOutput: 'src/payments/webhook.controller.ts:48 — constructEvent(req.rawBody, sig, secret)',
+          toolOutput: 'src/odeme/webhook.controller.ts:48 — constructEvent(req.rawBody, sig, secret)',
           tokens: { input: 2100, output: 310, cacheRead: 8100 },
         },
       },
       {
-        delayMs: 2700,
+        delayMs: 5450,
         event: {
           eventName: 'PreToolUse',
           agentId: exploreId,
           toolUseId: `${sessionId}:t4`,
           toolName: 'Read',
-          toolInput: { file_path: 'src/payments/webhook.controller.ts' },
+          toolInput: { file_path: 'src/odeme/webhook.controller.ts' },
         },
       },
       {
-        delayMs: 2950,
+        delayMs: 5900,
         event: {
           eventName: 'PostToolUse',
           agentId: architectId,
           toolUseId: `${sessionId}:t3`,
           toolName: 'Read',
-          toolOutput: 'Exported ioredis singleton with cluster retry strategy and keyPrefix "ecom:"',
+          toolOutput: 'ioredis singleton ve "eticaret:" anahtar ön eki doğrulandı.',
           tokens: { input: 3400, output: 690, cacheRead: 9500 },
         },
       },
       {
-        delayMs: 3600,
+        delayMs: 7300,
         event: {
           eventName: 'PostToolUse',
           agentId: exploreId,
           toolUseId: `${sessionId}:t4`,
           toolName: 'Read',
-          toolOutput: 'Read 186 lines of webhook.controller.ts — no duplicate event guard found.',
+          toolOutput: 'webhook.controller.ts (186 satır) okundu — mükerrer olay koruması eksik.',
           tokens: { input: 1850, output: 420, cacheRead: 5200 },
         },
       },
       {
-        delayMs: 3900,
+        delayMs: 7800,
         event: {
           eventName: 'SubagentStop',
           agentId: exploreId,
-          message: 'Mapped webhook entrypoint and Redis wrapper.',
+          message: 'Webhook giriş noktası ve Redis bağlantısı haritalandı.',
         },
       },
       {
-        delayMs: 4200,
+        delayMs: 8200,
         event: {
           eventName: 'SubagentStop',
           agentId: architectId,
-          message: 'Designed SET NX EX 86400 lock + processing/completed state machine.',
+          message: 'SET NX EX 86400 kilidi ve işleniyor/tamamlandı durum makinesi tasarlandı.',
         },
       },
-      // Spawn CodeWriter agent
+      // Yazılım Geliştirici ajanı masasına geçip kod yazıyor
       {
-        delayMs: 4550,
+        delayMs: 8700,
         event: {
           eventName: 'SubagentStart',
           agentId: coderId,
           parentAgentId: mainAgentId,
-          agentName: 'Implementation Agent',
+          agentName: 'Yazılım Geliştirici',
           agentType: 'general-purpose',
           model: 'claude-sonnet-4-6',
-          prompt: 'Implement RedisIdempotencyStore and integrate into webhook.controller.ts.',
+          prompt: 'RedisIdempotencyService sınıfını yaz ve webhook.controller.ts içine bağla.',
         },
       },
       {
-        delayMs: 4900,
+        delayMs: 9800,
         event: {
           eventName: 'PreToolUse',
           agentId: coderId,
           toolUseId: `${sessionId}:t5`,
           toolName: 'Write',
-          toolInput: { file_path: 'src/payments/idempotency.service.ts' },
+          toolInput: { file_path: 'src/odeme/idempotency.service.ts' },
         },
       },
       {
-        delayMs: 6150,
+        delayMs: 12200,
         event: {
           eventName: 'PostToolUse',
           agentId: coderId,
           toolUseId: `${sessionId}:t5`,
           toolName: 'Write',
-          toolOutput: 'Created src/payments/idempotency.service.ts (94 lines)',
+          toolOutput: 'src/odeme/idempotency.service.ts oluşturuldu (94 satır)',
           tokens: { input: 4200, output: 1180, cacheRead: 12400 },
         },
       },
       {
-        delayMs: 6500,
+        delayMs: 12600,
         event: {
           eventName: 'PreToolUse',
           agentId: coderId,
           toolUseId: `${sessionId}:t6`,
           toolName: 'Edit',
-          toolInput: { file_path: 'src/payments/webhook.controller.ts' },
+          toolInput: { file_path: 'src/odeme/webhook.controller.ts' },
         },
       },
       {
-        delayMs: 7600,
+        delayMs: 14700,
         event: {
           eventName: 'PostToolUse',
           agentId: coderId,
           toolUseId: `${sessionId}:t6`,
           toolName: 'Edit',
-          toolOutput: 'Updated webhook.controller.ts (+28 / -4 lines)',
+          toolOutput: 'webhook.controller.ts güncellendi (+28 / -4 satır)',
           tokens: { input: 3900, output: 860, cacheRead: 14100 },
         },
       },
       {
-        delayMs: 7900,
+        delayMs: 15200,
         event: {
           eventName: 'SubagentStop',
           agentId: coderId,
-          message: 'Implemented idempotency lock service and wired webhook controller.',
+          message: 'Idempotency servisi yazıldı ve webhook denetleyicisine entegre edildi.',
         },
       },
-      // Parallel TestRunner + SecurityAudit agents
+      // Test Uzmanı + Güvenlik Denetçisi paralel çalışıyor
       {
-        delayMs: 8250,
+        delayMs: 15700,
         event: {
           eventName: 'SubagentStart',
           agentId: testerId,
           parentAgentId: mainAgentId,
-          agentName: 'Test Runner',
+          agentName: 'Test Uzmanı',
           agentType: 'verification',
           model: 'claude-sonnet-4-6',
-          prompt: 'Add concurrency unit tests and run vitest suite.',
+          prompt: 'Eşzamanlılık birim testlerini ekle ve vitest paketini çalıştır.',
         },
       },
       {
-        delayMs: 8400,
+        delayMs: 16000,
         event: {
           eventName: 'SubagentStart',
           agentId: securityId,
           parentAgentId: mainAgentId,
-          agentName: 'Security Auditor',
+          agentName: 'Güvenlik Denetçisi',
           agentType: 'security-review',
           model: 'claude-opus-4-6',
-          prompt: 'Audit webhook signature validation, timing attacks, and Redis key collisions.',
+          prompt: 'İmza doğrulama sırasını, zamanlama saldırılarını ve Redis anahtar çakışmalarını denetle.',
         },
       },
       {
-        delayMs: 8750,
+        delayMs: 17100,
         event: {
           eventName: 'PreToolUse',
           agentId: testerId,
@@ -269,40 +270,40 @@ export class MultiAgentSimulator {
         },
       },
       {
-        delayMs: 8950,
+        delayMs: 17400,
         event: {
           eventName: 'PreToolUse',
           agentId: securityId,
           toolUseId: `${sessionId}:t8`,
           toolName: 'Read',
-          toolInput: { file_path: 'src/payments/idempotency.service.ts' },
+          toolInput: { file_path: 'src/odeme/idempotency.service.ts' },
         },
       },
       {
-        delayMs: 9800,
+        delayMs: 19300,
         event: {
           eventName: 'PostToolUse',
           agentId: testerId,
           toolUseId: `${sessionId}:t7`,
           toolName: 'Write',
-          toolOutput: 'Created tests/webhook-idempotency.test.ts (112 lines)',
+          toolOutput: 'tests/webhook-idempotency.test.ts yazıldı (112 satır)',
           tokens: { input: 2800, output: 940, cacheRead: 9800 },
         },
       },
       {
-        delayMs: 10100,
+        delayMs: 19800,
         event: {
           eventName: 'PostToolUse',
           agentId: securityId,
           toolUseId: `${sessionId}:t8`,
           toolName: 'Read',
-          toolOutput: 'Verified raw body signature check runs before Redis lock acquisition.',
+          toolOutput: 'Ham gövde imza kontrolünün Redis kilidinden önce çalıştığı doğrulandı.',
           tokens: { input: 3100, output: 520, cacheRead: 11200 },
         },
       },
-      // First test run fails on a mock Redis timeout, demonstrating failure visualization!
+      // İlk test koşusunda hata yakalanır (ofiste kırmızı monitör + düzeltme animasyonu!)
       {
-        delayMs: 10350,
+        delayMs: 20200,
         event: {
           eventName: 'PreToolUse',
           agentId: testerId,
@@ -312,47 +313,47 @@ export class MultiAgentSimulator {
         },
       },
       {
-        delayMs: 11500,
+        delayMs: 22300,
         event: {
           eventName: 'PostToolUseFailure',
           agentId: testerId,
           toolUseId: `${sessionId}:t9`,
           toolName: 'Bash',
-          error: 'AssertionError: expected 409 to equal 200 on duplicate Stripe event replay',
-          toolOutput: 'FAIL tests/webhook-idempotency.test.ts (1 failed, 5 passed)',
+          error: 'AssertionError: Mükerrer webhook isteğinde 409 yerine 200 bekleniyordu',
+          toolOutput: 'FAIL tests/webhook-idempotency.test.ts (1 hatalı, 5 başarılı)',
         },
       },
       {
-        delayMs: 11750,
+        delayMs: 22700,
         event: {
           eventName: 'SubagentStop',
           agentId: securityId,
-          message: 'No critical vulnerabilities found. Recommended namespace prefixing.',
+          message: 'Kritik güvenlik açığı bulunmadı. Anahtar isim alanı ön eki onaylandı.',
         },
       },
       {
-        delayMs: 11950,
+        delayMs: 23300,
         event: {
           eventName: 'PreToolUse',
           agentId: testerId,
           toolUseId: `${sessionId}:t10`,
           toolName: 'Edit',
-          toolInput: { file_path: 'src/payments/webhook.controller.ts' },
+          toolInput: { file_path: 'src/odeme/webhook.controller.ts' },
         },
       },
       {
-        delayMs: 12800,
+        delayMs: 25100,
         event: {
           eventName: 'PostToolUse',
           agentId: testerId,
           toolUseId: `${sessionId}:t10`,
           toolName: 'Edit',
-          toolOutput: 'Return HTTP 200 with { duplicate: true } so Stripe stops retrying.',
+          toolOutput: 'Mükerrer olaylarda { duplicate: true } ile HTTP 200 dönülecek şekilde düzeltildi.',
           tokens: { input: 2300, output: 410, cacheRead: 10300 },
         },
       },
       {
-        delayMs: 13100,
+        delayMs: 25600,
         event: {
           eventName: 'PreToolUse',
           agentId: testerId,
@@ -362,30 +363,30 @@ export class MultiAgentSimulator {
         },
       },
       {
-        delayMs: 14450,
+        delayMs: 27700,
         event: {
           eventName: 'PostToolUse',
           agentId: testerId,
           toolUseId: `${sessionId}:t11`,
           toolName: 'Bash',
-          toolOutput: 'PASS 6/6 tests passed in 1.18s (100% branch coverage on idempotency.service.ts)',
+          toolOutput: 'PASS 6/6 test 1.18s içinde başarıyla geçti (%100 kapsama)',
           tokens: { input: 1900, output: 280, cacheRead: 10900 },
         },
       },
       {
-        delayMs: 14750,
+        delayMs: 28200,
         event: {
           eventName: 'SubagentStop',
           agentId: testerId,
-          message: 'All 6 concurrency & replay tests pass.',
+          message: '6 eşzamanlılık ve tekrar testinin tamamı geçti.',
         },
       },
       {
-        delayMs: 15150,
+        delayMs: 28900,
         event: {
           eventName: 'Stop',
           message:
-            'Stripe webhook idempotency implemented with Redis NX locks, audited by Security Auditor, and verified with 6/6 passing tests.',
+            'Redis NX kilitli webhook tekrar koruması yazıldı, Güvenlik Denetçisi tarafından onaylandı ve 6/6 testten geçti.',
           tokens: { input: 2400, output: 520, cacheRead: 16200 },
         },
       },

@@ -210,7 +210,7 @@ export const InspectorPanel: React.FC<Props> = ({
                 </div>
               </div>
               <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-2.5">
-                <div className="text-[10px] uppercase text-slate-500">Started</div>
+                <div className="text-[10px] uppercase text-slate-500">{t(locale, 'startedLabel')}</div>
                 <div className="mt-0.5 font-mono text-sm font-semibold text-slate-100">
                   {formatTime(tool.startedAt)}
                 </div>

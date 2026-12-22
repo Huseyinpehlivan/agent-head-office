@@ -295,12 +295,15 @@ export class TelemetryStore {
     const mainAgentId = `${session.id}:main`;
     const mainAgent = this.ensureAgent(session, mainAgentId, {
       parentAgentId: null,
-      name: 'Claude Main',
+      name: !event.agentId && event.agentName ? event.agentName : 'Claude Lider',
       agentType: 'orchestrator',
       role: 'main',
       startedAt: session.startedAt,
       model: event.model,
     });
+    if (!event.agentId && event.agentName) {
+      mainAgent.name = event.agentName;
+    }
 
     const targetAgentId = event.agentId ? event.agentId : mainAgentId;
     const targetAgent =

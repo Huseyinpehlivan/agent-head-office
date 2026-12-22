@@ -49,7 +49,7 @@ export const SwimlaneTimeline: React.FC<Props> = ({
       <div className="mb-3 flex items-center justify-between">
         <p className="text-xs text-slate-400">{t(locale, 'timelineHint')}</p>
         <span className="font-mono text-xs text-slate-400">
-          Total span: <strong className="text-slate-200">{formatDuration(totalSpan)}</strong>
+          {t(locale, 'totalSpan')}: <strong className="text-slate-200">{formatDuration(totalSpan)}</strong>
         </span>
       </div>
 
@@ -57,7 +57,7 @@ export const SwimlaneTimeline: React.FC<Props> = ({
         {/* Time Ruler Header */}
         <div className="sticky top-0 z-10 flex border-b border-slate-800 bg-slate-950/95 backdrop-blur">
           <div className="w-56 shrink-0 border-r border-slate-800 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Agent Lane
+            {t(locale, 'agentLane')}
           </div>
           <div className="relative flex-1 px-4 py-2.5">
             <div className="flex justify-between font-mono text-[11px] text-slate-500">
@@ -108,7 +108,7 @@ export const SwimlaneTimeline: React.FC<Props> = ({
                       </span>
                     </div>
                     <div className="truncate font-mono text-[10px] text-slate-500">
-                      {agent.toolIds.length} tools ·{' '}
+                      {agent.toolIds.length} {t(locale, 'toolsUnit')} ·{' '}
                       {formatDuration(Math.max(0, agentEnd - agent.startedAt))}
                     </div>
                   </div>
