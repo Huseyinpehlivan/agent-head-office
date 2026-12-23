@@ -1,14 +1,17 @@
 import React, { useState } from 'react';
-import { CheckCircle2, FolderSearch, Plug, ShieldCheck, Trash2, X } from 'lucide-react';
-import type { HookStatusInfo } from '@shared/types';
+import { CheckCircle2, FolderSearch, Plug, Radar, ShieldCheck, Trash2, X } from 'lucide-react';
+import type { DetectedAiProcess, HookStatusInfo } from '@shared/types';
 import { type Locale, t } from '../i18n';
+import { getProviderMeta } from '../utils/format';
 
 interface Props {
   open: boolean;
   onClose: () => void;
   hookStatus: HookStatusInfo | null;
+  detectedProcesses: DetectedAiProcess[];
   onStatusChange: (status: HookStatusInfo) => void;
   onImportTranscripts: () => Promise<void>;
+  onScanProcesses: () => Promise<void>;
   locale: Locale;
 }
 
@@ -16,8 +19,10 @@ export const SetupModal: React.FC<Props> = ({
   open,
   onClose,
   hookStatus,
+  detectedProcesses,
   onStatusChange,
   onImportTranscripts,
+  onScanProcesses,
   locale,
 }) => {
   const [busy, setBusy] = useState(false);
@@ -74,6 +79,69 @@ export const SetupModal: React.FC<Props> = ({
         </div>
 
         <div className="space-y-3.5 p-5 text-xs">
+          {/* Live Auto-Detected CMD / OS AI Processes */}
+          <div className="rounded-xl border border-cyan-500/35 bg-cyan-950/20 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Radar className="h-4 w-4 text-cyan-400" />
+                <span className="font-semibold text-white">
+                  {locale === 'tr'
+                    ? 'Otomatik CMD / Terminal AI Algılama (Canlı)'
+                    : 'Automatic CMD / Terminal AI Detection (Live)'}
+                </span>
+              </div>
+              <button
+                onClick={onScanProcesses}
+                className="rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/25 transition cursor-pointer"
+              >
+                {locale === 'tr' ? 'Şimdi Tara' : 'Scan Now'}
+              </button>
+            </div>
+            <p className="mt-1.5 text-[11px] text-slate-400">
+              {locale === 'tr'
+                ? 'Her 3.5 saniyede bir CMD, PowerShell ve terminalde çalışan Claude, Codex, Hermes, Gemini, Aider ve OpenCode süreçleri otomatik bulunup 3D ofise yerleştirilir.'
+                : 'Every 3.5s, active Claude, Codex, Hermes, Gemini, Aider, and OpenCode CLI processes in CMD/Terminal are automatically detected and placed in the 3D office.'}
+            </p>
+            {detectedProcesses.length > 0 ? (
+              <div className="mt-2.5 space-y-1.5">
+                {detectedProcesses.map((proc) => {
+                  const meta = getProviderMeta(proc.provider);
+                  return (
+                    <div
+                      key={proc.pid}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/80 px-3 py-1.5"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`h-2 w-2 shrink-0 rounded-full ${
+                            proc.active ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'
+                          }`}
+                        />
+                        <span
+                          className={`shrink-0 rounded border px-1.5 py-0.2 font-mono text-[9px] font-bold uppercase ${meta.badgeDark}`}
+                        >
+                          {meta.label}
+                        </span>
+                        <span className="truncate font-mono text-[11px] text-slate-200">
+                          {proc.label} (PID {proc.pid})
+                        </span>
+                      </div>
+                      <span className="max-w-[200px] truncate font-mono text-[10px] text-slate-500">
+                        {proc.commandLine}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="mt-2 font-mono text-[10px] text-slate-500">
+                {locale === 'tr'
+                  ? 'Henüz aktif AI terminali algılanmadı — CMD’de claude, codex, hermes veya gemini çalıştırdığında otomatik belirecek.'
+                  : 'No active AI CLI detected yet — run claude, codex, hermes, or gemini in any terminal and it will appear automatically.'}
+              </div>
+            )}
+          </div>
+
           {/* 1. Claude Code Card */}
           <div className="rounded-xl border border-indigo-500/35 bg-indigo-950/20 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">

@@ -29,6 +29,7 @@ Masalar, parlayan bilgisayar monitörleri, klavyede kod yazan hareketli 3D karak
   - **3D Yüzen Türkçe Balonlar & Kamera Modları:** Her karakterin başının üstünde anlık ne yaptığını gösteren Türkçe bilgi balonu, fare ile 360° döndürme/yakınlaştırma, **İzometrik**, **Kuşbakışı** ve **Aktif Ajanı Takip Et** kamera modları.
 - **🔀 Canlı Ajan Akış Grafı (DAG):** Ana ajan → alt ajanlar → araç çağrıları arasındaki canlı akış ağı.
 - **📊 Paralel Zaman Çizelgesi (Gantt) & Analiz Grafikleri:** Eşzamanlı çalışan ajan kulvarları, araç dağılımı, ortalama süreler, başarı oranı ve tahmini token/maliyet.
+- **📡 Otomatik CMD / Terminal AI Algılama (Sıfır Kurulum):** Bilgisayarında CMD, PowerShell veya herhangi bir terminalde çalışan **Claude Code**, **OpenAI Codex CLI**, **Hermes Agent**, **Gemini CLI**, **Aider**, **OpenCode** ve **Ollama** süreçlerini 3.5 saniyede bir otomatik algılayıp canlı 3D ofisteki masalara yerleştirir!
 - **🔌 Çoklu AI Sağlayıcı Desteği (Claude Code · OpenAI Codex CLI · Hermes Agent):**
   - **Claude Code:** `~/.claude/settings.json` hook kurulumu + `~/.claude/projects/**/*.jsonl` izleyici.
   - **OpenAI Codex CLI:** `~/.codex/config.toml` `notify` hook kurulumu + `~/.codex/sessions/**/*.jsonl` canlı rollout izleyici.

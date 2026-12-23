@@ -15,6 +15,7 @@ import {
   Palette,
   Play,
   Plug,
+  Radar,
   Radio,
   RotateCcw,
   ScrollText,
@@ -25,7 +26,7 @@ import {
   Trash2,
   Wrench,
 } from 'lucide-react';
-import type { HookStatusInfo, ServerWsMessage, SessionState } from '@shared/types';
+import type { DetectedAiProcess, HookStatusInfo, ServerWsMessage, SessionState } from '@shared/types';
 import { AgentFlowGraph, type SelectedItem } from './components/AgentFlowGraph';
 import { AnalyticsCharts } from './components/AnalyticsCharts';
 import { EventStream } from './components/EventStream';
@@ -53,6 +54,7 @@ export default function App() {
   const [sessions, setSessions] = useState<SessionState[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [hookStatus, setHookStatus] = useState<HookStatusInfo | null>(null);
+  const [detectedProcesses, setDetectedProcesses] = useState<DetectedAiProcess[]>([]);
   const [connected, setConnected] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('office');
   const [selected, setSelected] = useState<SelectedItem>(null);
@@ -111,7 +113,10 @@ export default function App() {
           if (msg.type === 'snapshot') {
             setSessions(msg.sessions);
             setHookStatus(msg.hookStatus);
+            setDetectedProcesses(msg.detectedProcesses ?? []);
             setActiveSessionId((prev) => prev ?? msg.sessions[0]?.id ?? null);
+          } else if (msg.type === 'processes_update') {
+            setDetectedProcesses(msg.detectedProcesses);
           } else if (msg.type === 'session_update') {
             setSessions((prev) => {
               const idx = prev.findIndex((s) => s.id === msg.session.id);
@@ -196,6 +201,27 @@ export default function App() {
       );
     } catch {
       showToast('Oturum dosyaları içe aktarılamadı');
+    }
+  };
+
+  const handleScanProcesses = async () => {
+    try {
+      const res = await fetch('/api/processes/scan', { method: 'POST' });
+      const data = await res.json();
+      const procs = (data.processes ?? []) as DetectedAiProcess[];
+      setDetectedProcesses(procs);
+      const activeCount = procs.filter((p) => p.active).length;
+      showToast(
+        locale === 'tr'
+          ? activeCount > 0
+            ? `CMD / PC tarandı: ${activeCount} aktif AI süreci ofise eklendi!`
+            : 'CMD / PC tarandı: Şu an çalışan Claude, Codex, Hermes veya Gemini süreci bulunamadı.'
+          : activeCount > 0
+            ? `Scanned PC/CMD: ${activeCount} active AI process(es) joined the office!`
+            : 'Scanned PC/CMD: No active Claude, Codex, Hermes, or Gemini processes found.'
+      );
+    } catch {
+      showToast('Tarama başarısız');
     }
   };
 
@@ -314,6 +340,40 @@ export default function App() {
           >
             <Play className="h-3.5 w-3.5 fill-current" />
             {t(locale, 'simulateRun')}
+          </button>
+
+          <button
+            onClick={handleScanProcesses}
+            title={
+              locale === 'tr'
+                ? 'Bilgisayarda ve CMD içinde çalışan Claude, Codex, Hermes, Gemini süreçlerini anında tara'
+                : 'Scan PC & CMD for running Claude, Codex, Hermes, and Gemini processes'
+            }
+            className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+              detectedProcesses.some((p) => p.active)
+                ? isLight
+                  ? 'border-emerald-400 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                  : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                : isLight
+                  ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                  : 'border-slate-700/80 bg-slate-900 text-slate-200 hover:bg-slate-800'
+            }`}
+          >
+            <Radar
+              className={`h-3.5 w-3.5 ${
+                detectedProcesses.some((p) => p.active)
+                  ? 'text-emerald-400 animate-spin'
+                  : 'text-cyan-400'
+              }`}
+            />
+            <span className="hidden md:inline">
+              {locale === 'tr' ? 'CMD AI Tara' : 'Scan CMD AI'}
+            </span>
+            {detectedProcesses.filter((p) => p.active).length > 0 && (
+              <span className="rounded-full bg-emerald-500 px-1.5 py-0.2 font-mono text-[10px] font-bold text-slate-950">
+                {detectedProcesses.filter((p) => p.active).length}
+              </span>
+            )}
           </button>
 
           <button
@@ -1047,8 +1107,10 @@ export default function App() {
         open={setupOpen}
         onClose={() => setSetupOpen(false)}
         hookStatus={hookStatus}
+        detectedProcesses={detectedProcesses}
         onStatusChange={setHookStatus}
         onImportTranscripts={handleImportTranscripts}
+        onScanProcesses={handleScanProcesses}
         locale={locale}
       />
 

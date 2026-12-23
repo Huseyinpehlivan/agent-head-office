@@ -564,13 +564,20 @@ export class TranscriptWatcher {
 
   startPolling(intervalMs = 2500): void {
     if (this.interval) return;
-    // Set cursors to EOF for existing logs so polling streams only fresh real-time writes
+    const recentThresholdMs = 15 * 60 * 1000; // Auto-load sessions modified in last 15 minutes
+    const now = Date.now();
+
     for (const target of this.getTargets()) {
       const existing = discoverTranscriptFiles(target.dir, 15, target.exts);
       for (const filePath of existing) {
         try {
           const stat = fs.statSync(filePath);
-          this.cursors.set(filePath, { offset: stat.size, remainder: '' });
+          if (now - stat.mtimeMs <= recentThresholdMs) {
+            // Active session already running before dashboard started: load it immediately!
+            this.readIncremental(filePath, target.provider, true);
+          } else {
+            this.cursors.set(filePath, { offset: stat.size, remainder: '' });
+          }
         } catch {
           // ignore
         }

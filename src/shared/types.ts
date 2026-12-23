@@ -12,9 +12,20 @@ export type HookEventName =
 
 export type NodeStatus = 'running' | 'completed' | 'failed' | 'idle';
 
-export type EventSource = 'hook' | 'transcript' | 'simulator';
+export type EventSource = 'hook' | 'transcript' | 'simulator' | 'process';
 
-export type AgentProvider = 'claude' | 'codex' | 'hermes' | 'custom';
+export type AgentProvider = 'claude' | 'codex' | 'hermes' | 'gemini' | 'custom';
+
+export interface DetectedAiProcess {
+  pid: number;
+  name: string;
+  provider: AgentProvider;
+  label: string;
+  commandLine: string;
+  firstSeenAt: number;
+  lastSeenAt: number;
+  active: boolean;
+}
 
 export interface IncomingTelemetryEvent {
   id?: string;
@@ -162,11 +173,17 @@ export interface ServerSnapshotMessage {
   type: 'snapshot';
   sessions: SessionState[];
   hookStatus: HookStatusInfo;
+  detectedProcesses: DetectedAiProcess[];
   serverInfo: {
     port: number;
     version: string;
     startedAt: number;
   };
+}
+
+export interface ServerProcessesUpdateMessage {
+  type: 'processes_update';
+  detectedProcesses: DetectedAiProcess[];
 }
 
 export interface ServerSessionUpdateMessage {
@@ -181,5 +198,6 @@ export interface ServerClearMessage {
 
 export type ServerWsMessage =
   | ServerSnapshotMessage
+  | ServerProcessesUpdateMessage
   | ServerSessionUpdateMessage
   | ServerClearMessage;

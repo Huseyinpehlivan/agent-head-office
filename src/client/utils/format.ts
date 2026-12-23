@@ -21,12 +21,19 @@ export function getProviderMeta(provider: AgentProvider | undefined): {
         badgeDark: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
         badgeLight: 'bg-amber-50 text-amber-700 border-amber-300',
       };
-    case 'custom':
+    case 'gemini':
       return {
-        label: 'Custom',
+        label: 'Gemini',
         hex: '#38bdf8',
         badgeDark: 'bg-sky-500/20 text-sky-300 border-sky-500/40',
         badgeLight: 'bg-sky-50 text-sky-700 border-sky-300',
+      };
+    case 'custom':
+      return {
+        label: 'AI CLI',
+        hex: '#06b6d4',
+        badgeDark: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
+        badgeLight: 'bg-cyan-50 text-cyan-700 border-cyan-300',
       };
     default:
       return {

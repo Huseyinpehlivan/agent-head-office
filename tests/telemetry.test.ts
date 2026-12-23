@@ -16,6 +16,7 @@ import {
   uninstallCodexHook,
   uninstallHooks,
 } from '../src/server/hooksInstaller.js';
+import { LiveProcessScanner, matchAiProcess } from '../src/server/processScanner.js';
 
 describe('TelemetryStore & Metrics', () => {
   it('tracks main agent, parallel subagents, tools, and failures', () => {
@@ -215,6 +216,60 @@ describe('Codex Hook Installer', () => {
     } finally {
       fs.rmSync(tmpHome, { recursive: true, force: true });
     }
+  });
+});
+
+describe('Live CMD / OS AI Process Scanner', () => {
+  it('detects Claude, Codex, Hermes, and Gemini CLI processes while ignoring claude-pulse itself', () => {
+    expect(
+      matchAiProcess({ pid: 101, name: 'node.exe', commandLine: 'node C:\\npm\\@openai\\codex\\bin\\codex.js' })
+        ?.provider
+    ).toBe('codex');
+
+    expect(
+      matchAiProcess({ pid: 102, name: 'python.exe', commandLine: 'python -m hermes_agent --tui' })
+        ?.provider
+    ).toBe('hermes');
+
+    expect(
+      matchAiProcess({ pid: 103, name: 'cmd.exe', commandLine: 'cmd.exe /c claude' })?.provider
+    ).toBe('claude');
+
+    expect(
+      matchAiProcess({ pid: 104, name: 'node.exe', commandLine: 'node gemini-cli' })?.provider
+    ).toBe('gemini');
+
+    // Must ignore our own dashboard process!
+    expect(
+      matchAiProcess({ pid: 105, name: 'node.exe', commandLine: 'node dist/server/claude-pulse/index.js' })
+    ).toBeNull();
+  });
+
+  it('reconciles appearing and exiting CMD processes into live 3D Office agents', () => {
+    const store = new TelemetryStore();
+    const scanner = new LiveProcessScanner(store);
+
+    scanner.reconcile(
+      [
+        { pid: 5001, name: 'node.exe', provider: 'codex', label: 'OpenAI Codex', commandLine: 'codex' },
+        { pid: 5002, name: 'python.exe', provider: 'hermes', label: 'Hermes Agent', commandLine: 'hermes' },
+      ],
+      1000
+    );
+
+    const session = store.getSession('pc-live-cmd');
+    expect(session).toBeDefined();
+    expect(Object.keys(session!.agents)).toHaveLength(3); // Patron + Codex + Hermes
+    expect(session!.agents['pc-live-cmd:codex-5001'].status).toBe('running');
+    expect(session!.agents['pc-live-cmd:hermes-5002'].provider).toBe('hermes');
+
+    // Codex closes in CMD -> agent completes and goes on coffee break!
+    scanner.reconcile(
+      [{ pid: 5002, name: 'python.exe', provider: 'hermes', label: 'Hermes Agent', commandLine: 'hermes' }],
+      5000
+    );
+    expect(session!.agents['pc-live-cmd:codex-5001'].status).toBe('completed');
+    expect(session!.agents['pc-live-cmd:hermes-5002'].status).toBe('running');
   });
 });
 

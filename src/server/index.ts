@@ -11,6 +11,7 @@ import {
   uninstallCodexHook,
   uninstallHooks,
 } from './hooksInstaller.js';
+import { LiveProcessScanner } from './processScanner.js';
 import { MultiAgentSimulator } from './simulator.js';
 import { computeSessionMetrics, normalizeHookPayload, TelemetryStore } from './store.js';
 import { TranscriptWatcher } from './transcriptWatcher.js';
@@ -90,9 +91,11 @@ export function startServer(port = DEFAULT_PORT): {
   const store = new TelemetryStore();
   const simulator = new MultiAgentSimulator();
   const watcher = new TranscriptWatcher(store);
+  const processScanner = new LiveProcessScanner(store);
   const clientDistDir = findClientDistDir();
 
   watcher.startPolling(2500);
+  processScanner.start(3500);
 
   const server = http.createServer(async (req, res) => {
     const method = req.method ?? 'GET';
@@ -167,6 +170,18 @@ export function startServer(port = DEFAULT_PORT): {
     if (method === 'POST' && pathname === '/api/transcripts/import') {
       const result = watcher.importRecent(6);
       sendJson(res, 200, { ok: true, ...result });
+      return;
+    }
+
+    // List live auto-detected AI processes running in CMD/Terminal
+    if (method === 'GET' && pathname === '/api/processes') {
+      sendJson(res, 200, { processes: processScanner.getDetectedProcesses() });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/processes/scan') {
+      const processes = await processScanner.scanNow();
+      sendJson(res, 200, { ok: true, processes });
       return;
     }
 
@@ -268,11 +283,16 @@ export function startServer(port = DEFAULT_PORT): {
     broadcast({ type: 'session_update', session, latestEvent });
   });
 
+  processScanner.onChange((detectedProcesses) => {
+    broadcast({ type: 'processes_update', detectedProcesses });
+  });
+
   wss.on('connection', (ws) => {
     const snapshot: ServerWsMessage = {
       type: 'snapshot',
       sessions: store.getSessions(),
       hookStatus: getHookStatus(),
+      detectedProcesses: processScanner.getDetectedProcesses(),
       serverInfo: {
         port,
         version: VERSION,
@@ -295,6 +315,7 @@ export function startServer(port = DEFAULT_PORT): {
     new Promise<void>((resolve) => {
       simulator.stopAll();
       watcher.stop();
+      processScanner.stop();
       wss.close(() => {
         server.close(() => resolve());
       });
