@@ -20,7 +20,8 @@ Masalar, parlayan bilgisayar monitörleri, klavyede kod yazan hareketli 3D karak
 ## ✨ Öne Çıkan Özellikler
 
 - **🏢 İnteraktif 3D Ajan Ofisi (Three.js WebGL):**
-  - **Gerçek Ofis Ortamı & Özelleştirme:** Neon duvar tabelası (varsayılan **PehlivanCore**), yönetici masasında özelleştirilebilir ana ajan (varsayılan **Patron Hüseyin**), ofis duvarında **Türk Bayrağı** ve **GS Arması**, yanıp sönen LED’li **Sunucu Rafı**, **Mimari Yazı Tahtası** ve **Kahve Köşesi**. Üst çubuktaki **Ofis & Patron** butonundan ofis ve patron adını anlık değiştirebilirsiniz.
+  - **Gerçekçi PBR 3D Ofis & Aydınlık/Karanlık Tema:** Meşe parke zemin, dokuma halılar, panoramik şehir manzaralı cam pencere, canlı analog duvar saati, kitaplık, buharı tüten kahve köşesi, kanepe, sunucu rafı ve `RoomEnvironment` gerçekçi ışık yansımaları. **Aydınlık (Gündüz)** ve **Karanlık (Gece)** tema geçişiyle hem arayüz hem 3D ofis atmosferi anında değişir.
+  - **Özelleştirilebilir Ofis, Patron ve Duvar Bayrakları:** Üst çubuktaki **Ofis Ayarları** panelinden ofis duvar tabelasını (varsayılan **PehlivanCore**), ana ajan adını (varsayılan **Patron Hüseyin**), hafif dalgalanan **ülke bayrağını** (varsayılan **Türkiye**) ve **2 renkli duvar bayrağını** (varsayılan **Sarı `#FDB912` – Kırmızı `#A90432`**) renk seçici veya HEX renk koduyla anlık değiştirebilirsiniz.
   - **Gerçekçi İnsan Hareketleri:** Yeni bir alt ajan başladığında Patron masasından kendi çalışma masasına **yürüyerek** gider, sandalyesine oturur ve **klavyede canlı şekilde kod yazar**.
   - **Canlı Bilgisayar Ekranları:** Her masadaki monitör, o an çalışan araca göre renk değiştirir ve ekranda akan kod/terminal animasyonu gösterir (`Read/Grep` camgöbeği, `Edit/Write` mor, `Bash` kehribar, hata durumunda kırmızı alarm!).
   - **Görev Aktarım Efektleri:** Ana ajan bir alt ajana görev verdiğinde parlayan veri paketleri havada masaya doğru uçar; `Bash` komutları çalıştığında ofisteki **Sunucu Rafı LED’leri** hızlanır.

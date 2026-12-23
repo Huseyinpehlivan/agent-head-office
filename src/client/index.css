@@ -8,6 +8,11 @@
     overflow: hidden;
   }
 
+  html.light-theme body {
+    background-color: #f1f5f9;
+    color: #0f172a;
+  }
+
   code,
   pre,
   .font-mono {
@@ -18,6 +23,59 @@
 .bg-dot-grid {
   background-image: radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
   background-size: 22px 22px;
+}
+
+html.light-theme .bg-dot-grid {
+  background-image: radial-gradient(rgba(100, 116, 139, 0.22) 1px, transparent 1px);
+}
+
+/* Global Light Theme harmonization for secondary data views (DAG, Timeline, Charts, Stream, Inspector) */
+html.light-theme .theme-shell {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+html.light-theme .theme-surface [class*='bg-[#090b10]'] {
+  background-color: #f1f5f9;
+}
+html.light-theme .theme-surface [class*='bg-[#0b0e16]'],
+html.light-theme .theme-surface [class*='bg-[#0c1018]'],
+html.light-theme .theme-surface [class*='bg-[#0d111a]'] {
+  background-color: #ffffff;
+}
+html.light-theme .theme-surface [class*='bg-[#0f1420]'],
+html.light-theme .theme-surface [class*='bg-slate-950'],
+html.light-theme .theme-surface [class*='bg-slate-900'] {
+  background-color: #f8fafc;
+}
+html.light-theme .theme-surface [class*='bg-[#0e131d]'],
+html.light-theme .theme-surface [class*='bg-[#101625]'] {
+  background-color: #ffffff;
+}
+html.light-theme .theme-surface [class*='border-slate-800'],
+html.light-theme .theme-surface [class*='border-slate-700'] {
+  border-color: #cbd5e1;
+}
+html.light-theme .theme-surface [class*='text-white'],
+html.light-theme .theme-surface [class*='text-slate-100'],
+html.light-theme .theme-surface [class*='text-slate-200'] {
+  color: #0f172a;
+}
+html.light-theme .theme-surface [class*='text-slate-300'] {
+  color: #334155;
+}
+html.light-theme .theme-surface [class*='text-slate-400'],
+html.light-theme .theme-surface [class*='text-slate-500'] {
+  color: #64748b;
+}
+html.light-theme .theme-surface [class*='text-cyan-300'] {
+  color: #0284c7;
+}
+html.light-theme .theme-surface [class*='text-emerald-300'] {
+  color: #059669;
+}
+html.light-theme .theme-surface [class*='bg-slate-800/80'] {
+  background-color: #e2e8f0;
 }
 
 @keyframes pulse-flow {
@@ -54,12 +112,12 @@
   height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.35);
+  background: rgba(15, 23, 42, 0.15);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.4);
+  background: rgba(100, 116, 139, 0.42);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.6);
+  background: rgba(148, 163, 184, 0.65);
 }
