@@ -1,3 +1,5 @@
+import type { Locale } from '../i18n';
+
 export type ThemeMode = 'dark' | 'light';
 
 export type CountryFlagCode = 'TR' | 'AZ' | 'KKTC' | 'DE' | 'GB' | 'US' | 'JP' | 'NONE';
@@ -9,6 +11,10 @@ export interface OfficeSettings {
   bannerColor1: string;
   bannerColor2: string;
   theme: ThemeMode;
+  locale: Locale;
+  hourlyLimitUsd: number;
+  weeklyLimitUsd: number;
+  contextLimitTokens: number;
 }
 
 export const DEFAULT_OFFICE_SETTINGS: OfficeSettings = {
@@ -18,6 +24,10 @@ export const DEFAULT_OFFICE_SETTINGS: OfficeSettings = {
   bannerColor1: '#FDB912', // Sarı
   bannerColor2: '#A90432', // Kırmızı
   theme: 'dark',
+  locale: 'tr',
+  hourlyLimitUsd: 5,
+  weeklyLimitUsd: 40,
+  contextLimitTokens: 200_000,
 };
 
 export const COUNTRY_FLAG_OPTIONS: Array<{ code: CountryFlagCode; labelTr: string; labelEn: string }> = [
@@ -74,6 +84,19 @@ export function loadOfficeSettings(): OfficeSettings {
       bannerColor1: normalizeHex(parsed.bannerColor1 ?? '', DEFAULT_OFFICE_SETTINGS.bannerColor1),
       bannerColor2: normalizeHex(parsed.bannerColor2 ?? '', DEFAULT_OFFICE_SETTINGS.bannerColor2),
       theme: parsed.theme === 'light' ? 'light' : 'dark',
+      locale: parsed.locale === 'en' ? 'en' : 'tr',
+      hourlyLimitUsd:
+        typeof parsed.hourlyLimitUsd === 'number' && parsed.hourlyLimitUsd > 0
+          ? parsed.hourlyLimitUsd
+          : DEFAULT_OFFICE_SETTINGS.hourlyLimitUsd,
+      weeklyLimitUsd:
+        typeof parsed.weeklyLimitUsd === 'number' && parsed.weeklyLimitUsd > 0
+          ? parsed.weeklyLimitUsd
+          : DEFAULT_OFFICE_SETTINGS.weeklyLimitUsd,
+      contextLimitTokens:
+        typeof parsed.contextLimitTokens === 'number' && parsed.contextLimitTokens >= 32_000
+          ? parsed.contextLimitTokens
+          : DEFAULT_OFFICE_SETTINGS.contextLimitTokens,
     };
   } catch {
     return { ...DEFAULT_OFFICE_SETTINGS };

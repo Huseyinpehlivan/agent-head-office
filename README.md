@@ -33,7 +33,8 @@ Masalar, parlayan bilgisayar monitörleri, klavyede kod yazan hareketli 3D karak
   - `~/.claude/settings.json` yedeğini alarak Claude Code’u asla yavaşlatmayan hafif bir yerel hook kurar.
   - `~/.claude/projects/**/*.jsonl` oturum kayıtlarını da otomatik okuyabilir.
 - **🎬 Dahili 3D Ofis Simülasyonu:** Claude Code açık değilken bile tek tıkla 5 ajanlı paralel bir geliştirme senaryosunu (Keşif, Mimar, Yazılımcı, Test, Güvenlik) 3D ofiste canlı izleyebilirsiniz.
-- **🌐 Türkçe Varsayılan + TR/EN Dil Geçişi:** Üst çubuktan tek tıkla Türkçe ve İngilizce arasında geçiş yapılabilir.
+  - **Canlı Limitler & Kota Monitörü:** 3D ofisin sağ alt köşesinde anlık güncellenen **Saatlik Kota**, **Haftalık Kota**, **İş Operasyon Bağlamı (200K / 500K / 1M)** ve **Tahmini \$ Karşılığı** barları (Ofis Ayarlarından limitler özelleştirilebilir).
+  - **🌐 🇹🇷 TR | 🇬🇧 EN Dil Modu:** Varsayılan Türkçe açılır; üst çubuktaki bayrak sembollü geçişle tüm arayüz ve 3D ofis tabelası anında İngilizceye geçebilir.
 
 ---
 

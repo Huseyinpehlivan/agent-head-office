@@ -228,7 +228,8 @@ export function paintWallSign(
   canvas: HTMLCanvasElement,
   texture: THREE.CanvasTexture,
   officeName: string,
-  isLight: boolean
+  isLight: boolean,
+  locale: 'tr' | 'en' = 'tr'
 ): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -262,7 +263,11 @@ export function paintWallSign(
 
   ctx.fillStyle = isLight ? '#0284c7' : '#67e8f9';
   ctx.font = '600 15px monospace';
-  ctx.fillText('CANLI 3D AJAN OFİSİ', canvas.width / 2, 92);
+  ctx.fillText(
+    locale === 'tr' ? 'CANLI 3D AJAN OFİSİ' : 'LIVE 3D AGENT OFFICE',
+    canvas.width / 2,
+    92
+  );
 
   texture.needsUpdate = true;
 }

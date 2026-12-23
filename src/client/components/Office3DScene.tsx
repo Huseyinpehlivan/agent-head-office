@@ -19,9 +19,11 @@ import {
   paintWallSign,
 } from '../utils/officeTextures';
 import type { SelectedItem } from './AgentFlowGraph';
+import { OfficeQuotaBar } from './OfficeQuotaBar';
 
 interface Props {
   session: SessionState;
+  allSessions: SessionState[];
   now: number;
   selected: SelectedItem;
   onSelect: (item: SelectedItem) => void;
@@ -734,6 +736,7 @@ function buildBookshelf(x: number, z: number): THREE.Group {
 
 export const Office3DScene: React.FC<Props> = ({
   session,
+  allSessions,
   now,
   selected,
   onSelect,
@@ -819,7 +822,7 @@ export const Office3DScene: React.FC<Props> = ({
     }
 
     // Wall sign, clock, country flag, 2-color banner
-    paintWallSign(h.signCanvas, h.signTex, settings.officeName, light);
+    paintWallSign(h.signCanvas, h.signTex, settings.officeName, light, locale);
     paintLiveWallClock(h.clockCanvas, h.clockTex, light);
 
     if (settings.countryFlag === 'NONE') {
@@ -836,6 +839,7 @@ export const Office3DScene: React.FC<Props> = ({
     settings.countryFlag,
     settings.bannerColor1,
     settings.bannerColor2,
+    locale,
   ]);
 
   useEffect(() => {
@@ -1039,7 +1043,7 @@ export const Office3DScene: React.FC<Props> = ({
     signCanvas.height = 124;
     const signTex = new THREE.CanvasTexture(signCanvas);
     signTex.colorSpace = THREE.SRGBColorSpace;
-    paintWallSign(signCanvas, signTex, initial.officeName, initLight);
+    paintWallSign(signCanvas, signTex, initial.officeName, initLight, initial.locale);
 
     const signFrame = new THREE.Mesh(new THREE.BoxGeometry(5.76, 1.22, 0.08), mullionMat);
     signFrame.position.set(0, 3.15, -6.92);
@@ -1867,9 +1871,9 @@ export const Office3DScene: React.FC<Props> = ({
         <span>{t(locale, 'officeCoffeeCorner')} ☕</span>
       </div>
 
-      {/* Bottom Controls Hint */}
+      {/* Bottom-Left Controls Hint */}
       <div
-        className={`pointer-events-none absolute bottom-3 left-3 z-20 flex items-center gap-2 rounded-xl border px-3 py-1.5 text-[11px] backdrop-blur-md ${
+        className={`pointer-events-none absolute bottom-3 left-3 z-20 hidden items-center gap-2 rounded-xl border px-3 py-1.5 text-[11px] backdrop-blur-md md:flex ${
           isLight
             ? 'border-slate-300/80 bg-white/85 text-slate-600'
             : 'border-slate-800/80 bg-slate-950/85 text-slate-400'
@@ -1878,6 +1882,14 @@ export const Office3DScene: React.FC<Props> = ({
         <Camera className="h-3.5 w-3.5 text-sky-500" />
         <span>{t(locale, 'officeControlsHint')}</span>
       </div>
+
+      {/* Bottom-Right Live Limits, Quotas, Operation Context & Estimated $ Bar */}
+      <OfficeQuotaBar
+        activeSession={session}
+        allSessions={allSessions}
+        settings={settings}
+        locale={locale}
+      />
     </div>
   );
 };

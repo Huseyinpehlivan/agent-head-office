@@ -9,8 +9,8 @@ import {
   Flag,
   FolderDown,
   GanttChartSquare,
+  Gauge,
   GitBranch,
-  Globe,
   Moon,
   Palette,
   Play,
@@ -58,8 +58,8 @@ export default function App() {
   const [selected, setSelected] = useState<SelectedItem>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [customizeOpen, setCustomizeOpen] = useState(false);
-  const [locale, setLocale] = useState<Locale>('tr');
   const [settings, setSettings] = useState<OfficeSettings>(() => loadOfficeSettings());
+  const locale: Locale = settings.locale;
   const [hexDraft1, setHexDraft1] = useState(() => loadOfficeSettings().bannerColor1);
   const [hexDraft2, setHexDraft2] = useState(() => loadOfficeSettings().bannerColor2);
   const [now, setNow] = useState(() => Date.now());
@@ -390,19 +390,44 @@ export default function App() {
             </span>
           </button>
 
-          {/* Language Toggle */}
-          <button
-            onClick={() => setLocale((l) => (l === 'en' ? 'tr' : 'en'))}
-            className={`flex items-center gap-1 rounded-xl border px-2.5 py-1.5 font-mono text-[11px] font-semibold transition cursor-pointer ${
-              isLight
-                ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                : 'border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-600'
+          {/* Language Mode Switcher with Symbols (TR default | EN) */}
+          <div
+            className={`flex items-center rounded-xl border p-0.5 ${
+              isLight ? 'border-slate-300 bg-slate-100' : 'border-slate-800 bg-slate-950'
             }`}
-            title="Dil Değiştir (TR / EN)"
+            title="Dil Modu / Language Mode (TR / EN)"
           >
-            <Globe className={`h-3.5 w-3.5 ${isLight ? 'text-sky-600' : 'text-cyan-400'}`} />
-            {locale.toUpperCase()}
-          </button>
+            <button
+              onClick={() => updateSetting('locale', 'tr')}
+              className={`flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-[11px] font-bold transition cursor-pointer ${
+                locale === 'tr'
+                  ? isLight
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'bg-cyan-500/20 text-cyan-300'
+                  : isLight
+                    ? 'text-slate-500 hover:text-slate-800'
+                    : 'text-slate-500 hover:text-slate-300'
+              }`}
+            >
+              <span aria-hidden="true">🇹🇷</span>
+              TR
+            </button>
+            <button
+              onClick={() => updateSetting('locale', 'en')}
+              className={`flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-[11px] font-bold transition cursor-pointer ${
+                locale === 'en'
+                  ? isLight
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'bg-cyan-500/20 text-cyan-300'
+                  : isLight
+                    ? 'text-slate-500 hover:text-slate-800'
+                    : 'text-slate-500 hover:text-slate-300'
+              }`}
+            >
+              <span aria-hidden="true">🇬🇧</span>
+              EN
+            </button>
+          </div>
         </div>
       </header>
 
@@ -640,6 +665,7 @@ export default function App() {
               {activeTab === 'office' && (
                 <Office3DScene
                   session={activeSession}
+                  allSessions={sessions}
                   now={now}
                   selected={selected}
                   onSelect={setSelected}
@@ -695,7 +721,7 @@ export default function App() {
       {customizeOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
           <div
-            className={`w-full max-w-lg rounded-2xl border p-5 shadow-2xl ${
+            className={`max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border p-5 shadow-2xl ${
               isLight
                 ? 'border-slate-200 bg-white text-slate-900'
                 : 'border-slate-800 bg-[#0d111a] text-slate-100'
@@ -898,9 +924,81 @@ export default function App() {
                 </div>
               </div>
 
+              {/* Quota & Context Limits */}
+              <div
+                className={`rounded-xl border p-3.5 ${
+                  isLight ? 'border-slate-200 bg-slate-50' : 'border-slate-800 bg-slate-950/70'
+                }`}
+              >
+                <div className="mb-2.5 flex items-center gap-1.5 font-medium opacity-90">
+                  <Gauge className="h-3.5 w-3.5 text-cyan-500" />
+                  {t(locale, 'quotaSettingsTitle')}
+                </div>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="mb-1 block text-[10px] opacity-70">
+                      {t(locale, 'hourlyLimitLabel')}
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      step={1}
+                      value={settings.hourlyLimitUsd}
+                      onChange={(e) =>
+                        updateSetting('hourlyLimitUsd', Math.max(0.5, Number(e.target.value) || 5))
+                      }
+                      className={`w-full rounded-lg border px-2.5 py-1.5 font-mono text-xs focus:outline-none ${
+                        isLight
+                          ? 'border-slate-300 bg-white text-slate-900 focus:border-sky-500'
+                          : 'border-slate-700 bg-slate-900 text-white focus:border-cyan-400'
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[10px] opacity-70">
+                      {t(locale, 'weeklyLimitLabel')}
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      step={5}
+                      value={settings.weeklyLimitUsd}
+                      onChange={(e) =>
+                        updateSetting('weeklyLimitUsd', Math.max(1, Number(e.target.value) || 40))
+                      }
+                      className={`w-full rounded-lg border px-2.5 py-1.5 font-mono text-xs focus:outline-none ${
+                        isLight
+                          ? 'border-slate-300 bg-white text-slate-900 focus:border-sky-500'
+                          : 'border-slate-700 bg-slate-900 text-white focus:border-cyan-400'
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[10px] opacity-70">
+                      {t(locale, 'contextLimitLabel')}
+                    </label>
+                    <select
+                      value={settings.contextLimitTokens}
+                      onChange={(e) =>
+                        updateSetting('contextLimitTokens', Number(e.target.value))
+                      }
+                      className={`w-full rounded-lg border px-2 py-1.5 font-mono text-xs focus:outline-none ${
+                        isLight
+                          ? 'border-slate-300 bg-white text-slate-900 focus:border-sky-500'
+                          : 'border-slate-700 bg-slate-900 text-white focus:border-cyan-400'
+                      }`}
+                    >
+                      <option value={200000}>200K</option>
+                      <option value={500000}>500K</option>
+                      <option value={1000000}>1M</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
               {/* Theme Toggle inside modal too */}
               <div className="flex items-center justify-between pt-1">
-                <span className="font-medium opacity-80">Tema</span>
+                <span className="font-medium opacity-80">{t(locale, 'themeLabel')}</span>
                 <div className="flex gap-1.5">
                   <button
                     onClick={() => updateSetting('theme', 'light')}
