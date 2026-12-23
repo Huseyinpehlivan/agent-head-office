@@ -24,6 +24,7 @@ export const HOOK_EVENTS = [
 
 const RELAY_MARKER = 'claude-pulse-relay';
 const CODEX_RELAY_MARKER = 'claude-pulse-codex-relay';
+const STATUSLINE_MARKER = 'statusline-relay.mjs';
 
 export interface HookPaths {
   claudeDir: string;
@@ -34,6 +35,8 @@ export interface HookPaths {
   pulseDir: string;
   relayScriptPath: string;
   codexRelayScriptPath: string;
+  statusLineRelayPath: string;
+  statusLineOriginalPath: string;
 }
 
 export function getHookPaths(homeDir = os.homedir()): HookPaths {
@@ -50,6 +53,8 @@ export function getHookPaths(homeDir = os.homedir()): HookPaths {
     pulseDir,
     relayScriptPath: path.join(pulseDir, 'hook-relay.mjs'),
     codexRelayScriptPath: path.join(pulseDir, 'codex-notify-relay.mjs'),
+    statusLineRelayPath: path.join(pulseDir, STATUSLINE_MARKER),
+    statusLineOriginalPath: path.join(pulseDir, 'original-statusline.json'),
   };
 }
 
@@ -130,6 +135,71 @@ setTimeout(() => process.exit(0), 1800).unref();
 `;
 }
 
+export function buildStatusLineRelayScript(port = 4318): string {
+  return `#!/usr/bin/env node
+// ${STATUSLINE_MARKER} — Transparent statusLine tee for Claude Pulse live quota & balance!
+// Captures Claude Code's exact rate_limits (5h/7d), context_window %, and total_cost_usd,
+// saves to ~/.claude-pulse/statusline-live.json, posts to local server, AND forwards stdin/stdout
+// verbatim to the user's existing statusLine command (e.g. statusline.ps1).
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+
+const pulseDir = path.join(os.homedir(), '.claude-pulse');
+const liveFile = path.join(pulseDir, 'statusline-live.json');
+const origFile = path.join(pulseDir, 'original-statusline.json');
+const endpoint = process.env.CLAUDE_PULSE_QUOTA_URL || 'http://127.0.0.1:${port}/api/quota';
+
+let raw = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (chunk) => { raw += chunk; });
+
+process.stdin.on('end', async () => {
+  // 1. Persist live JSON locally + fire non-blocking HTTP push
+  try {
+    if (raw.trim()) {
+      fs.mkdirSync(pulseDir, { recursive: true });
+      fs.writeFileSync(liveFile, raw, 'utf8');
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 800);
+      fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: raw,
+        signal: controller.signal,
+      }).catch(() => {}).finally(() => clearTimeout(timer));
+    }
+  } catch {
+    // never disrupt Claude statusLine
+  }
+
+  // 2. Forward transparently to the user's original statusLine command if one existed
+  let origCmd = '';
+  try {
+    if (fs.existsSync(origFile)) {
+      const cfg = JSON.parse(fs.readFileSync(origFile, 'utf8'));
+      if (typeof cfg?.command === 'string' && !cfg.command.includes('${STATUSLINE_MARKER}')) {
+        origCmd = cfg.command;
+      }
+    }
+  } catch {
+    origCmd = '';
+  }
+
+  if (!origCmd) {
+    process.exit(0);
+    return;
+  }
+
+  const child = spawn(origCmd, { shell: true, stdio: ['pipe', 'inherit', 'inherit'] });
+  child.stdin.end(raw);
+  child.on('exit', (code) => process.exit(code ?? 0));
+  child.on('error', () => process.exit(0));
+});
+`;
+}
+
 type SettingsHookRule = {
   matcher?: string;
   hooks?: Array<{ type?: string; command?: string; timeout?: number }>;
@@ -137,6 +207,7 @@ type SettingsHookRule = {
 
 type ClaudeSettings = {
   hooks?: Record<string, SettingsHookRule[]>;
+  statusLine?: { type?: string; command?: string; padding?: number };
   [key: string]: unknown;
 };
 
@@ -247,6 +318,10 @@ export function installHooks(options?: { port?: number; homeDir?: string }): {
   fs.mkdirSync(paths.claudeDir, { recursive: true });
 
   fs.writeFileSync(paths.relayScriptPath, buildRelayScript(port), { encoding: 'utf8', mode: 0o755 });
+  fs.writeFileSync(paths.statusLineRelayPath, buildStatusLineRelayScript(port), {
+    encoding: 'utf8',
+    mode: 0o755,
+  });
 
   let settings: ClaudeSettings = {};
   let backupPath: string | undefined;
@@ -261,6 +336,23 @@ export function installHooks(options?: { port?: number; homeDir?: string }): {
       settings = {};
     }
   }
+
+  // Transparently wrap existing statusLine so user keeps their exact terminal statusLine
+  // while Claude Pulse gets real live 5h/7d rate limits, context %, and exact $ cost!
+  const currentStatusCmd = settings.statusLine?.command;
+  if (currentStatusCmd && !currentStatusCmd.includes(STATUSLINE_MARKER)) {
+    fs.writeFileSync(
+      paths.statusLineOriginalPath,
+      JSON.stringify(settings.statusLine, null, 2) + '\n',
+      'utf8'
+    );
+  }
+  const normalizedStatusLinePath = paths.statusLineRelayPath.replace(/\\/g, '/');
+  settings.statusLine = {
+    type: 'command',
+    command: `node "${normalizedStatusLinePath}"`,
+    padding: settings.statusLine?.padding ?? 0,
+  };
 
   if (!settings.hooks || typeof settings.hooks !== 'object') {
     settings.hooks = {};
@@ -330,8 +422,22 @@ export function uninstallHooks(homeDir = os.homedir()): {
         if (Object.keys(settings.hooks).length === 0) {
           delete settings.hooks;
         }
-        fs.writeFileSync(paths.settingsPath, JSON.stringify(settings, null, 2) + '\n', 'utf8');
       }
+      // Restore original statusLine if we wrapped it
+      if (settings.statusLine?.command?.includes(STATUSLINE_MARKER)) {
+        if (fs.existsSync(paths.statusLineOriginalPath)) {
+          try {
+            settings.statusLine = JSON.parse(
+              fs.readFileSync(paths.statusLineOriginalPath, 'utf8')
+            ) as ClaudeSettings['statusLine'];
+          } catch {
+            delete settings.statusLine;
+          }
+        } else {
+          delete settings.statusLine;
+        }
+      }
+      fs.writeFileSync(paths.settingsPath, JSON.stringify(settings, null, 2) + '\n', 'utf8');
     } catch {
       // ignore malformed settings
     }
@@ -341,6 +447,9 @@ export function uninstallHooks(homeDir = os.homedir()): {
   if (fs.existsSync(paths.relayScriptPath)) {
     fs.unlinkSync(paths.relayScriptPath);
     relayRemoved = true;
+  }
+  if (fs.existsSync(paths.statusLineRelayPath)) {
+    fs.unlinkSync(paths.statusLineRelayPath);
   }
 
   return { removedEvents, relayRemoved };

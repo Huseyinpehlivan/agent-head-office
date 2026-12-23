@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Camera, Compass, Eye, Focus, Sparkles, Zap } from 'lucide-react';
-import type { AgentNode, SessionState, ToolExecutionNode } from '@shared/types';
+import type { AgentNode, LiveQuotaSnapshot, SessionState, ToolExecutionNode } from '@shared/types';
 import { describeToolAction, type Locale, t } from '../i18n';
 import type { OfficeSettings } from '../types/officeSettings';
 import { formatDuration, getProviderMeta, getToolAccent } from '../utils/format';
@@ -23,6 +23,7 @@ import { OfficeQuotaBar } from './OfficeQuotaBar';
 interface Props {
   session: SessionState;
   allSessions: SessionState[];
+  liveQuota: LiveQuotaSnapshot | null;
   now: number;
   selected: SelectedItem;
   onSelect: (item: SelectedItem) => void;
@@ -728,6 +729,7 @@ function buildBookshelf(x: number, z: number): THREE.Group {
 export const Office3DScene: React.FC<Props> = ({
   session,
   allSessions,
+  liveQuota,
   now,
   selected,
   onSelect,
@@ -2020,6 +2022,7 @@ export const Office3DScene: React.FC<Props> = ({
       <OfficeQuotaBar
         activeSession={session}
         allSessions={allSessions}
+        liveQuota={liveQuota}
         settings={settings}
         locale={locale}
       />

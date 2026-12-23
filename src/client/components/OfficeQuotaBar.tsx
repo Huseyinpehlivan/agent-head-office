@@ -7,8 +7,9 @@ import {
   DollarSign,
   Gauge,
   Layers,
+  Wallet,
 } from 'lucide-react';
-import type { SessionState } from '@shared/types';
+import type { LiveQuotaSnapshot, SessionState } from '@shared/types';
 import { type Locale, t } from '../i18n';
 import type { OfficeSettings } from '../types/officeSettings';
 import { computeClientMetrics, formatTokens } from '../utils/format';
@@ -16,25 +17,38 @@ import { computeClientMetrics, formatTokens } from '../utils/format';
 interface Props {
   activeSession: SessionState;
   allSessions: SessionState[];
+  liveQuota: LiveQuotaSnapshot | null;
   settings: OfficeSettings;
   locale: Locale;
 }
 
 function barColor(pct: number): string {
-  if (pct >= 85) return 'bg-gradient-to-r from-rose-500 to-red-400';
-  if (pct >= 60) return 'bg-gradient-to-r from-amber-500 to-yellow-400';
+  if (pct >= 80) return 'bg-gradient-to-r from-rose-500 to-red-400';
+  if (pct >= 55) return 'bg-gradient-to-r from-amber-500 to-yellow-400';
   return 'bg-gradient-to-r from-cyan-500 to-emerald-400';
 }
 
 function pctTextColor(pct: number, isLight: boolean): string {
-  if (pct >= 85) return isLight ? 'text-rose-600' : 'text-rose-400';
-  if (pct >= 60) return isLight ? 'text-amber-600' : 'text-amber-300';
+  if (pct >= 80) return isLight ? 'text-rose-600' : 'text-rose-400';
+  if (pct >= 55) return isLight ? 'text-amber-600' : 'text-amber-300';
   return isLight ? 'text-sky-700' : 'text-cyan-300';
+}
+
+function formatResetTime(ts: number | undefined, locale: Locale): string {
+  if (!ts) return '';
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString(locale === 'tr' ? 'tr-TR' : 'en-US', {
+    weekday: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 export const OfficeQuotaBar: React.FC<Props> = ({
   activeSession,
   allSessions,
+  liveQuota,
   settings,
   locale,
 }) => {
@@ -43,7 +57,7 @@ export const OfficeQuotaBar: React.FC<Props> = ({
 
   const summary = useMemo(() => {
     const now = Date.now();
-    const hourWindowMs = 5 * 60 * 60 * 1000; // 5h rolling Claude quota window
+    const hourWindowMs = 5 * 60 * 60 * 1000;
     const weekWindowMs = 7 * 24 * 60 * 60 * 1000;
 
     let hourlyCost = 0;
@@ -57,33 +71,68 @@ export const OfficeQuotaBar: React.FC<Props> = ({
     }
 
     const activeMetrics = computeClientMetrics(activeSession);
-    // Exact live context window = latest turn's prompt+cache context (NOT cumulative across turns!)
-    const contextUsedTokens = activeMetrics.contextTokens;
+    const isSimulated = activeSession.source === 'simulator';
+    const useLiveClaude = Boolean(liveQuota && !isSimulated);
 
-    const hourlyPct = Math.min(100, (hourlyCost / Math.max(0.01, settings.hourlyLimitUsd)) * 100);
-    const weeklyPct = Math.min(100, (weeklyCost / Math.max(0.01, settings.weeklyLimitUsd)) * 100);
-    const contextPct = Math.min(
-      100,
-      (contextUsedTokens / Math.max(1000, settings.contextLimitTokens)) * 100
-    );
+    // Exact 5-hour & 7-day percentages directly from Claude Code statusLine when available!
+    const hasExact5h = useLiveClaude && typeof liveQuota?.fiveHourPct === 'number';
+    const hasExact7d = useLiveClaude && typeof liveQuota?.sevenDayPct === 'number';
+    const hasExactCtx = useLiveClaude && typeof liveQuota?.contextUsedPct === 'number';
+    const hasExactCost = useLiveClaude && typeof liveQuota?.sessionCostUsd === 'number';
+
+    const hourlyPct = hasExact5h
+      ? liveQuota!.fiveHourPct!
+      : Math.min(100, (hourlyCost / Math.max(0.01, settings.hourlyLimitUsd)) * 100);
+
+    const weeklyPct = hasExact7d
+      ? liveQuota!.sevenDayPct!
+      : Math.min(100, (weeklyCost / Math.max(0.01, settings.weeklyLimitUsd)) * 100);
+
+    // Detect 1M context window for Opus 5.x / 4.6 or use liveQuota.contextWindowSize
+    const inferredWindow =
+      liveQuota?.contextWindowSize ??
+      (/opus-5|opus-4-6|sonnet-4-6/i.test(activeSession.model ?? '')
+        ? 1_000_000
+        : settings.contextLimitTokens);
+
+    const contextUsedTokens =
+      useLiveClaude && typeof liveQuota?.contextUsedTokens === 'number'
+        ? liveQuota.contextUsedTokens
+        : activeMetrics.contextTokens;
+
+    const contextPct = hasExactCtx
+      ? liveQuota!.contextUsedPct!
+      : Math.min(100, (contextUsedTokens / Math.max(1000, inferredWindow)) * 100);
+
+    const sessionCost = hasExactCost ? liveQuota!.sessionCostUsd! : activeMetrics.estimatedCostUsd;
 
     return {
-      sessionCost: activeMetrics.estimatedCostUsd,
+      isLiveClaude: hasExact5h || hasExact7d || hasExactCtx,
+      modelLabel: useLiveClaude ? liveQuota?.modelName : activeSession.model,
+      sessionCost,
       hourlyCost,
       weeklyCost,
-      contextUsedTokens,
       hourlyPct,
       weeklyPct,
       contextPct,
+      contextUsedTokens,
+      contextWindowSize: inferredWindow,
+      hasExact5h,
+      hasExact7d,
+      fiveHourReset: formatResetTime(liveQuota?.fiveHourResetsAt, locale),
+      sevenDayReset: formatResetTime(liveQuota?.sevenDayResetsAt, locale),
+      bedrockTotal: useLiveClaude ? liveQuota?.bedrockTotalCreditUsd : undefined,
+      bedrockRemaining: useLiveClaude ? liveQuota?.bedrockRemainingUsd : undefined,
+      bedrockSpent: useLiveClaude ? liveQuota?.bedrockSpentUsd : undefined,
     };
-  }, [activeSession, allSessions, settings]);
+  }, [activeSession, allSessions, liveQuota, settings, locale]);
 
   return (
     <div
-      className={`absolute right-3 bottom-3 z-30 w-80 max-w-[calc(100%-24px)] rounded-2xl border backdrop-blur-md shadow-2xl transition-all ${
+      className={`absolute right-3 bottom-3 z-30 w-84 max-w-[calc(100%-24px)] rounded-2xl border backdrop-blur-md shadow-2xl transition-all ${
         isLight
           ? 'border-slate-300/90 bg-white/92 text-slate-900'
-          : 'border-slate-700/85 bg-slate-950/88 text-slate-100'
+          : 'border-slate-700/85 bg-slate-950/90 text-slate-100'
       }`}
     >
       {/* Header Bar */}
@@ -97,14 +146,23 @@ export const OfficeQuotaBar: React.FC<Props> = ({
               : 'border-b border-slate-800/90'
         }`}
       >
-        <div className="flex items-center gap-2">
-          <Gauge className={`h-4 w-4 ${isLight ? 'text-sky-600' : 'text-cyan-400'}`} />
-          <span className="text-xs font-bold tracking-tight">
-            {t(locale, 'quotaPanelTitle')}
-          </span>
+        <div className="flex items-center gap-2 min-w-0">
+          <Gauge className={`h-4 w-4 shrink-0 ${isLight ? 'text-sky-600' : 'text-cyan-400'}`} />
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="truncate text-xs font-bold tracking-tight">
+                {t(locale, 'quotaPanelTitle')}
+              </span>
+              {summary.isLiveClaude && (
+                <span className="shrink-0 rounded bg-emerald-500/20 px-1.5 py-0.2 font-mono text-[8px] font-bold text-emerald-400 border border-emerald-500/35">
+                  {locale === 'tr' ? 'GERÇEK' : 'EXACT'}
+                </span>
+              )}
+            </div>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <span
             className={`inline-flex items-center gap-0.5 rounded-lg border px-2 py-0.5 font-mono text-[11px] font-bold ${
               isLight
@@ -113,7 +171,7 @@ export const OfficeQuotaBar: React.FC<Props> = ({
             }`}
           >
             <DollarSign className="h-3 w-3" />
-            {summary.sessionCost.toFixed(3)}
+            {summary.sessionCost.toFixed(2)}
           </span>
           {collapsed ? (
             <ChevronUp className="h-4 w-4 opacity-60" />
@@ -126,19 +184,21 @@ export const OfficeQuotaBar: React.FC<Props> = ({
       {/* Progress Bars Body */}
       {!collapsed && (
         <div className="space-y-3 p-3.5 text-[11px]">
-          {/* 1. Saatlik Kota */}
+          {/* 1. 5 Saatlik Kota */}
           <div className="space-y-1">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 font-medium opacity-90">
                 <Clock className="h-3.5 w-3.5 text-cyan-500" />
-                {t(locale, 'hourlyQuota')}
+                {t(locale, 'hourlyQuota')} (5s)
               </span>
               <div className="flex items-center gap-2 font-mono text-[10px]">
                 <span className="opacity-65">
-                  ${summary.hourlyCost.toFixed(2)} / ${settings.hourlyLimitUsd}
+                  {summary.hasExact5h && summary.fiveHourReset
+                    ? summary.fiveHourReset
+                    : `$${summary.hourlyCost.toFixed(2)} / $${settings.hourlyLimitUsd}`}
                 </span>
                 <span className={`font-bold ${pctTextColor(summary.hourlyPct, isLight)}`}>
-                  {summary.hourlyPct.toFixed(0)}%
+                  %{Math.round(summary.hourlyPct)}
                 </span>
               </div>
             </div>
@@ -151,24 +211,26 @@ export const OfficeQuotaBar: React.FC<Props> = ({
                 className={`h-full rounded-full transition-all duration-500 ${barColor(
                   summary.hourlyPct
                 )}`}
-                style={{ width: `${Math.max(2, summary.hourlyPct)}%` }}
+                style={{ width: `${Math.max(2, Math.min(100, summary.hourlyPct))}%` }}
               />
             </div>
           </div>
 
-          {/* 2. Haftalık Kota */}
+          {/* 2. Haftalık Kota (7g) */}
           <div className="space-y-1">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 font-medium opacity-90">
                 <CalendarDays className="h-3.5 w-3.5 text-indigo-500" />
-                {t(locale, 'weeklyQuota')}
+                {t(locale, 'weeklyQuota')} (7g)
               </span>
               <div className="flex items-center gap-2 font-mono text-[10px]">
                 <span className="opacity-65">
-                  ${summary.weeklyCost.toFixed(2)} / ${settings.weeklyLimitUsd}
+                  {summary.hasExact7d && summary.sevenDayReset
+                    ? summary.sevenDayReset
+                    : `$${summary.weeklyCost.toFixed(2)} / $${settings.weeklyLimitUsd}`}
                 </span>
                 <span className={`font-bold ${pctTextColor(summary.weeklyPct, isLight)}`}>
-                  {summary.weeklyPct.toFixed(0)}%
+                  %{Math.round(summary.weeklyPct)}
                 </span>
               </div>
             </div>
@@ -181,14 +243,14 @@ export const OfficeQuotaBar: React.FC<Props> = ({
                 className={`h-full rounded-full transition-all duration-500 ${barColor(
                   summary.weeklyPct
                 )}`}
-                style={{ width: `${Math.max(2, summary.weeklyPct)}%` }}
+                style={{ width: `${Math.max(2, Math.min(100, summary.weeklyPct))}%` }}
               />
             </div>
           </div>
 
           {/* 3. İş Operasyon Bağlamı */}
           <div className="space-y-1">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 font-medium opacity-90">
                 <Layers className="h-3.5 w-3.5 text-violet-500" />
                 {t(locale, 'operationContext')}
@@ -196,10 +258,10 @@ export const OfficeQuotaBar: React.FC<Props> = ({
               <div className="flex items-center gap-2 font-mono text-[10px]">
                 <span className="opacity-65">
                   {formatTokens(summary.contextUsedTokens)} /{' '}
-                  {formatTokens(settings.contextLimitTokens)}
+                  {formatTokens(summary.contextWindowSize)}
                 </span>
                 <span className={`font-bold ${pctTextColor(summary.contextPct, isLight)}`}>
-                  {summary.contextPct.toFixed(0)}%
+                  %{Math.round(summary.contextPct)}
                 </span>
               </div>
             </div>
@@ -212,24 +274,43 @@ export const OfficeQuotaBar: React.FC<Props> = ({
                 className={`h-full rounded-full transition-all duration-500 ${barColor(
                   summary.contextPct
                 )}`}
-                style={{ width: `${Math.max(2, summary.contextPct)}%` }}
+                style={{ width: `${Math.max(2, Math.min(100, summary.contextPct))}%` }}
               />
             </div>
           </div>
 
-          {/* 4. Tahmini $ Karşılığı Footer */}
+          {/* 4. Bedrock Credit Balance (shown automatically when AWS Bedrock ledger exists) */}
+          {typeof summary.bedrockRemaining === 'number' && typeof summary.bedrockTotal === 'number' && (
+            <div
+              className={`flex items-center justify-between rounded-xl border px-3 py-1.5 text-[10px] ${
+                isLight
+                  ? 'border-amber-200 bg-amber-50 text-amber-800'
+                  : 'border-amber-500/30 bg-amber-950/25 text-amber-200'
+              }`}
+            >
+              <span className="flex items-center gap-1.5 font-semibold">
+                <Wallet className="h-3.5 w-3.5 text-amber-400" />
+                AWS Bedrock Bakiye
+              </span>
+              <span className="font-mono font-bold">
+                ${summary.bedrockRemaining.toFixed(2)} / ${summary.bedrockTotal}
+              </span>
+            </div>
+          )}
+
+          {/* 5. $ Karşılığı Footer */}
           <div
             className={`flex items-center justify-between rounded-xl border px-3 py-2 ${
-              isLight
-                ? 'border-slate-200 bg-slate-50'
-                : 'border-slate-800 bg-slate-900/75'
+              isLight ? 'border-slate-200 bg-slate-50' : 'border-slate-800 bg-slate-900/75'
             }`}
           >
             <div>
               <div className="text-[10px] font-semibold uppercase tracking-wider opacity-65">
                 {t(locale, 'estimatedUsd')}
               </div>
-              <div className="text-[10px] opacity-60">{t(locale, 'sessionCostLabel')}</div>
+              <div className="font-mono text-[10px] opacity-60">
+                {summary.modelLabel || t(locale, 'sessionCostLabel')}
+              </div>
             </div>
             <div className="text-right font-mono">
               <div
@@ -237,10 +318,14 @@ export const OfficeQuotaBar: React.FC<Props> = ({
                   isLight ? 'text-emerald-600' : 'text-emerald-400'
                 }`}
               >
-                ~${summary.sessionCost.toFixed(4)}
+                ${summary.sessionCost.toFixed(2)}
               </div>
               <div className="text-[10px] opacity-65">
-                7d: ~${summary.weeklyCost.toFixed(3)}
+                {summary.isLiveClaude
+                  ? locale === 'tr'
+                    ? 'Claude Canlı'
+                    : 'Claude Live'
+                  : `7g: ~$${summary.weeklyCost.toFixed(2)}`}
               </div>
             </div>
           </div>

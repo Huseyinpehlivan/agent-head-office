@@ -14,6 +14,7 @@ import {
 } from './hooksInstaller.js';
 import { HermesSqliteWatcher } from './hermesWatcher.js';
 import { LiveProcessScanner } from './processScanner.js';
+import { QuotaWatcher } from './quotaWatcher.js';
 import { MultiAgentSimulator } from './simulator.js';
 import { computeSessionMetrics, normalizeHookPayload, TelemetryStore } from './store.js';
 import { TranscriptWatcher } from './transcriptWatcher.js';
@@ -94,11 +95,13 @@ export function startServer(port = DEFAULT_PORT): {
   const simulator = new MultiAgentSimulator();
   const watcher = new TranscriptWatcher(store);
   const hermesWatcher = new HermesSqliteWatcher(store);
+  const quotaWatcher = new QuotaWatcher();
   const processScanner = new LiveProcessScanner();
   const clientDistDir = findClientDistDir();
 
   watcher.startPolling(3000);
   hermesWatcher.start(3000);
+  quotaWatcher.start(2500);
   processScanner.start(12000);
 
   const server = http.createServer(async (req, res) => {
@@ -179,6 +182,26 @@ export function startServer(port = DEFAULT_PORT): {
         ...result,
         eventsImported: result.eventsImported + hermesEvents,
       });
+      return;
+    }
+
+    // Live Claude statusLine quota ingestion & read endpoints
+    if (method === 'GET' && pathname === '/api/quota') {
+      sendJson(res, 200, { liveQuota: quotaWatcher.getLatest() });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/quota') {
+      try {
+        const body = await readJsonBody(req);
+        const liveQuota = quotaWatcher.ingestPayload(body);
+        sendJson(res, 200, { ok: Boolean(liveQuota), liveQuota });
+      } catch (err) {
+        sendJson(res, 400, {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Invalid quota payload',
+        });
+      }
       return;
     }
 
@@ -296,6 +319,10 @@ export function startServer(port = DEFAULT_PORT): {
     broadcast({ type: 'processes_update', detectedProcesses });
   });
 
+  quotaWatcher.onChange((liveQuota) => {
+    broadcast({ type: 'quota_update', liveQuota });
+  });
+
   // Automatically flip idle sessions (no new events for 90s) from running -> completed
   const staleTimer = setInterval(() => {
     const updated = store.reconcileStaleSessions(90_000);
@@ -311,6 +338,7 @@ export function startServer(port = DEFAULT_PORT): {
       sessions: store.getSessions(),
       hookStatus: getHookStatus(),
       detectedProcesses: processScanner.getDetectedProcesses(),
+      liveQuota: quotaWatcher.getLatest(),
       serverInfo: {
         port,
         version: VERSION,
@@ -357,6 +385,7 @@ export function startServer(port = DEFAULT_PORT): {
       simulator.stopAll();
       watcher.stop();
       hermesWatcher.stop();
+      quotaWatcher.stop();
       processScanner.stop();
       wss.close(() => {
         server.close(() => resolve());

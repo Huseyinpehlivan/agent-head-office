@@ -177,16 +177,40 @@ export interface HookStatusInfo {
   };
 }
 
+export interface LiveQuotaSnapshot {
+  source: 'claude-statusline' | 'bedrock-ledger';
+  updatedAt: number;
+  sessionId?: string;
+  modelName?: string;
+  fiveHourPct?: number;
+  fiveHourResetsAt?: number;
+  sevenDayPct?: number;
+  sevenDayResetsAt?: number;
+  contextUsedPct?: number;
+  contextWindowSize?: number;
+  contextUsedTokens?: number;
+  sessionCostUsd?: number;
+  bedrockTotalCreditUsd?: number;
+  bedrockSpentUsd?: number;
+  bedrockRemainingUsd?: number;
+}
+
 export interface ServerSnapshotMessage {
   type: 'snapshot';
   sessions: SessionState[];
   hookStatus: HookStatusInfo;
   detectedProcesses: DetectedAiProcess[];
+  liveQuota: LiveQuotaSnapshot | null;
   serverInfo: {
     port: number;
     version: string;
     startedAt: number;
   };
+}
+
+export interface ServerQuotaUpdateMessage {
+  type: 'quota_update';
+  liveQuota: LiveQuotaSnapshot;
 }
 
 export interface ServerProcessesUpdateMessage {
@@ -206,6 +230,7 @@ export interface ServerClearMessage {
 
 export type ServerWsMessage =
   | ServerSnapshotMessage
+  | ServerQuotaUpdateMessage
   | ServerProcessesUpdateMessage
   | ServerSessionUpdateMessage
   | ServerClearMessage;

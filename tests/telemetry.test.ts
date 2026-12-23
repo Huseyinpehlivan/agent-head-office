@@ -17,6 +17,7 @@ import {
   uninstallHooks,
 } from '../src/server/hooksInstaller.js';
 import { LiveProcessScanner, matchAiProcess } from '../src/server/processScanner.js';
+import { parseClaudeStatusLinePayload } from '../src/server/quotaWatcher.js';
 
 describe('TelemetryStore & Metrics', () => {
   it('tracks main agent, parallel subagents, tools, and failures', () => {
@@ -302,6 +303,31 @@ describe('Live CMD / OS AI Process Scanner', () => {
     expect(sess.status).toBe('completed');
     expect(metrics.totalOutputTokens).toBe(500); // 200 + 300 (deduped!)
     expect(metrics.contextTokens).toBe(62_200); // Exact latest turn context, NOT 113k!
+  });
+
+  it('parses exact Claude Code statusLine 5h/7d rate_limits, context_window, and total_cost_usd', () => {
+    const parsed = parseClaudeStatusLinePayload({
+      session_id: 's-live',
+      model: { id: 'claude-opus-5-6', display_name: 'Opus 5.6' },
+      cost: { total_cost_usd: 0.4335 },
+      context_window: {
+        context_window_size: 1000000,
+        used_percentage: 31,
+        current_usage: { input_tokens: 2, cache_creation_input_tokens: 2116, cache_read_input_tokens: 59994 },
+      },
+      rate_limits: {
+        five_hour: { used_percentage: 23, resets_at: 1796948400 },
+        seven_day: { used_percentage: 9, resets_at: 1797505200 },
+      },
+    });
+
+    expect(parsed).not.toBeNull();
+    expect(parsed!.fiveHourPct).toBe(23);
+    expect(parsed!.sevenDayPct).toBe(9);
+    expect(parsed!.contextUsedPct).toBe(31);
+    expect(parsed!.contextWindowSize).toBe(1000000);
+    expect(parsed!.contextUsedTokens).toBe(62112);
+    expect(parsed!.sessionCostUsd).toBe(0.4335);
   });
 });
 

@@ -26,7 +26,13 @@ import {
   Trash2,
   Wrench,
 } from 'lucide-react';
-import type { DetectedAiProcess, HookStatusInfo, ServerWsMessage, SessionState } from '@shared/types';
+import type {
+  DetectedAiProcess,
+  HookStatusInfo,
+  LiveQuotaSnapshot,
+  ServerWsMessage,
+  SessionState,
+} from '@shared/types';
 import { AgentFlowGraph, type SelectedItem } from './components/AgentFlowGraph';
 import { AnalyticsCharts } from './components/AnalyticsCharts';
 import { EventStream } from './components/EventStream';
@@ -57,6 +63,7 @@ export default function App() {
   const [activeSessionId, setActiveSessionId] = useState<string>(ALL_SESSIONS_ID);
   const [hookStatus, setHookStatus] = useState<HookStatusInfo | null>(null);
   const [detectedProcesses, setDetectedProcesses] = useState<DetectedAiProcess[]>([]);
+  const [liveQuota, setLiveQuota] = useState<LiveQuotaSnapshot | null>(null);
   const [connected, setConnected] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('office');
   const [selected, setSelected] = useState<SelectedItem>(null);
@@ -116,6 +123,9 @@ export default function App() {
             setSessions(msg.sessions);
             setHookStatus(msg.hookStatus);
             setDetectedProcesses(msg.detectedProcesses ?? []);
+            setLiveQuota(msg.liveQuota ?? null);
+          } else if (msg.type === 'quota_update') {
+            setLiveQuota(msg.liveQuota);
           } else if (msg.type === 'processes_update') {
             setDetectedProcesses(msg.detectedProcesses);
           } else if (msg.type === 'session_update') {
@@ -829,6 +839,7 @@ export default function App() {
                 <Office3DScene
                   session={activeSession}
                   allSessions={sessions}
+                  liveQuota={liveQuota}
                   now={now}
                   selected={selected}
                   onSelect={setSelected}
