@@ -50,6 +50,8 @@ export function discoverTranscriptFiles(
     for (const entry of entries) {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
+        // Skip internal memory/observer helper folders (e.g. claude-mem-observer-sessions)
+        if (/claude-mem-observer|observer-sessions/i.test(entry.name)) continue;
         walk(fullPath, depth + 1);
       } else if (entry.isFile() && extensions.some((ext) => entry.name.endsWith(ext))) {
         try {
@@ -108,9 +110,30 @@ export function parseTranscriptLine(
         : undefined;
 
   const message = record.message as Record<string, unknown> | undefined;
+  const messageId = typeof message?.id === 'string' ? message.id : undefined;
+  const stopReason = typeof message?.stop_reason === 'string' ? message.stop_reason : undefined;
   const role =
     (typeof record.type === 'string' ? record.type : undefined) ??
     (typeof message?.role === 'string' ? message.role : undefined);
+
+  // Handle Claude turn-end system markers so live status flips cleanly from running -> completed!
+  if (
+    record.type === 'system' &&
+    (record.subtype === 'turn_duration' || record.subtype === 'stop_hook_summary')
+  ) {
+    events.push({
+      sessionId,
+      timestamp,
+      eventName: 'Stop',
+      source: 'transcript',
+      provider: 'claude',
+      cwd,
+      projectName,
+      agentId,
+      durationMs: typeof record.durationMs === 'number' ? record.durationMs : undefined,
+    });
+    return events;
+  }
 
   const model = typeof message?.model === 'string' ? message.model : undefined;
   const usage = message?.usage as Record<string, number> | undefined;
@@ -121,6 +144,9 @@ export function parseTranscriptLine(
         cacheRead: usage.cache_read_input_tokens ?? 0,
         cacheWrite: usage.cache_creation_input_tokens ?? 0,
       }
+    : undefined;
+  const contextTokens = tokens
+    ? tokens.input + tokens.cacheRead + tokens.cacheWrite
     : undefined;
 
   const content = message?.content;
@@ -233,6 +259,8 @@ export function parseTranscriptLine(
           toolName,
           toolInput: input,
           model,
+          messageId,
+          contextTokens,
           tokens: !attachedTokens ? tokens : undefined,
         });
         attachedTokens = true;
@@ -240,7 +268,7 @@ export function parseTranscriptLine(
         events.push({
           sessionId,
           timestamp,
-          eventName: 'Notification',
+          eventName: stopReason === 'end_turn' ? 'Stop' : 'Notification',
           source: 'transcript',
           provider: 'claude',
           cwd,
@@ -248,10 +276,28 @@ export function parseTranscriptLine(
           agentId,
           message: b.text.slice(0, 800),
           model,
+          messageId,
+          contextTokens,
           tokens: !attachedTokens ? tokens : undefined,
         });
         attachedTokens = true;
       }
+    }
+    if (stopReason === 'end_turn' && !events.some((e) => e.eventName === 'Stop')) {
+      events.push({
+        sessionId,
+        timestamp,
+        eventName: 'Stop',
+        source: 'transcript',
+        provider: 'claude',
+        cwd,
+        projectName,
+        agentId,
+        model,
+        messageId,
+        contextTokens,
+        tokens: !attachedTokens ? tokens : undefined,
+      });
     }
   }
 

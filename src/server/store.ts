@@ -197,6 +197,29 @@ export function normalizeHookPayload(
   };
 }
 
+function getModelPricingPerMillion(model?: string): {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+} {
+  const m = (model ?? '').toLowerCase();
+  if (m.includes('opus')) {
+    return { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 };
+  }
+  if (m.includes('haiku')) {
+    return { input: 0.8, output: 4, cacheRead: 0.08, cacheWrite: 1.0 };
+  }
+  if (m.includes('codex') || m.includes('gpt-5') || m.includes('gpt-4')) {
+    return { input: 2.5, output: 10, cacheRead: 0.25, cacheWrite: 2.5 };
+  }
+  if (m.includes('nemotron') || m.includes('hermes') || m.includes('llama')) {
+    return { input: 0.4, output: 1.2, cacheRead: 0.1, cacheWrite: 0.4 };
+  }
+  // Default Claude Sonnet pricing
+  return { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 };
+}
+
 export function computeSessionMetrics(session: SessionState): SessionMetrics {
   const agents = Object.values(session.agents);
   const tools = Object.values(session.tools);
@@ -221,17 +244,26 @@ export function computeSessionMetrics(session: SessionState): SessionMetrics {
   let totalInputTokens = 0;
   let totalOutputTokens = 0;
   let totalCacheReadTokens = 0;
+  let totalCacheWriteTokens = 0;
+  let computedCostUsd = 0;
+
   for (const agent of agents) {
     totalInputTokens += agent.tokens.input;
     totalOutputTokens += agent.tokens.output;
     totalCacheReadTokens += agent.tokens.cacheRead;
+    totalCacheWriteTokens += agent.tokens.cacheWrite;
+    const price = getModelPricingPerMillion(agent.model ?? session.model);
+    computedCostUsd +=
+      (agent.tokens.input / 1_000_000) * price.input +
+      (agent.tokens.output / 1_000_000) * price.output +
+      (agent.tokens.cacheRead / 1_000_000) * price.cacheRead +
+      (agent.tokens.cacheWrite / 1_000_000) * price.cacheWrite;
   }
 
-  // Approximate Sonnet 4 pricing for local visibility ($3/M input, $15/M output, $0.30/M cache read)
   const estimatedCostUsd =
-    (totalInputTokens / 1_000_000) * 3 +
-    (totalOutputTokens / 1_000_000) * 15 +
-    (totalCacheReadTokens / 1_000_000) * 0.3;
+    typeof session.reportedCostUsd === 'number' && session.reportedCostUsd > 0
+      ? session.reportedCostUsd
+      : computedCostUsd;
 
   const statMap = new Map<string, ToolStat>();
   for (const tool of tools) {
@@ -269,6 +301,8 @@ export function computeSessionMetrics(session: SessionState): SessionMetrics {
     totalInputTokens,
     totalOutputTokens,
     totalCacheReadTokens,
+    totalCacheWriteTokens,
+    contextTokens: session.contextTokens || totalInputTokens + totalOutputTokens,
     estimatedCostUsd: Math.round(estimatedCostUsd * 10000) / 10000,
     toolStats,
   };
@@ -276,6 +310,7 @@ export function computeSessionMetrics(session: SessionState): SessionMetrics {
 
 export class TelemetryStore {
   private sessions = new Map<string, SessionState>();
+  private seenMessageUsage = new Set<string>();
   private listeners = new Set<(session: SessionState, event: TelemetryEvent) => void>();
 
   onUpdate(listener: (session: SessionState, event: TelemetryEvent) => void): () => void {
@@ -293,6 +328,38 @@ export class TelemetryStore {
 
   clear(): void {
     this.sessions.clear();
+    this.seenMessageUsage.clear();
+  }
+
+  /**
+   * Marks sessions that haven't had any live activity for `idleThresholdMs` as completed/idle
+   * so finished transcript sessions never stay falsely pinned as "running".
+   */
+  reconcileStaleSessions(idleThresholdMs = 90_000, now = Date.now()): SessionState[] {
+    const changed: SessionState[] = [];
+    for (const session of this.sessions.values()) {
+      if (session.status !== 'running' || session.source === 'simulator') continue;
+      if (now - session.updatedAt > idleThresholdMs) {
+        session.status = 'completed';
+        session.endedAt = session.updatedAt;
+        for (const agent of Object.values(session.agents)) {
+          if (agent.status === 'running') {
+            agent.status = 'completed';
+            agent.endedAt = session.updatedAt;
+            agent.durationMs = Math.max(0, session.updatedAt - agent.startedAt);
+          }
+        }
+        for (const tool of Object.values(session.tools)) {
+          if (tool.status === 'running') {
+            tool.status = 'completed';
+            tool.endedAt = session.updatedAt;
+            tool.durationMs = Math.max(0, session.updatedAt - tool.startedAt);
+          }
+        }
+        changed.push(session);
+      }
+    }
+    return changed;
   }
 
   deleteSession(sessionId: string): boolean {
@@ -318,9 +385,11 @@ export class TelemetryStore {
         cwd: event.cwd,
         source: event.source,
         provider,
+        model: event.model,
         status: 'running',
         startedAt: now,
         updatedAt: now,
+        contextTokens: 0,
         prompts: [],
         agents: {},
         tools: {},
@@ -332,6 +401,13 @@ export class TelemetryStore {
 
     session.updatedAt = Math.max(session.updatedAt, now);
     if (event.cwd && !session.cwd) session.cwd = event.cwd;
+    if (event.model) session.model = event.model;
+    if (typeof event.reportedCostUsd === 'number' && event.reportedCostUsd > 0) {
+      session.reportedCostUsd = event.reportedCostUsd;
+    }
+    if (typeof event.contextTokens === 'number' && event.contextTokens > 0) {
+      session.contextTokens = event.contextTokens;
+    }
     if (event.projectName && session.projectName.endsWith('-session')) {
       session.projectName = event.projectName;
     }
@@ -369,10 +445,24 @@ export class TelemetryStore {
 
     if (event.model) targetAgent.model = event.model;
     if (event.tokens) {
-      targetAgent.tokens.input += event.tokens.input ?? 0;
-      targetAgent.tokens.output += event.tokens.output ?? 0;
-      targetAgent.tokens.cacheRead += event.tokens.cacheRead ?? 0;
-      targetAgent.tokens.cacheWrite += event.tokens.cacheWrite ?? 0;
+      const usageKey = event.messageId ? `${session.id}:${event.messageId}` : null;
+      const shouldAdd = !usageKey || !this.seenMessageUsage.has(usageKey);
+      if (shouldAdd) {
+        if (usageKey) this.seenMessageUsage.add(usageKey);
+        targetAgent.tokens.input += event.tokens.input ?? 0;
+        targetAgent.tokens.output += event.tokens.output ?? 0;
+        targetAgent.tokens.cacheRead += event.tokens.cacheRead ?? 0;
+        targetAgent.tokens.cacheWrite += event.tokens.cacheWrite ?? 0;
+      }
+
+      // Exact live context window = latest turn's (input + cacheRead + cacheWrite), NOT sum across turns!
+      const turnContext =
+        (event.tokens.input ?? 0) +
+        (event.tokens.cacheRead ?? 0) +
+        (event.tokens.cacheWrite ?? 0);
+      if (turnContext > 0 && !event.contextTokens) {
+        session.contextTokens = turnContext;
+      }
     }
 
     switch (event.eventName) {

@@ -12,6 +12,7 @@ import {
   uninstallCodexHook,
   uninstallHooks,
 } from './hooksInstaller.js';
+import { HermesSqliteWatcher } from './hermesWatcher.js';
 import { LiveProcessScanner } from './processScanner.js';
 import { MultiAgentSimulator } from './simulator.js';
 import { computeSessionMetrics, normalizeHookPayload, TelemetryStore } from './store.js';
@@ -92,11 +93,13 @@ export function startServer(port = DEFAULT_PORT): {
   const store = new TelemetryStore();
   const simulator = new MultiAgentSimulator();
   const watcher = new TranscriptWatcher(store);
-  const processScanner = new LiveProcessScanner(store);
+  const hermesWatcher = new HermesSqliteWatcher(store);
+  const processScanner = new LiveProcessScanner();
   const clientDistDir = findClientDistDir();
 
-  watcher.startPolling(6000);
-  processScanner.start(15000);
+  watcher.startPolling(3000);
+  hermesWatcher.start(3000);
+  processScanner.start(12000);
 
   const server = http.createServer(async (req, res) => {
     const method = req.method ?? 'GET';
@@ -167,10 +170,15 @@ export function startServer(port = DEFAULT_PORT): {
       return;
     }
 
-    // Import recent Claude Code JSONL transcripts
+    // Import recent Claude Code, Codex & Hermes sessions
     if (method === 'POST' && pathname === '/api/transcripts/import') {
       const result = watcher.importRecent(6);
-      sendJson(res, 200, { ok: true, ...result });
+      const hermesEvents = await hermesWatcher.pollNow();
+      sendJson(res, 200, {
+        ok: true,
+        ...result,
+        eventsImported: result.eventsImported + hermesEvents,
+      });
       return;
     }
 
@@ -288,6 +296,15 @@ export function startServer(port = DEFAULT_PORT): {
     broadcast({ type: 'processes_update', detectedProcesses });
   });
 
+  // Automatically flip idle sessions (no new events for 90s) from running -> completed
+  const staleTimer = setInterval(() => {
+    const updated = store.reconcileStaleSessions(90_000);
+    for (const sess of updated) {
+      broadcast({ type: 'session_update', session: sess });
+    }
+  }, 15_000);
+  staleTimer.unref();
+
   wss.on('connection', (ws) => {
     const snapshot: ServerWsMessage = {
       type: 'snapshot',
@@ -336,8 +353,10 @@ export function startServer(port = DEFAULT_PORT): {
   const close = () =>
     new Promise<void>((resolve) => {
       cleanupPid();
+      clearInterval(staleTimer);
       simulator.stopAll();
       watcher.stop();
+      hermesWatcher.stop();
       processScanner.stop();
       wss.close(() => {
         server.close(() => resolve());

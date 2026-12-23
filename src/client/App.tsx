@@ -170,7 +170,7 @@ export default function App() {
       return { ...only, agents: nextAgents };
     }
 
-    // Merge multiple concurrent sessions (e.g. Claude panel + Hermes panel + Codex panel) into 1 office
+    // Merge multiple concurrent real sessions (Claude + Hermes + Codex) into 1 unified office
     const runningSessions = sessions.filter((s) => s.status === 'running');
     const sourceList = runningSessions.length > 0 ? runningSessions : sessions.slice(0, 4);
 
@@ -178,6 +178,7 @@ export default function App() {
     const earliest = Math.min(...sourceList.map((s) => s.startedAt));
     const latest = Math.max(...sourceList.map((s) => s.updatedAt));
     const anyRunning = sourceList.some((s) => s.status === 'running');
+    const maxContextTokens = Math.max(0, ...sourceList.map((s) => s.contextTokens || 0));
 
     const mergedAgents: SessionState['agents'] = {
       [unifiedMainId]: {
@@ -251,6 +252,7 @@ export default function App() {
       startedAt: earliest,
       updatedAt: latest,
       endedAt: anyRunning ? undefined : latest,
+      contextTokens: maxContextTokens,
       prompts: mergedPrompts,
       agents: mergedAgents,
       tools: mergedTools,

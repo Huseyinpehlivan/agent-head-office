@@ -156,6 +156,28 @@ export function getStatusColor(status: NodeStatus): {
   }
 }
 
+function getClientModelPricing(model?: string): {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+} {
+  const m = (model ?? '').toLowerCase();
+  if (m.includes('opus')) {
+    return { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 };
+  }
+  if (m.includes('haiku')) {
+    return { input: 0.8, output: 4, cacheRead: 0.08, cacheWrite: 1.0 };
+  }
+  if (m.includes('codex') || m.includes('gpt-5') || m.includes('gpt-4')) {
+    return { input: 2.5, output: 10, cacheRead: 0.25, cacheWrite: 2.5 };
+  }
+  if (m.includes('nemotron') || m.includes('hermes') || m.includes('llama')) {
+    return { input: 0.4, output: 1.2, cacheRead: 0.1, cacheWrite: 0.4 };
+  }
+  return { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 };
+}
+
 export function computeClientMetrics(session: SessionState): SessionMetrics {
   const agents = Object.values(session.agents);
   const tools = Object.values(session.tools);
@@ -180,16 +202,26 @@ export function computeClientMetrics(session: SessionState): SessionMetrics {
   let totalInputTokens = 0;
   let totalOutputTokens = 0;
   let totalCacheReadTokens = 0;
+  let totalCacheWriteTokens = 0;
+  let computedCostUsd = 0;
+
   for (const agent of agents) {
     totalInputTokens += agent.tokens.input;
     totalOutputTokens += agent.tokens.output;
     totalCacheReadTokens += agent.tokens.cacheRead;
+    totalCacheWriteTokens += agent.tokens.cacheWrite;
+    const p = getClientModelPricing(agent.model ?? session.model);
+    computedCostUsd +=
+      (agent.tokens.input / 1_000_000) * p.input +
+      (agent.tokens.output / 1_000_000) * p.output +
+      (agent.tokens.cacheRead / 1_000_000) * p.cacheRead +
+      (agent.tokens.cacheWrite / 1_000_000) * p.cacheWrite;
   }
 
   const estimatedCostUsd =
-    (totalInputTokens / 1_000_000) * 3 +
-    (totalOutputTokens / 1_000_000) * 15 +
-    (totalCacheReadTokens / 1_000_000) * 0.3;
+    typeof session.reportedCostUsd === 'number' && session.reportedCostUsd > 0
+      ? session.reportedCostUsd
+      : computedCostUsd;
 
   const statMap = new Map<string, ToolStat>();
   for (const tool of tools) {
@@ -227,6 +259,8 @@ export function computeClientMetrics(session: SessionState): SessionMetrics {
     totalInputTokens,
     totalOutputTokens,
     totalCacheReadTokens,
+    totalCacheWriteTokens,
+    contextTokens: session.contextTokens || totalInputTokens + totalOutputTokens,
     estimatedCostUsd: Math.round(estimatedCostUsd * 10000) / 10000,
     toolStats,
   };

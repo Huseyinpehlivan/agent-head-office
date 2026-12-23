@@ -57,10 +57,8 @@ export const OfficeQuotaBar: React.FC<Props> = ({
     }
 
     const activeMetrics = computeClientMetrics(activeSession);
-    const contextUsedTokens =
-      activeMetrics.totalInputTokens +
-      activeMetrics.totalOutputTokens +
-      Math.round(activeMetrics.totalCacheReadTokens * 0.45);
+    // Exact live context window = latest turn's prompt+cache context (NOT cumulative across turns!)
+    const contextUsedTokens = activeMetrics.contextTokens;
 
     const hourlyPct = Math.min(100, (hourlyCost / Math.max(0.01, settings.hourlyLimitUsd)) * 100);
     const weeklyPct = Math.min(100, (weeklyCost / Math.max(0.01, settings.weeklyLimitUsd)) * 100);

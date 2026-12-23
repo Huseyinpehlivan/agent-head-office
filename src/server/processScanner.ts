@@ -242,8 +242,6 @@ export async function scanRunningAiProcesses(includeScriptHosts = true): Promise
   return { matches: deduped, allPids };
 }
 
-const LIVE_PC_SESSION_ID = 'pc-live-cmd';
-
 export class LiveProcessScanner {
   private tracked = new Map<number, DetectedAiProcess>();
   private timer: NodeJS.Timeout | null = null;
@@ -251,7 +249,7 @@ export class LiveProcessScanner {
   private tickCount = 0;
   private listeners = new Set<(processes: DetectedAiProcess[]) => void>();
 
-  constructor(private store: TelemetryStore) {}
+  constructor(_store?: TelemetryStore) {}
 
   onChange(listener: (processes: DetectedAiProcess[]) => void): () => void {
     this.listeners.add(listener);
@@ -259,7 +257,9 @@ export class LiveProcessScanner {
   }
 
   getDetectedProcesses(): DetectedAiProcess[] {
-    return Array.from(this.tracked.values()).sort((a, b) => Number(b.active) - Number(a.active));
+    return Array.from(this.tracked.values())
+      .filter((p) => p.active)
+      .sort((a, b) => a.provider.localeCompare(b.provider));
   }
 
   start(intervalMs = 10_000): void {
@@ -270,8 +270,6 @@ export class LiveProcessScanner {
 
     this.timer = setInterval(() => {
       this.tickCount += 1;
-      // Fast native tasklist every 10s (catches claude.exe, codex.exe, hermes.exe + checks alive PIDs);
-      // deep script-host scan every 30s — NEVER prematurely drops alive script-host PIDs!
       const doDeep = this.tickCount % 3 === 0;
       void this.scanNow(doDeep);
     }, intervalMs);
@@ -295,6 +293,10 @@ export class LiveProcessScanner {
     }
   }
 
+  /**
+   * Tracks ONLY real currently-running AI CLI processes for the live radar badge & Setup modal.
+   * Never injects fake Bash tool calls or zombie sessions into real AI telemetry workflows.
+   */
   reconcile(
     found: Array<Omit<DetectedAiProcess, 'firstSeenAt' | 'lastSeenAt' | 'active'>>,
     now = Date.now(),
@@ -306,55 +308,13 @@ export class LiveProcessScanner {
     for (const item of found) {
       currentPids.add(item.pid);
       const existing = this.tracked.get(item.pid);
-
       if (!existing) {
         changed = true;
-        const proc: DetectedAiProcess = {
+        this.tracked.set(item.pid, {
           ...item,
           firstSeenAt: now,
           lastSeenAt: now,
           active: true,
-        };
-        this.tracked.set(item.pid, proc);
-
-        const agentId = `${LIVE_PC_SESSION_ID}:${item.provider}-${item.pid}`;
-        const toolId = `${agentId}:live-cmd`;
-
-        if (!this.store.getSession(LIVE_PC_SESSION_ID)) {
-          this.store.ingest({
-            sessionId: LIVE_PC_SESSION_ID,
-            eventName: 'SessionStart',
-            source: 'process',
-            provider: 'claude',
-            projectName: 'PC Canlı CMD Ofisi',
-            timestamp: now,
-          });
-        }
-
-        this.store.ingest({
-          sessionId: LIVE_PC_SESSION_ID,
-          eventName: 'SubagentStart',
-          source: 'process',
-          provider: item.provider,
-          projectName: 'PC Canlı CMD Ofisi',
-          agentId,
-          agentName: `${item.label} #${item.pid}`,
-          agentType: 'cmd-process',
-          prompt: item.commandLine,
-          timestamp: now,
-        });
-
-        this.store.ingest({
-          sessionId: LIVE_PC_SESSION_ID,
-          eventName: 'PreToolUse',
-          source: 'process',
-          provider: item.provider,
-          projectName: 'PC Canlı CMD Ofisi',
-          agentId,
-          toolUseId: toolId,
-          toolName: 'Bash',
-          toolInput: { command: item.commandLine, pid: item.pid },
-          timestamp: now,
         });
       } else {
         existing.lastSeenAt = now;
@@ -365,37 +325,11 @@ export class LiveProcessScanner {
       }
     }
 
-    // Only mark a tracked process completed if its PID is actually GONE from the OS!
-    // (Prevents non-deep ticks from ever falsely completing an alive python/node AI agent!)
     for (const [pid, proc] of this.tracked.entries()) {
       const stillAliveInOs = aliveOsPids ? aliveOsPids.has(pid) : false;
-      if (proc.active && !currentPids.has(pid) && !stillAliveInOs) {
-        proc.active = false;
-        changed = true;
-        const agentId = `${LIVE_PC_SESSION_ID}:${proc.provider}-${pid}`;
-        const toolId = `${agentId}:live-cmd`;
-
-        this.store.ingest({
-          sessionId: LIVE_PC_SESSION_ID,
-          eventName: 'PostToolUse',
-          source: 'process',
-          provider: proc.provider,
-          agentId,
-          toolUseId: toolId,
-          toolName: 'Bash',
-          toolOutput: `Process PID ${pid} (${proc.label}) finished.`,
-          timestamp: now,
-        });
-
-        this.store.ingest({
-          sessionId: LIVE_PC_SESSION_ID,
-          eventName: 'SubagentStop',
-          source: 'process',
-          provider: proc.provider,
-          agentId,
-          message: `${proc.label} (PID ${pid}) tamamlandı.`,
-          timestamp: now,
-        });
+      if (!currentPids.has(pid) && !stillAliveInOs) {
+        if (proc.active) changed = true;
+        this.tracked.delete(pid);
       }
     }
 

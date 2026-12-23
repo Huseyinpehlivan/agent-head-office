@@ -245,31 +245,63 @@ describe('Live CMD / OS AI Process Scanner', () => {
     ).toBeNull();
   });
 
-  it('reconciles appearing and exiting CMD processes into live 3D Office agents', () => {
+  it('tracks live CMD processes cleanly without polluting real workflow tool calls', () => {
     const store = new TelemetryStore();
     const scanner = new LiveProcessScanner(store);
 
-    scanner.reconcile(
+    const first = scanner.reconcile(
       [
-        { pid: 5001, name: 'node.exe', provider: 'codex', label: 'OpenAI Codex', commandLine: 'codex' },
-        { pid: 5002, name: 'python.exe', provider: 'hermes', label: 'Hermes Agent', commandLine: 'hermes' },
+        { pid: 5001, name: 'codex.exe', provider: 'codex', label: 'OpenAI Codex', commandLine: 'codex' },
+        { pid: 5002, name: 'hermes.exe', provider: 'hermes', label: 'Hermes Agent', commandLine: 'hermes' },
       ],
       1000
     );
+    expect(first).toHaveLength(2);
+    expect(store.getSessions()).toHaveLength(0); // Never injects fake Bash sessions!
 
-    const session = store.getSession('pc-live-cmd');
-    expect(session).toBeDefined();
-    expect(Object.keys(session!.agents)).toHaveLength(3); // Patron + Codex + Hermes
-    expect(session!.agents['pc-live-cmd:codex-5001'].status).toBe('running');
-    expect(session!.agents['pc-live-cmd:hermes-5002'].provider).toBe('hermes');
-
-    // Codex closes in CMD -> agent completes and goes on coffee break!
-    scanner.reconcile(
-      [{ pid: 5002, name: 'python.exe', provider: 'hermes', label: 'Hermes Agent', commandLine: 'hermes' }],
+    // Codex closes in CMD -> removed cleanly from active detected processes
+    const second = scanner.reconcile(
+      [{ pid: 5002, name: 'hermes.exe', provider: 'hermes', label: 'Hermes Agent', commandLine: 'hermes' }],
       5000
     );
-    expect(session!.agents['pc-live-cmd:codex-5001'].status).toBe('completed');
-    expect(session!.agents['pc-live-cmd:hermes-5002'].status).toBe('running');
+    expect(second).toHaveLength(1);
+    expect(second[0].provider).toBe('hermes');
+  });
+
+  it('deduplicates messageId usage and tracks exact latest-turn contextTokens (not cumulative cache sum)', () => {
+    const store = new TelemetryStore();
+    store.ingest({
+      sessionId: 'ctx-1',
+      eventName: 'Notification',
+      messageId: 'msg_1',
+      model: 'claude-sonnet-4-6',
+      tokens: { input: 100, output: 200, cacheRead: 50_000, cacheWrite: 1_000 },
+      timestamp: 1000,
+    });
+    // Duplicate streaming row with same messageId must NOT double-count tokens!
+    store.ingest({
+      sessionId: 'ctx-1',
+      eventName: 'Notification',
+      messageId: 'msg_1',
+      model: 'claude-sonnet-4-6',
+      tokens: { input: 100, output: 200, cacheRead: 50_000, cacheWrite: 1_000 },
+      timestamp: 1050,
+    });
+    // Second turn: context grew to 62,200 tokens (NOT 51,100 + 62,200 = 113,300!)
+    store.ingest({
+      sessionId: 'ctx-1',
+      eventName: 'Stop',
+      messageId: 'msg_2',
+      model: 'claude-sonnet-4-6',
+      tokens: { input: 200, output: 300, cacheRead: 62_000, cacheWrite: 0 },
+      timestamp: 2000,
+    });
+
+    const sess = store.getSession('ctx-1')!;
+    const metrics = computeSessionMetrics(sess);
+    expect(sess.status).toBe('completed');
+    expect(metrics.totalOutputTokens).toBe(500); // 200 + 300 (deduped!)
+    expect(metrics.contextTokens).toBe(62_200); // Exact latest turn context, NOT 113k!
   });
 });
 

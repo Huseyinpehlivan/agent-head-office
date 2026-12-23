@@ -47,7 +47,10 @@ export interface IncomingTelemetryEvent {
   error?: string;
   prompt?: string;
   message?: string;
+  messageId?: string;
   model?: string;
+  contextTokens?: number;
+  reportedCostUsd?: number;
   tokens?: {
     input?: number;
     output?: number;
@@ -110,10 +113,13 @@ export interface SessionState {
   cwd?: string;
   source: EventSource;
   provider: AgentProvider;
+  model?: string;
   status: NodeStatus;
   startedAt: number;
   updatedAt: number;
   endedAt?: number;
+  contextTokens: number;
+  reportedCostUsd?: number;
   prompts: Array<{ id: string; text: string; timestamp: number }>;
   agents: Record<string, AgentNode>;
   tools: Record<string, ToolExecutionNode>;
@@ -140,6 +146,8 @@ export interface SessionMetrics {
   totalInputTokens: number;
   totalOutputTokens: number;
   totalCacheReadTokens: number;
+  totalCacheWriteTokens: number;
+  contextTokens: number;
   estimatedCostUsd: number;
   toolStats: ToolStat[];
 }
