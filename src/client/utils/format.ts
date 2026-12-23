@@ -1,4 +1,42 @@
-import type { NodeStatus, SessionMetrics, SessionState, ToolStat } from '@shared/types';
+import type { AgentProvider, NodeStatus, SessionMetrics, SessionState, ToolStat } from '@shared/types';
+
+export function getProviderMeta(provider: AgentProvider | undefined): {
+  label: string;
+  hex: string;
+  badgeDark: string;
+  badgeLight: string;
+} {
+  switch (provider) {
+    case 'codex':
+      return {
+        label: 'Codex',
+        hex: '#10b981',
+        badgeDark: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+        badgeLight: 'bg-emerald-50 text-emerald-700 border-emerald-300',
+      };
+    case 'hermes':
+      return {
+        label: 'Hermes',
+        hex: '#f59e0b',
+        badgeDark: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+        badgeLight: 'bg-amber-50 text-amber-700 border-amber-300',
+      };
+    case 'custom':
+      return {
+        label: 'Custom',
+        hex: '#38bdf8',
+        badgeDark: 'bg-sky-500/20 text-sky-300 border-sky-500/40',
+        badgeLight: 'bg-sky-50 text-sky-700 border-sky-300',
+      };
+    default:
+      return {
+        label: 'Claude',
+        hex: '#818cf8',
+        badgeDark: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40',
+        badgeLight: 'bg-indigo-50 text-indigo-700 border-indigo-300',
+      };
+  }
+}
 
 export function formatDuration(ms: number | undefined): string {
   if (ms === undefined || Number.isNaN(ms)) return '—';

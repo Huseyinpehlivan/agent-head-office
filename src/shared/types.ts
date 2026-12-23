@@ -14,12 +14,15 @@ export type NodeStatus = 'running' | 'completed' | 'failed' | 'idle';
 
 export type EventSource = 'hook' | 'transcript' | 'simulator';
 
+export type AgentProvider = 'claude' | 'codex' | 'hermes' | 'custom';
+
 export interface IncomingTelemetryEvent {
   id?: string;
   timestamp?: number;
   sessionId: string;
   eventName: HookEventName;
   source?: EventSource;
+  provider?: AgentProvider;
   cwd?: string;
   projectName?: string;
   agentId?: string;
@@ -48,6 +51,7 @@ export interface TelemetryEvent extends IncomingTelemetryEvent {
   id: string;
   timestamp: number;
   source: EventSource;
+  provider: AgentProvider;
 }
 
 export interface ToolExecutionNode {
@@ -72,6 +76,7 @@ export interface AgentNode {
   name: string;
   agentType: string;
   role: 'main' | 'subagent';
+  provider: AgentProvider;
   status: NodeStatus;
   startedAt: number;
   endedAt?: number;
@@ -93,6 +98,7 @@ export interface SessionState {
   projectName: string;
   cwd?: string;
   source: EventSource;
+  provider: AgentProvider;
   status: NodeStatus;
   startedAt: number;
   updatedAt: number;
@@ -127,6 +133,16 @@ export interface SessionMetrics {
   toolStats: ToolStat[];
 }
 
+export interface ProviderDetectionInfo {
+  provider: AgentProvider;
+  installed: boolean;
+  dirPath: string;
+  dirExists: boolean;
+  discoveredFiles: number;
+  hookConfigured: boolean;
+  configPath?: string;
+}
+
 export interface HookStatusInfo {
   settingsPath: string;
   relayScriptPath: string;
@@ -135,6 +151,11 @@ export interface HookStatusInfo {
   claudeProjectsDir: string;
   claudeProjectsExists: boolean;
   discoveredTranscripts: number;
+  providers: {
+    claude: ProviderDetectionInfo;
+    codex: ProviderDetectionInfo;
+    hermes: ProviderDetectionInfo;
+  };
 }
 
 export interface ServerSnapshotMessage {

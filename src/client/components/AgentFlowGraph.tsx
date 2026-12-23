@@ -14,7 +14,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import type { AgentNode, SessionState, ToolExecutionNode } from '@shared/types';
-import { formatDuration, getStatusColor, getToolAccent } from '../utils/format';
+import { formatDuration, getProviderMeta, getStatusColor, getToolAccent } from '../utils/format';
 import { type Locale, t } from '../i18n';
 
 export type SelectedItem =
@@ -458,8 +458,17 @@ export const AgentFlowGraph: React.FC<Props> = ({
                       )}
                     </div>
                     <div className="min-w-0">
-                      <div className="truncate text-xs font-semibold text-slate-100">
-                        {agent.name}
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-xs font-semibold text-slate-100">
+                          {agent.name}
+                        </span>
+                        <span
+                          className={`shrink-0 rounded border px-1 py-0.2 font-mono text-[8px] font-bold uppercase ${
+                            getProviderMeta(agent.provider).badgeDark
+                          }`}
+                        >
+                          {getProviderMeta(agent.provider).label}
+                        </span>
                       </div>
                       <div className="truncate font-mono text-[10px] text-slate-400">
                         {agent.agentType}

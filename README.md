@@ -29,10 +29,12 @@ Masalar, parlayan bilgisayar monitörleri, klavyede kod yazan hareketli 3D karak
   - **3D Yüzen Türkçe Balonlar & Kamera Modları:** Her karakterin başının üstünde anlık ne yaptığını gösteren Türkçe bilgi balonu, fare ile 360° döndürme/yakınlaştırma, **İzometrik**, **Kuşbakışı** ve **Aktif Ajanı Takip Et** kamera modları.
 - **🔀 Canlı Ajan Akış Grafı (DAG):** Ana ajan → alt ajanlar → araç çağrıları arasındaki canlı akış ağı.
 - **📊 Paralel Zaman Çizelgesi (Gantt) & Analiz Grafikleri:** Eşzamanlı çalışan ajan kulvarları, araç dağılımı, ortalama süreler, başarı oranı ve tahmini token/maliyet.
-- **🔌 Tek Tıkla Claude Code Bağlantısı + Otomatik Log Tarama:**
-  - `~/.claude/settings.json` yedeğini alarak Claude Code’u asla yavaşlatmayan hafif bir yerel hook kurar.
-  - `~/.claude/projects/**/*.jsonl` oturum kayıtlarını da otomatik okuyabilir.
-- **🎬 Dahili 3D Ofis Simülasyonu:** Claude Code açık değilken bile tek tıkla 5 ajanlı paralel bir geliştirme senaryosunu (Keşif, Mimar, Yazılımcı, Test, Güvenlik) 3D ofiste canlı izleyebilirsiniz.
+- **🔌 Çoklu AI Sağlayıcı Desteği (Claude Code · OpenAI Codex CLI · Hermes Agent):**
+  - **Claude Code:** `~/.claude/settings.json` hook kurulumu + `~/.claude/projects/**/*.jsonl` izleyici.
+  - **OpenAI Codex CLI:** `~/.codex/config.toml` `notify` hook kurulumu + `~/.codex/sessions/**/*.jsonl` canlı rollout izleyici.
+  - **Hermes Agent:** `~/.hermes/sessions/*.jsonl` / `*.json` otomatik izleyici + `POST /api/events?provider=hermes` webhook desteği.
+- **📐 Çalışan Ajan Sayısına Göre Dinamik Genişleyen 3D Ofis:** Ajan sayısı arttıkça ofis zemini, duvarı, tavan LED ışıkları ve yeni 3’lü ergonomik masa sıraları gerçek zamanlı olarak otomatik genişler.
+- **🎬 Dahili 9 Ajanlı Çoklu-AI Simülasyonu:** Tek tıkla Claude, Codex ve Hermes ajanlarının genişleyen 3D ofiste birlikte çalışmasını canlı izleyebilirsiniz.
   - **Canlı Limitler & Kota Monitörü:** 3D ofisin sağ alt köşesinde anlık güncellenen **Saatlik Kota**, **Haftalık Kota**, **İş Operasyon Bağlamı (200K / 500K / 1M)** ve **Tahmini \$ Karşılığı** barları (Ofis Ayarlarından limitler özelleştirilebilir).
   - **🌐 🇹🇷 TR | 🇬🇧 EN Dil Modu:** Varsayılan Türkçe açılır; üst çubuktaki bayrak sembollü geçişle tüm arayüz ve 3D ofis tabelası anında İngilizceye geçebilir.
 

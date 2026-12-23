@@ -25,39 +25,14 @@ export const SetupModal: React.FC<Props> = ({
 
   if (!open) return null;
 
-  const handleInstall = async () => {
+  const handleAction = async (endpoint: string, successTr: string, successEn: string) => {
     setBusy(true);
     setFeedback(null);
     try {
-      const res = await fetch('/api/hooks/install', { method: 'POST' });
+      const res = await fetch(endpoint, { method: 'POST' });
       const data = await res.json();
       if (data.status) onStatusChange(data.status);
-      setFeedback(
-        data.ok
-          ? locale === 'tr'
-            ? `${data.eventsConfigured?.length ?? 10} Claude Code hook olayı başarıyla kuruldu.`
-            : `Installed ${data.eventsConfigured?.length ?? 10} Claude Code hooks successfully.`
-          : data.error || 'Kurulum başarısız oldu.'
-      );
-    } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'İstek başarısız');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleUninstall = async () => {
-    setBusy(true);
-    setFeedback(null);
-    try {
-      const res = await fetch('/api/hooks/uninstall', { method: 'POST' });
-      const data = await res.json();
-      if (data.status) onStatusChange(data.status);
-      setFeedback(
-        locale === 'tr'
-          ? 'Claude Pulse hookları temiz şekilde kaldırıldı.'
-          : 'Claude Pulse hooks removed cleanly.'
-      );
+      setFeedback(data.ok ? (locale === 'tr' ? successTr : successEn) : data.error || 'Error');
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : 'Request failed');
     } finally {
@@ -65,15 +40,30 @@ export const SetupModal: React.FC<Props> = ({
     }
   };
 
+  const claude = hookStatus?.providers?.claude;
+  const codex = hookStatus?.providers?.codex;
+  const hermes = hookStatus?.providers?.hermes;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-xl rounded-2xl border border-slate-800 bg-[#0d111a] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-800 bg-[#0d111a] shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
               <Plug className="h-4 w-4" />
             </div>
-            <h2 className="text-sm font-semibold text-white">{t(locale, 'hooksModalTitle')}</h2>
+            <div>
+              <h2 className="text-sm font-semibold text-white">
+                {locale === 'tr'
+                  ? 'Yerel AI Ajan Bağlantıları (Claude · Codex · Hermes)'
+                  : 'Local AI Agent Connections (Claude · Codex · Hermes)'}
+              </h2>
+              <p className="text-[11px] text-slate-400">
+                {locale === 'tr'
+                  ? 'Bilgisayarındaki Claude Code, OpenAI Codex CLI ve Hermes Agent oturumlarını tek 3D ofiste izle.'
+                  : 'Watch Claude Code, OpenAI Codex CLI, and Hermes Agent sessions together in one 3D office.'}
+              </p>
+            </div>
           </div>
           <button
             onClick={onClose}
@@ -83,60 +73,158 @@ export const SetupModal: React.FC<Props> = ({
           </button>
         </div>
 
-        <div className="space-y-4 p-5 text-xs">
-          {/* Status Banner */}
-          <div
-            className={`flex items-center justify-between rounded-xl border p-3.5 ${
-              hookStatus?.installed
-                ? 'border-emerald-500/35 bg-emerald-950/25'
-                : 'border-amber-500/35 bg-amber-950/20'
-            }`}
-          >
-            <div className="flex items-center gap-2.5">
-              <ShieldCheck
-                className={`h-5 w-5 ${
-                  hookStatus?.installed ? 'text-emerald-400' : 'text-amber-400'
-                }`}
-              />
-              <div>
-                <div className="font-semibold text-slate-100">
-                  {hookStatus?.installed
-                    ? t(locale, 'hooksInstalled')
-                    : t(locale, 'hooksNotInstalled')}
-                </div>
-                <div className="mt-0.5 font-mono text-[11px] text-slate-400">
-                  {hookStatus?.settingsPath ?? '~/.claude/settings.json'}
-                </div>
+        <div className="space-y-3.5 p-5 text-xs">
+          {/* 1. Claude Code Card */}
+          <div className="rounded-xl border border-indigo-500/35 bg-indigo-950/20 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="rounded-md bg-indigo-500/25 px-2 py-0.5 font-mono text-[10px] font-bold text-indigo-300 border border-indigo-400/40">
+                  CLAUDE CODE
+                </span>
+                <span className="font-mono text-[11px] text-slate-300">
+                  {claude?.discoveredFiles ?? 0}{' '}
+                  {locale === 'tr' ? 'oturum dosyası bulundu' : 'session logs found'}
+                </span>
               </div>
-            </div>
-            {hookStatus?.installed && (
-              <span className="rounded-full bg-emerald-500/20 px-2.5 py-1 font-mono text-[10px] text-emerald-300">
-                {hookStatus.configuredEvents.length} events
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[10px] ${
+                  hookStatus?.installed
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : 'bg-amber-500/15 text-amber-300'
+                }`}
+              >
+                <ShieldCheck className="h-3 w-3" />
+                {hookStatus?.installed
+                  ? t(locale, 'hooksInstalled')
+                  : t(locale, 'hooksNotInstalled')}
               </span>
-            )}
-          </div>
-
-          <p className="leading-relaxed text-slate-400">{t(locale, 'hooksInfoDesc')}</p>
-
-          <div className="flex flex-wrap gap-2">
-            <button
-              disabled={busy}
-              onClick={handleInstall}
-              className="flex items-center gap-2 rounded-xl bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50 transition cursor-pointer"
-            >
-              <CheckCircle2 className="h-4 w-4" />
-              {t(locale, 'installHooksBtn')}
-            </button>
-            {hookStatus?.installed && (
+            </div>
+            <p className="mt-2 font-mono text-[10px] text-slate-400">
+              ~/.claude/settings.json + ~/.claude/projects/**/*.jsonl
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
               <button
                 disabled={busy}
-                onClick={handleUninstall}
-                className="flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-xs font-medium text-rose-300 hover:bg-rose-500/20 disabled:opacity-50 transition cursor-pointer"
+                onClick={() =>
+                  handleAction(
+                    '/api/hooks/install',
+                    'Claude Code hookları kuruldu (otomatik yedek alındı).',
+                    'Claude Code hooks installed (backup created).'
+                  )
+                }
+                className="flex items-center gap-1.5 rounded-lg bg-indigo-500 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-400 disabled:opacity-50 transition cursor-pointer"
               >
-                <Trash2 className="h-3.5 w-3.5" />
-                {t(locale, 'uninstallHooksBtn')}
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {t(locale, 'installHooksBtn')}
               </button>
-            )}
+              {hookStatus?.installed && (
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    handleAction(
+                      '/api/hooks/uninstall',
+                      'Claude Code hookları kaldırıldı.',
+                      'Claude Code hooks removed.'
+                    )
+                  }
+                  className="flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-[11px] text-rose-300 hover:bg-rose-500/20 transition cursor-pointer"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  {t(locale, 'uninstallHooksBtn')}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* 2. OpenAI Codex CLI Card */}
+          <div className="rounded-xl border border-emerald-500/35 bg-emerald-950/20 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="rounded-md bg-emerald-500/25 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-300 border border-emerald-400/40">
+                  OPENAI CODEX CLI
+                </span>
+                <span className="font-mono text-[11px] text-slate-300">
+                  {codex?.discoveredFiles ?? 0}{' '}
+                  {locale === 'tr' ? 'rollout logu bulundu' : 'rollout logs found'}
+                </span>
+              </div>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[10px] ${
+                  codex?.hookConfigured
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : 'bg-slate-800 text-slate-300'
+                }`}
+              >
+                {codex?.hookConfigured
+                  ? locale === 'tr'
+                    ? 'Notify Hook Aktif'
+                    : 'Notify Hook Active'
+                  : locale === 'tr'
+                    ? 'Otomatik Log İzleyici Aktif'
+                    : 'Auto Log Watcher Active'}
+              </span>
+            </div>
+            <p className="mt-2 font-mono text-[10px] text-slate-400">
+              ~/.codex/config.toml (notify) + ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                disabled={busy}
+                onClick={() =>
+                  handleAction(
+                    '/api/hooks/codex/install',
+                    'Codex CLI notify hooku ~/.codex/config.toml içine kuruldu.',
+                    'Codex CLI notify hook installed in ~/.codex/config.toml.'
+                  )
+                }
+                className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-[11px] font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 transition cursor-pointer"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {locale === 'tr' ? 'Codex Hookunu Kur' : 'Install Codex Hook'}
+              </button>
+              {codex?.hookConfigured && (
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    handleAction(
+                      '/api/hooks/codex/uninstall',
+                      'Codex CLI hooku kaldırıldı.',
+                      'Codex CLI hook removed.'
+                    )
+                  }
+                  className="flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-[11px] text-rose-300 hover:bg-rose-500/20 transition cursor-pointer"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  {locale === 'tr' ? 'Kaldır' : 'Remove'}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* 3. Nous Research Hermes Agent Card */}
+          <div className="rounded-xl border border-amber-500/35 bg-amber-950/20 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="rounded-md bg-amber-500/25 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-300 border border-amber-400/40">
+                  HERMES AGENT
+                </span>
+                <span className="font-mono text-[11px] text-slate-300">
+                  {hermes?.discoveredFiles ?? 0}{' '}
+                  {locale === 'tr' ? 'oturum dosyası bulundu' : 'session files found'}
+                </span>
+              </div>
+              <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 font-mono text-[10px] text-amber-300">
+                {locale === 'tr' ? 'Otomatik İzleme + Webhook' : 'Auto-Watch + Webhook'}
+              </span>
+            </div>
+            <p className="mt-2 font-mono text-[10px] text-slate-400">
+              ~/.hermes/sessions/*.jsonl · *.json + POST http://127.0.0.1:4318/api/events?provider=hermes
+            </p>
+            <p className="mt-1.5 text-[11px] text-slate-400">
+              {locale === 'tr'
+                ? 'Hermes Agent çalıştığında ~/.hermes/sessions altındaki oturum dosyaları ek kurulum gerektirmeden otomatik olarak izlenir.'
+                : 'Hermes Agent sessions under ~/.hermes/sessions are automatically watched with zero extra configuration.'}
+            </p>
           </div>
 
           {feedback && (
@@ -145,42 +233,31 @@ export const SetupModal: React.FC<Props> = ({
             </div>
           )}
 
-          {/* Transcript discovery */}
-          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <FolderSearch className="h-4 w-4 text-indigo-400" />
-                <span className="font-semibold text-slate-200">
-                  {t(locale, 'transcriptInfoTitle')}
-                </span>
+          {/* Unified Import Button */}
+          <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+            <div className="flex items-center gap-2">
+              <FolderSearch className="h-4 w-4 text-cyan-400" />
+              <div>
+                <div className="font-semibold text-slate-200">
+                  {locale === 'tr'
+                    ? 'Tüm Yerel Logları Tara (Claude + Codex + Hermes)'
+                    : 'Scan All Local Logs (Claude + Codex + Hermes)'}
+                </div>
+                <div className="font-mono text-[10px] text-slate-400">
+                  {hookStatus?.discoveredTranscripts ?? 0}{' '}
+                  {locale === 'tr' ? 'toplam dosya tespit edildi' : 'total files discovered'}
+                </div>
               </div>
-              <button
-                onClick={async () => {
-                  await onImportTranscripts();
-                  onClose();
-                }}
-                className="rounded-lg border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-1 text-[11px] font-medium text-indigo-200 hover:bg-indigo-500/25 transition cursor-pointer"
-              >
-                {t(locale, 'importLogs')}
-              </button>
             </div>
-            <p className="mt-1.5 font-mono text-[11px] text-slate-400">
-              {hookStatus?.claudeProjectsExists
-                ? `${hookStatus.discoveredTranscripts} ${t(locale, 'transcriptFound')}`
-                : t(locale, 'transcriptMissing')}
-            </p>
-          </div>
-
-          {/* CLI Equivalent */}
-          <div className="rounded-xl border border-slate-800 bg-black/50 p-3">
-            <div className="mb-1 text-[10px] uppercase tracking-wider text-slate-500">
-              CLI Commands
-            </div>
-            <pre className="font-mono text-[11px] text-slate-300">
-{`npm run hooks:install    # Register local Claude Code hooks
-npm run hooks:status     # Verify installation
-npm run hooks:uninstall  # Remove hooks cleanly`}
-            </pre>
+            <button
+              onClick={async () => {
+                await onImportTranscripts();
+                onClose();
+              }}
+              className="rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/25 transition cursor-pointer"
+            >
+              {t(locale, 'importLogs')}
+            </button>
           </div>
         </div>
 

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { IncomingTelemetryEvent } from '../shared/types.js';
+import type { AgentProvider, IncomingTelemetryEvent } from '../shared/types.js';
 import type { TelemetryStore } from './store.js';
 
 interface FileCursor {
@@ -9,17 +9,29 @@ interface FileCursor {
   remainder: string;
 }
 
-export function getClaudeProjectsDir(): string {
-  return path.join(os.homedir(), '.claude', 'projects');
+export function getClaudeProjectsDir(homeDir = os.homedir()): string {
+  return path.join(homeDir, '.claude', 'projects');
 }
 
-export function discoverTranscriptFiles(baseDir = getClaudeProjectsDir(), limit = 25): string[] {
+export function getCodexSessionsDir(homeDir = os.homedir()): string {
+  return path.join(homeDir, '.codex', 'sessions');
+}
+
+export function getHermesSessionsDir(homeDir = os.homedir()): string {
+  return path.join(homeDir, '.hermes', 'sessions');
+}
+
+export function discoverTranscriptFiles(
+  baseDir = getClaudeProjectsDir(),
+  limit = 25,
+  extensions: string[] = ['.jsonl']
+): string[] {
   if (!fs.existsSync(baseDir)) return [];
 
   const results: Array<{ filePath: string; mtimeMs: number }> = [];
 
   const walk = (dir: string, depth: number) => {
-    if (depth > 3) return;
+    if (depth > 4) return;
     let entries: fs.Dirent[];
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -31,7 +43,7 @@ export function discoverTranscriptFiles(baseDir = getClaudeProjectsDir(), limit 
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         walk(fullPath, depth + 1);
-      } else if (entry.isFile() && entry.name.endsWith('.jsonl')) {
+      } else if (entry.isFile() && extensions.some((ext) => entry.name.endsWith(ext))) {
         try {
           const stat = fs.statSync(fullPath);
           results.push({ filePath: fullPath, mtimeMs: stat.mtimeMs });
@@ -112,6 +124,7 @@ export function parseTranscriptLine(
         timestamp,
         eventName: 'UserPromptSubmit',
         source: 'transcript',
+        provider: 'claude',
         cwd,
         projectName,
         agentId,
@@ -128,7 +141,9 @@ export function parseTranscriptLine(
               ? b.content
               : Array.isArray(b.content)
                 ? b.content
-                    .map((c) => (typeof c === 'object' && c && 'text' in c ? String((c as { text: unknown }).text) : ''))
+                    .map((c) =>
+                      typeof c === 'object' && c && 'text' in c ? String((c as { text: unknown }).text) : ''
+                    )
                     .join('\n')
                 : JSON.stringify(b.content ?? '');
           events.push({
@@ -136,6 +151,7 @@ export function parseTranscriptLine(
             timestamp,
             eventName: isErr ? 'PostToolUseFailure' : 'PostToolUse',
             source: 'transcript',
+            provider: 'claude',
             cwd,
             projectName,
             agentId,
@@ -149,6 +165,7 @@ export function parseTranscriptLine(
             timestamp,
             eventName: 'UserPromptSubmit',
             source: 'transcript',
+            provider: 'claude',
             cwd,
             projectName,
             agentId,
@@ -169,7 +186,6 @@ export function parseTranscriptLine(
         const input = (b.input as Record<string, unknown> | undefined) ?? {};
         const toolUseId = typeof b.id === 'string' ? b.id : undefined;
 
-        // Detect subagent spawning via Task / Agent tool
         if (toolName === 'Task' || toolName === 'Agent') {
           const subId = `${sessionId}:sub-${(toolUseId ?? String(timestamp)).slice(-8)}`;
           events.push({
@@ -177,6 +193,7 @@ export function parseTranscriptLine(
             timestamp,
             eventName: 'SubagentStart',
             source: 'transcript',
+            provider: 'claude',
             cwd,
             projectName,
             agentId: subId,
@@ -200,6 +217,7 @@ export function parseTranscriptLine(
           timestamp,
           eventName: 'PreToolUse',
           source: 'transcript',
+          provider: 'claude',
           cwd,
           projectName,
           agentId,
@@ -216,6 +234,7 @@ export function parseTranscriptLine(
           timestamp,
           eventName: 'Notification',
           source: 'transcript',
+          provider: 'claude',
           cwd,
           projectName,
           agentId,
@@ -231,41 +250,339 @@ export function parseTranscriptLine(
   return events;
 }
 
+/**
+ * Parses OpenAI Codex CLI local rollout JSONL lines (~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl)
+ */
+export function parseCodexLine(
+  line: string,
+  fallbackSessionId: string
+): IncomingTelemetryEvent[] {
+  const trimmed = line.trim();
+  if (!trimmed) return [];
+
+  let record: Record<string, unknown>;
+  try {
+    record = JSON.parse(trimmed) as Record<string, unknown>;
+  } catch {
+    return [];
+  }
+
+  const events: IncomingTelemetryEvent[] = [];
+  const timestamp =
+    typeof record.timestamp === 'string'
+      ? Date.parse(record.timestamp) || Date.now()
+      : typeof record.timestamp === 'number'
+        ? record.timestamp
+        : Date.now();
+
+  const sessionId = `codex-${fallbackSessionId}`;
+  const type = typeof record.type === 'string' ? record.type : '';
+  const payload = (record.payload as Record<string, unknown> | undefined) ?? record;
+
+  if (type === 'session_meta') {
+    const cwd = typeof payload.cwd === 'string' ? payload.cwd : undefined;
+    events.push({
+      sessionId,
+      timestamp,
+      eventName: 'SessionStart',
+      source: 'transcript',
+      provider: 'codex',
+      cwd,
+      projectName: cwd ? path.basename(cwd) : 'codex-project',
+      model: typeof payload.model === 'string' ? payload.model : 'codex',
+    });
+    return events;
+  }
+
+  if (type === 'response_item') {
+    const itemType = typeof payload.type === 'string' ? payload.type : '';
+    if (itemType === 'function_call' || itemType === 'custom_tool_call') {
+      const toolName = typeof payload.name === 'string' ? payload.name : 'CodexTool';
+      const callId = typeof payload.call_id === 'string' ? payload.call_id : undefined;
+      let parsedArgs: Record<string, unknown> | string | undefined;
+      if (typeof payload.arguments === 'string') {
+        try {
+          parsedArgs = JSON.parse(payload.arguments) as Record<string, unknown>;
+        } catch {
+          parsedArgs = payload.arguments;
+        }
+      } else if (typeof payload.input === 'string') {
+        parsedArgs = payload.input;
+      }
+      events.push({
+        sessionId,
+        timestamp,
+        eventName: 'PreToolUse',
+        source: 'transcript',
+        provider: 'codex',
+        toolUseId: callId,
+        toolName,
+        toolInput: parsedArgs,
+      });
+    } else if (itemType === 'function_call_output' || itemType === 'custom_tool_call_output') {
+      const callId = typeof payload.call_id === 'string' ? payload.call_id : undefined;
+      const out = typeof payload.output === 'string' ? payload.output : JSON.stringify(payload.output ?? '');
+      const failed = /exit code [1-9]|error:/i.test(out);
+      events.push({
+        sessionId,
+        timestamp,
+        eventName: failed ? 'PostToolUseFailure' : 'PostToolUse',
+        source: 'transcript',
+        provider: 'codex',
+        toolUseId: callId,
+        toolOutput: out.slice(0, 4000),
+        error: failed ? out.slice(0, 400) : undefined,
+      });
+    } else if (itemType === 'message' && payload.role === 'user') {
+      const content = Array.isArray(payload.content) ? payload.content : [];
+      const text = content
+        .map((c) => (typeof c === 'object' && c && 'text' in c ? String((c as { text: unknown }).text) : ''))
+        .join('\n')
+        .trim();
+      if (text) {
+        events.push({
+          sessionId,
+          timestamp,
+          eventName: 'UserPromptSubmit',
+          source: 'transcript',
+          provider: 'codex',
+          prompt: text.slice(0, 1200),
+        });
+      }
+    }
+  } else if (type === 'event_msg') {
+    const msgType = typeof payload.type === 'string' ? payload.type : '';
+    if (msgType === 'user_message' && typeof payload.message === 'string') {
+      events.push({
+        sessionId,
+        timestamp,
+        eventName: 'UserPromptSubmit',
+        source: 'transcript',
+        provider: 'codex',
+        prompt: payload.message.slice(0, 1200),
+      });
+    } else if (msgType === 'agent_message' && typeof payload.message === 'string') {
+      events.push({
+        sessionId,
+        timestamp,
+        eventName: 'Notification',
+        source: 'transcript',
+        provider: 'codex',
+        message: payload.message.slice(0, 800),
+      });
+    } else if (msgType === 'token_count') {
+      const info = payload.info as Record<string, unknown> | undefined;
+      const last = info?.last_token_usage as Record<string, number> | undefined;
+      if (last) {
+        events.push({
+          sessionId,
+          timestamp,
+          eventName: 'Notification',
+          source: 'transcript',
+          provider: 'codex',
+          tokens: {
+            input: last.input_tokens ?? 0,
+            output: last.output_tokens ?? 0,
+            cacheRead: last.cached_input_tokens ?? 0,
+          },
+        });
+      }
+    }
+  }
+
+  return events;
+}
+
+/**
+ * Parses Nous Research Hermes Agent local session JSONL/JSON records (~/.hermes/sessions/)
+ */
+export function parseHermesLine(
+  line: string,
+  fallbackSessionId: string
+): IncomingTelemetryEvent[] {
+  const trimmed = line.trim();
+  if (!trimmed) return [];
+
+  let record: Record<string, unknown>;
+  try {
+    record = JSON.parse(trimmed) as Record<string, unknown>;
+  } catch {
+    return [];
+  }
+
+  const events: IncomingTelemetryEvent[] = [];
+  const sessionId = `hermes-${typeof record.session_id === 'string' ? record.session_id : fallbackSessionId}`;
+  const timestamp =
+    typeof record.timestamp === 'string'
+      ? Date.parse(record.timestamp) || Date.now()
+      : typeof record.timestamp === 'number'
+        ? record.timestamp
+        : Date.now();
+  const model = typeof record.model === 'string' ? record.model : undefined;
+  const usage = record.usage as Record<string, number> | undefined;
+  const tokens = usage
+    ? {
+        input: usage.prompt_tokens ?? usage.input_tokens ?? 0,
+        output: usage.completion_tokens ?? usage.output_tokens ?? 0,
+      }
+    : undefined;
+
+  // Support both single-message JSONL lines and full session JSON objects with `messages: [...]`
+  const messages = Array.isArray(record.messages)
+    ? (record.messages as Array<Record<string, unknown>>)
+    : [record];
+
+  for (const msg of messages) {
+    const role = typeof msg.role === 'string' ? msg.role : '';
+    if (role === 'user' && typeof msg.content === 'string' && msg.content.trim()) {
+      events.push({
+        sessionId,
+        timestamp,
+        eventName: 'UserPromptSubmit',
+        source: 'transcript',
+        provider: 'hermes',
+        projectName: 'hermes-agent',
+        prompt: msg.content.slice(0, 1200),
+      });
+    } else if (role === 'assistant') {
+      const toolCalls = Array.isArray(msg.tool_calls)
+        ? (msg.tool_calls as Array<Record<string, unknown>>)
+        : [];
+      for (const tc of toolCalls) {
+        const fn = (tc.function as Record<string, unknown> | undefined) ?? tc;
+        const toolName = typeof fn.name === 'string' ? fn.name : 'HermesTool';
+        const tcId = typeof tc.id === 'string' ? tc.id : undefined;
+        let parsedArgs: Record<string, unknown> | string | undefined;
+        if (typeof fn.arguments === 'string') {
+          try {
+            parsedArgs = JSON.parse(fn.arguments) as Record<string, unknown>;
+          } catch {
+            parsedArgs = fn.arguments;
+          }
+        } else if (fn.arguments && typeof fn.arguments === 'object') {
+          parsedArgs = fn.arguments as Record<string, unknown>;
+        }
+
+        if (/delegate|subagent|spawn/i.test(toolName)) {
+          events.push({
+            sessionId,
+            timestamp,
+            eventName: 'SubagentStart',
+            source: 'transcript',
+            provider: 'hermes',
+            agentId: `${sessionId}:sub-${(tcId ?? String(timestamp)).slice(-8)}`,
+            agentName: `Hermes ${toolName}`,
+            agentType: 'hermes-subagent',
+            model,
+          });
+        }
+
+        events.push({
+          sessionId,
+          timestamp,
+          eventName: 'PreToolUse',
+          source: 'transcript',
+          provider: 'hermes',
+          projectName: 'hermes-agent',
+          toolUseId: tcId,
+          toolName,
+          toolInput: parsedArgs,
+          model,
+          tokens,
+        });
+      }
+      if (typeof msg.content === 'string' && msg.content.trim()) {
+        events.push({
+          sessionId,
+          timestamp,
+          eventName: 'Notification',
+          source: 'transcript',
+          provider: 'hermes',
+          projectName: 'hermes-agent',
+          message: msg.content.slice(0, 800),
+          model,
+          tokens: toolCalls.length === 0 ? tokens : undefined,
+        });
+      }
+    } else if (role === 'tool') {
+      const out = typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content ?? '');
+      events.push({
+        sessionId,
+        timestamp,
+        eventName: 'PostToolUse',
+        source: 'transcript',
+        provider: 'hermes',
+        projectName: 'hermes-agent',
+        toolUseId: typeof msg.tool_call_id === 'string' ? msg.tool_call_id : undefined,
+        toolName: typeof msg.name === 'string' ? msg.name : undefined,
+        toolOutput: out.slice(0, 4000),
+      });
+    }
+  }
+
+  return events;
+}
+
 export class TranscriptWatcher {
   private cursors = new Map<string, FileCursor>();
   private interval: NodeJS.Timeout | null = null;
 
   constructor(
     private store: TelemetryStore,
-    private baseDir = getClaudeProjectsDir()
+    private homeDir = os.homedir()
   ) {}
 
-  importRecent(limit = 5): { filesImported: number; eventsImported: number } {
-    const files = discoverTranscriptFiles(this.baseDir, limit);
+  private getTargets(): Array<{ provider: AgentProvider; dir: string; exts: string[] }> {
+    return [
+      { provider: 'claude', dir: getClaudeProjectsDir(this.homeDir), exts: ['.jsonl'] },
+      { provider: 'codex', dir: getCodexSessionsDir(this.homeDir), exts: ['.jsonl'] },
+      { provider: 'hermes', dir: getHermesSessionsDir(this.homeDir), exts: ['.jsonl', '.json'] },
+    ];
+  }
+
+  importRecent(limitPerProvider = 4): {
+    filesImported: number;
+    eventsImported: number;
+    byProvider: Record<string, number>;
+  } {
+    let filesImported = 0;
     let eventsImported = 0;
-    for (const filePath of files) {
-      eventsImported += this.readIncremental(filePath, true);
+    const byProvider: Record<string, number> = { claude: 0, codex: 0, hermes: 0 };
+
+    for (const target of this.getTargets()) {
+      const files = discoverTranscriptFiles(target.dir, limitPerProvider, target.exts);
+      for (const filePath of files) {
+        const count = this.readIncremental(filePath, target.provider, true);
+        filesImported += 1;
+        eventsImported += count;
+        byProvider[target.provider] = (byProvider[target.provider] ?? 0) + count;
+      }
     }
-    return { filesImported: files.length, eventsImported };
+
+    return { filesImported, eventsImported, byProvider };
   }
 
   startPolling(intervalMs = 2500): void {
     if (this.interval) return;
-    // Initialize cursors to end-of-file for existing transcripts so we only stream new live writes
-    const existing = discoverTranscriptFiles(this.baseDir, 20);
-    for (const filePath of existing) {
-      try {
-        const stat = fs.statSync(filePath);
-        this.cursors.set(filePath, { offset: stat.size, remainder: '' });
-      } catch {
-        // ignore
+    // Set cursors to EOF for existing logs so polling streams only fresh real-time writes
+    for (const target of this.getTargets()) {
+      const existing = discoverTranscriptFiles(target.dir, 15, target.exts);
+      for (const filePath of existing) {
+        try {
+          const stat = fs.statSync(filePath);
+          this.cursors.set(filePath, { offset: stat.size, remainder: '' });
+        } catch {
+          // ignore
+        }
       }
     }
 
     this.interval = setInterval(() => {
-      const files = discoverTranscriptFiles(this.baseDir, 15);
-      for (const filePath of files) {
-        this.readIncremental(filePath, false);
+      for (const target of this.getTargets()) {
+        const files = discoverTranscriptFiles(target.dir, 10, target.exts);
+        for (const filePath of files) {
+          this.readIncremental(filePath, target.provider, false);
+        }
       }
     }, intervalMs);
   }
@@ -277,7 +594,7 @@ export class TranscriptWatcher {
     }
   }
 
-  private readIncremental(filePath: string, fromStart: boolean): number {
+  private readIncremental(filePath: string, provider: AgentProvider, fromStart: boolean): number {
     let stat: fs.Stats;
     try {
       stat = fs.statSync(filePath);
@@ -285,11 +602,23 @@ export class TranscriptWatcher {
       return 0;
     }
 
-    const cursor = this.cursors.get(filePath) ?? {
-      offset: fromStart ? 0 : 0,
-      remainder: '',
-    };
+    // Handle single-document .json files (e.g. Hermes session_*.json)
+    if (filePath.endsWith('.json')) {
+      const cursor = this.cursors.get(filePath);
+      if (!fromStart && cursor && cursor.offset >= stat.size) return 0;
+      try {
+        const content = fs.readFileSync(filePath, 'utf8');
+        this.cursors.set(filePath, { offset: stat.size, remainder: '' });
+        const fallbackId = path.basename(filePath, '.json');
+        const parsed = parseHermesLine(content, fallbackId);
+        for (const ev of parsed) this.store.ingest(ev);
+        return parsed.length;
+      } catch {
+        return 0;
+      }
+    }
 
+    const cursor = this.cursors.get(filePath) ?? { offset: 0, remainder: '' };
     const startOffset = fromStart ? 0 : cursor.offset;
     if (stat.size <= startOffset) {
       this.cursors.set(filePath, { offset: stat.size, remainder: cursor.remainder });
@@ -318,7 +647,12 @@ export class TranscriptWatcher {
 
     let count = 0;
     for (const line of lines) {
-      const parsed = parseTranscriptLine(line, fallbackSessionId, fallbackProject);
+      const parsed =
+        provider === 'codex'
+          ? parseCodexLine(line, fallbackSessionId)
+          : provider === 'hermes'
+            ? parseHermesLine(line, fallbackSessionId)
+            : parseTranscriptLine(line, fallbackSessionId, fallbackProject);
       for (const ev of parsed) {
         this.store.ingest(ev);
         count++;

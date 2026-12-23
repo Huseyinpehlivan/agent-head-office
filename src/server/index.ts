@@ -3,8 +3,14 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
-import type { ServerWsMessage } from '../shared/types.js';
-import { getHookStatus, installHooks, uninstallHooks } from './hooksInstaller.js';
+import type { AgentProvider, ServerWsMessage } from '../shared/types.js';
+import {
+  getHookStatus,
+  installCodexHook,
+  installHooks,
+  uninstallCodexHook,
+  uninstallHooks,
+} from './hooksInstaller.js';
 import { MultiAgentSimulator } from './simulator.js';
 import { computeSessionMetrics, normalizeHookPayload, TelemetryStore } from './store.js';
 import { TranscriptWatcher } from './transcriptWatcher.js';
@@ -114,11 +120,12 @@ export function startServer(port = DEFAULT_PORT): {
       return;
     }
 
-    // Hook ingestion endpoint
+    // Hook ingestion endpoint (supports Claude Code, Codex CLI, Hermes Agent via ?provider=)
     if (method === 'POST' && pathname === '/api/events') {
       try {
         const body = await readJsonBody(req);
-        const normalized = normalizeHookPayload(body);
+        const providerParam = url.searchParams.get('provider') as AgentProvider | null;
+        const normalized = normalizeHookPayload(body, providerParam ?? undefined);
         const { session, event } = store.ingest(normalized);
         sendJson(res, 200, { ok: true, sessionId: session.id, eventId: event.id });
       } catch (err) {
@@ -190,6 +197,32 @@ export function startServer(port = DEFAULT_PORT): {
         sendJson(res, 500, {
           ok: false,
           error: err instanceof Error ? err.message : 'Failed to uninstall hooks',
+        });
+      }
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/hooks/codex/install') {
+      try {
+        const result = installCodexHook({ port });
+        sendJson(res, 200, { ok: true, ...result, status: getHookStatus() });
+      } catch (err) {
+        sendJson(res, 500, {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Failed to install Codex hook',
+        });
+      }
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/hooks/codex/uninstall') {
+      try {
+        const result = uninstallCodexHook();
+        sendJson(res, 200, { ok: true, ...result, status: getHookStatus() });
+      } catch (err) {
+        sendJson(res, 500, {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Failed to uninstall Codex hook',
         });
       }
       return;

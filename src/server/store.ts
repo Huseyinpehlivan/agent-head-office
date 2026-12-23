@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import type {
   AgentNode,
+  AgentProvider,
   HookEventName,
   IncomingTelemetryEvent,
   SessionMetrics,
@@ -59,19 +60,58 @@ export function truncate(text: string, maxLen = 120): string {
   return `${clean.slice(0, maxLen - 1)}…`;
 }
 
-export function normalizeHookPayload(raw: Record<string, unknown>): IncomingTelemetryEvent {
+export function normalizeHookPayload(
+  raw: Record<string, unknown>,
+  providerHint?: AgentProvider
+): IncomingTelemetryEvent {
+  // Detect Codex CLI `notify` payload shape (`thread-id`, `turn-id`, `last-assistant-message`)
+  const isCodexNotify =
+    typeof raw['thread-id'] === 'string' ||
+    typeof raw['turn-id'] === 'string' ||
+    raw.type === 'agent-turn-complete';
+
+  const provider: AgentProvider =
+    providerHint ??
+    (typeof raw.provider === 'string'
+      ? (raw.provider as AgentProvider)
+      : isCodexNotify
+        ? 'codex'
+        : 'claude');
+
+  if (isCodexNotify) {
+    const threadId = String(raw['thread-id'] ?? raw.session_id ?? 'codex-session');
+    const cwd = typeof raw.cwd === 'string' ? raw.cwd : undefined;
+    const inputs = Array.isArray(raw['input-messages']) ? raw['input-messages'] : [];
+    const lastMsg =
+      typeof raw['last-assistant-message'] === 'string'
+        ? raw['last-assistant-message']
+        : undefined;
+    return {
+      timestamp: Date.now(),
+      sessionId: `codex-${threadId}`,
+      eventName: raw.type === 'agent-turn-complete' ? 'Stop' : 'Notification',
+      source: 'hook',
+      provider: 'codex',
+      cwd,
+      projectName: cwd ? path.basename(cwd) : 'codex-session',
+      prompt: typeof inputs[inputs.length - 1] === 'string' ? String(inputs[inputs.length - 1]) : undefined,
+      message: lastMsg,
+      raw,
+    };
+  }
+
   const hookName = String(
     raw.hook_event_name ?? raw.eventName ?? raw.event ?? 'Notification'
   ) as HookEventName;
 
-  const sessionId = String(raw.session_id ?? raw.sessionId ?? 'default-session');
+  const sessionId = String(raw.session_id ?? raw.sessionId ?? `${provider}-session`);
   const cwd = typeof raw.cwd === 'string' ? raw.cwd : undefined;
   const projectName =
     typeof raw.projectName === 'string'
       ? raw.projectName
       : cwd
         ? path.basename(cwd)
-        : 'claude-session';
+        : `${provider}-session`;
 
   const toolInput =
     (raw.tool_input as Record<string, unknown> | string | undefined) ??
@@ -94,6 +134,7 @@ export function normalizeHookPayload(raw: Record<string, unknown>): IncomingTele
     sessionId,
     eventName: hookName,
     source: (raw.source as IncomingTelemetryEvent['source']) ?? 'hook',
+    provider,
     cwd,
     projectName,
     agentId:
@@ -260,20 +301,23 @@ export class TelemetryStore {
 
   ingest(input: IncomingTelemetryEvent): { session: SessionState; event: TelemetryEvent } {
     const now = input.timestamp ?? Date.now();
+    const provider: AgentProvider = input.provider ?? 'claude';
     const event: TelemetryEvent = {
       ...input,
       id: input.id ?? crypto.randomUUID(),
       timestamp: now,
       source: input.source ?? 'hook',
+      provider,
     };
 
     let session = this.sessions.get(event.sessionId);
     if (!session) {
       session = {
         id: event.sessionId,
-        projectName: event.projectName ?? (event.cwd ? path.basename(event.cwd) : 'claude-session'),
+        projectName: event.projectName ?? (event.cwd ? path.basename(event.cwd) : `${provider}-session`),
         cwd: event.cwd,
         source: event.source,
+        provider,
         status: 'running',
         startedAt: now,
         updatedAt: now,
@@ -288,7 +332,7 @@ export class TelemetryStore {
 
     session.updatedAt = Math.max(session.updatedAt, now);
     if (event.cwd && !session.cwd) session.cwd = event.cwd;
-    if (event.projectName && session.projectName === 'claude-session') {
+    if (event.projectName && session.projectName.endsWith('-session')) {
       session.projectName = event.projectName;
     }
 
@@ -298,6 +342,7 @@ export class TelemetryStore {
       name: !event.agentId && event.agentName ? event.agentName : 'Patron Hüseyin',
       agentType: 'orchestrator',
       role: 'main',
+      provider: session.provider,
       startedAt: session.startedAt,
       model: event.model,
     });
@@ -314,9 +359,13 @@ export class TelemetryStore {
             name: event.agentName ?? event.agentType ?? `Subagent ${targetAgentId.slice(0, 6)}`,
             agentType: event.agentType ?? 'subagent',
             role: 'subagent',
+            provider: event.provider,
             startedAt: now,
             model: event.model,
           });
+    if (event.provider) {
+      targetAgent.provider = event.provider;
+    }
 
     if (event.model) targetAgent.model = event.model;
     if (event.tokens) {
@@ -458,6 +507,7 @@ export class TelemetryStore {
       name: defaults.name,
       agentType: defaults.agentType,
       role: defaults.role,
+      provider: defaults.provider,
       status: 'running',
       startedAt: defaults.startedAt,
       model: defaults.model,

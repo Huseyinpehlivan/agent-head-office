@@ -6,7 +6,7 @@ import { Camera, Compass, Eye, Focus, Sparkles } from 'lucide-react';
 import type { AgentNode, SessionState, ToolExecutionNode } from '@shared/types';
 import { describeToolAction, type Locale, t } from '../i18n';
 import type { OfficeSettings } from '../types/officeSettings';
-import { formatDuration, getToolAccent } from '../utils/format';
+import { formatDuration, getProviderMeta, getToolAccent } from '../utils/format';
 import {
   createRugTexture,
   createSkylineWindowTexture,
@@ -916,9 +916,13 @@ export const Office3DScene: React.FC<Props> = ({
     fillLight.position.set(-6.5, 4.8, -4);
     scene.add(fillLight);
 
-    // Architectural Oak Wood Floor Slab
+    // Architectural Oak Wood Floor Slab (dynamically expandable along +Z as more agents join!)
+    const BASE_WIDTH = 18.2;
+    const BASE_DEPTH = 14.2;
+    const BACK_WALL_Z = -7.1;
+
     const slabBase = new THREE.Mesh(
-      new THREE.BoxGeometry(18.6, 0.44, 14.6),
+      new THREE.BoxGeometry(BASE_WIDTH + 0.4, 0.44, BASE_DEPTH + 0.4),
       new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.7, metalness: 0.2 })
     );
     slabBase.position.y = -0.23;
@@ -930,7 +934,7 @@ export const Office3DScene: React.FC<Props> = ({
       roughness: 0.58,
       metalness: 0.06,
     });
-    const floorTop = new THREE.Mesh(new THREE.PlaneGeometry(18.2, 14.2), floorMat);
+    const floorTop = new THREE.Mesh(new THREE.PlaneGeometry(BASE_WIDTH, BASE_DEPTH), floorMat);
     floorTop.rotation.x = -Math.PI / 2;
     floorTop.receiveShadow = true;
     scene.add(floorTop);
@@ -951,27 +955,27 @@ export const Office3DScene: React.FC<Props> = ({
     loungeRug.receiveShadow = true;
     scene.add(loungeRug);
 
-    // Architectural Back Wall & Left Wall with Baseboards
+    // Architectural Back Wall & Expandable Left Wall with Baseboards
     const wallMat = new THREE.MeshStandardMaterial({
       color: initLight ? '#edf1f6' : '#141c2d',
       roughness: 0.85,
     });
-    const backWall = new THREE.Mesh(new THREE.BoxGeometry(18.4, 4.5, 0.28), wallMat);
-    backWall.position.set(0, 2.25, -7.1);
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(BASE_WIDTH + 0.2, 4.5, 0.28), wallMat);
+    backWall.position.set(0, 2.25, BACK_WALL_Z);
     backWall.receiveShadow = true;
     scene.add(backWall);
 
-    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.5, 14.4), wallMat);
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.5, BASE_DEPTH + 0.2), wallMat);
     leftWall.position.set(-9.1, 2.25, 0);
     leftWall.receiveShadow = true;
     scene.add(leftWall);
 
     // Baseboard trim
     const trimMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.5 });
-    const trimBack = new THREE.Mesh(new THREE.BoxGeometry(18.2, 0.14, 0.05), trimMat);
+    const trimBack = new THREE.Mesh(new THREE.BoxGeometry(BASE_WIDTH, 0.14, 0.05), trimMat);
     trimBack.position.set(0, 0.07, -6.94);
     scene.add(trimBack);
-    const trimLeft = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 14.2), trimMat);
+    const trimLeft = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, BASE_DEPTH), trimMat);
     trimLeft.position.set(-8.94, 0.07, 0);
     scene.add(trimLeft);
 
@@ -1227,7 +1231,7 @@ export const Office3DScene: React.FC<Props> = ({
     holoOrb.position.set(0, 2.3, -4.15);
     scene.add(holoOrb);
 
-    // Build Realistic Workstations
+    // Build Initial Workstations + Dynamic Auto-Expansion Engine for unlimited agents!
     const deskConfigs = [
       { x: 0, z: -4.15, rot: 0, isLead: true, id: 'desk-lead' },
       { x: -3.9, z: -0.5, rot: 0.1, isLead: false, id: 'desk-1' },
@@ -1240,13 +1244,83 @@ export const Office3DScene: React.FC<Props> = ({
 
     const desks: DeskSlot[] = [];
     const lampLights: THREE.PointLight[] = [];
-    deskConfigs.forEach((cfg) => {
+    let currentExtraRows = 0;
+
+    const addWorkstationToScene = (cfg: {
+      x: number;
+      z: number;
+      rot: number;
+      isLead: boolean;
+      id: string;
+    }) => {
       const { group, slot } = buildRealisticWorkstation(cfg.x, cfg.z, cfg.rot, cfg.isLead, cfg.id);
-      slot.lampLight.intensity = initLight ? 0.2 : 0.7;
+      slot.lampLight.intensity = settingsRef.current.theme === 'light' ? 0.2 : 0.7;
       scene.add(group);
       desks.push(slot);
       lampLights.push(slot.lampLight);
-    });
+    };
+
+    deskConfigs.forEach(addWorkstationToScene);
+
+    // Dynamically expand the 3D Office floor, left wall, lighting, and desk rows whenever agents exceed capacity!
+    const ensureOfficeCapacity = (agentCount: number) => {
+      while (desks.length < agentCount) {
+        currentExtraRows += 1;
+        const rowZ = 3.45 + currentExtraRows * 3.85;
+        const rowCols = [-3.9, 0.3, 4.5];
+        rowCols.forEach((colX, cIdx) => {
+          addWorkstationToScene({
+            x: colX,
+            z: rowZ,
+            rot: cIdx === 0 ? 0.08 : cIdx === 2 ? -0.08 : 0,
+            isLead: false,
+            id: `desk-exp-${currentExtraRows}-${cIdx}`,
+          });
+        });
+
+        // Add overhead ceiling LED pendant light bar for the newly expanded bay
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.07, 0.18), mullionMat);
+        housing.position.set(0.3, 4.3, rowZ);
+        scene.add(housing);
+        const diffuserMat = new THREE.MeshStandardMaterial({
+          color: '#f8fafc',
+          emissive: '#fef9c3',
+          emissiveIntensity: settingsRef.current.theme === 'light' ? 0.45 : 1.2,
+        });
+        pendantMats.push(diffuserMat);
+        const diffuser = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.03, 0.14), diffuserMat);
+        diffuser.position.set(0.3, 4.25, rowZ);
+        scene.add(diffuser);
+
+        // Add an extra corner ficus plant along the new wing
+        scene.add(buildFicusTree(8.1, rowZ + 1.2));
+
+        // Expand floor, slab, left wall, and baseboard seamlessly forward (+Z)
+        const nextDepth = BASE_DEPTH + currentExtraRows * 3.85;
+        const scaleZ = nextDepth / BASE_DEPTH;
+        const centerZ = BACK_WALL_Z + nextDepth / 2;
+
+        floorTop.scale.set(1, scaleZ, 1);
+        floorTop.position.z = centerZ;
+        if (floorMat.map) {
+          floorMat.map.repeat.set(5, 4 * scaleZ);
+          floorMat.map.needsUpdate = true;
+        }
+
+        slabBase.scale.set(1, 1, (nextDepth + 0.4) / (BASE_DEPTH + 0.4));
+        slabBase.position.z = centerZ;
+
+        leftWall.scale.set(1, 1, (nextDepth + 0.2) / (BASE_DEPTH + 0.2));
+        leftWall.position.z = centerZ;
+
+        trimLeft.scale.set(1, 1, scaleZ);
+        trimLeft.position.z = centerZ;
+
+        controls.maxDistance = Math.max(28, 26 + currentExtraRows * 5);
+        dirLight.shadow.camera.bottom = -13 - currentExtraRows * 4;
+        dirLight.shadow.camera.updateProjectionMatrix();
+      }
+    };
 
     // Store handles for live theme & settings reactivity
     handlesRef.current = {
@@ -1357,6 +1431,7 @@ export const Office3DScene: React.FC<Props> = ({
         return a.startedAt - b.startedAt;
       });
       const activeIds = new Set(ordered.map((a) => a.id));
+      ensureOfficeCapacity(ordered.length);
 
       for (const [id, rig] of rigs.entries()) {
         if (!activeIds.has(id)) {
@@ -1366,8 +1441,9 @@ export const Office3DScene: React.FC<Props> = ({
       }
 
       ordered.forEach((agent, index) => {
-        const deskIdx = Math.min(index, desks.length - 1);
+        const deskIdx = index;
         const desk = desks[deskIdx];
+        if (!desk) return;
         let rig = rigs.get(agent.id);
 
         if (!rig) {
@@ -1751,6 +1827,7 @@ export const Office3DScene: React.FC<Props> = ({
           }
 
           const palette = AGENT_PALETTES[idx % AGENT_PALETTES.length];
+          const prov = getProviderMeta(agent.provider);
 
           return (
             <button
@@ -1760,7 +1837,7 @@ export const Office3DScene: React.FC<Props> = ({
               }}
               onClick={() => onSelect({ kind: 'agent', id: agent.id })}
               style={{ opacity: 0, willChange: 'transform' }}
-              className={`pointer-events-auto absolute top-0 left-0 max-w-[240px] rounded-xl border px-2.5 py-1.5 text-left shadow-xl backdrop-blur-md transition-colors cursor-pointer ${
+              className={`pointer-events-auto absolute top-0 left-0 max-w-[255px] rounded-xl border px-2.5 py-1.5 text-left shadow-xl backdrop-blur-md transition-colors cursor-pointer ${
                 isLight
                   ? isSelected
                     ? 'border-sky-500 bg-white/95 ring-2 ring-sky-400/35 z-30'
@@ -1778,7 +1855,7 @@ export const Office3DScene: React.FC<Props> = ({
                         : 'border-slate-700/80 bg-slate-950/82 hover:border-slate-500 z-10'
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-1.5">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span
                     className={`h-2 w-2 shrink-0 rounded-full ${
@@ -1799,6 +1876,13 @@ export const Office3DScene: React.FC<Props> = ({
                     }`}
                   >
                     {agent.name}
+                  </span>
+                  <span
+                    className={`shrink-0 rounded border px-1 py-0.2 font-mono text-[8px] font-bold uppercase ${
+                      isLight ? prov.badgeLight : prov.badgeDark
+                    }`}
+                  >
+                    {prov.label}
                   </span>
                 </div>
                 <span
@@ -1855,7 +1939,7 @@ export const Office3DScene: React.FC<Props> = ({
         ))}
       </div>
 
-      {/* Top-Right Zone Badges */}
+      {/* Top-Right Dynamic Office Capacity & Provider Legend */}
       <div
         className={`pointer-events-none absolute top-3 right-3 z-20 hidden items-center gap-2 rounded-xl border px-3 py-1.5 text-[11px] backdrop-blur-md lg:flex ${
           isLight
@@ -1864,11 +1948,21 @@ export const Office3DScene: React.FC<Props> = ({
         }`}
       >
         <Sparkles className="h-3.5 w-3.5 text-sky-500" />
-        <span>{t(locale, 'officeMeetingBoard')}</span>
-        <span className="opacity-40">·</span>
-        <span>{t(locale, 'officeServerRack')}</span>
-        <span className="opacity-40">·</span>
-        <span>{t(locale, 'officeCoffeeCorner')} ☕</span>
+        <span className="font-mono font-semibold">
+          {agentsList.length} {t(locale, 'agentsUnit')} ·{' '}
+          {Math.max(7, 7 + Math.ceil(Math.max(0, agentsList.length - 7) / 3) * 3)}{' '}
+          {locale === 'tr' ? 'masa' : 'desks'}
+        </span>
+        <span className="opacity-40">|</span>
+        <span className="inline-flex items-center gap-1 font-mono text-[10px] text-indigo-400">
+          ● Claude
+        </span>
+        <span className="inline-flex items-center gap-1 font-mono text-[10px] text-emerald-400">
+          ● Codex
+        </span>
+        <span className="inline-flex items-center gap-1 font-mono text-[10px] text-amber-400">
+          ● Hermes
+        </span>
       </div>
 
       {/* Bottom-Left Controls Hint */}

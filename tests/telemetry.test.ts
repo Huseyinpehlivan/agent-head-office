@@ -8,8 +8,14 @@ import {
   summarizeToolInput,
   TelemetryStore,
 } from '../src/server/store.js';
-import { parseTranscriptLine } from '../src/server/transcriptWatcher.js';
-import { getHookStatus, installHooks, uninstallHooks } from '../src/server/hooksInstaller.js';
+import { parseCodexLine, parseHermesLine, parseTranscriptLine } from '../src/server/transcriptWatcher.js';
+import {
+  getHookStatus,
+  installCodexHook,
+  installHooks,
+  uninstallCodexHook,
+  uninstallHooks,
+} from '../src/server/hooksInstaller.js';
 
 describe('TelemetryStore & Metrics', () => {
   it('tracks main agent, parallel subagents, tools, and failures', () => {
@@ -143,6 +149,72 @@ describe('Transcript JSONL Parser', () => {
     expect(events.map((e) => e.eventName)).toEqual(['SubagentStart', 'PreToolUse']);
     expect(events[0].agentType).toBe('Explore');
     expect(events[0].tokens?.input).toBe(500);
+  });
+
+  it('parses OpenAI Codex CLI rollout JSONL function_call and token_count lines', () => {
+    const callLine = JSON.stringify({
+      type: 'response_item',
+      timestamp: '2026-08-04T21:14:09.000Z',
+      payload: {
+        type: 'function_call',
+        name: 'shell',
+        call_id: 'call_42',
+        arguments: JSON.stringify({ command: 'npm test' }),
+      },
+    });
+    const events = parseCodexLine(callLine, 'abc123');
+    expect(events).toHaveLength(1);
+    expect(events[0].provider).toBe('codex');
+    expect(events[0].eventName).toBe('PreToolUse');
+    expect(events[0].toolName).toBe('shell');
+  });
+
+  it('parses Hermes Agent tool_calls and subagent delegation lines', () => {
+    const hermesLine = JSON.stringify({
+      session_id: 'h-99',
+      role: 'assistant',
+      model: 'hermes-4-70b',
+      tool_calls: [
+        {
+          id: 'tc_1',
+          function: {
+            name: 'delegate_research',
+            arguments: JSON.stringify({ query: 'redis lock' }),
+          },
+        },
+      ],
+      usage: { prompt_tokens: 400, completion_tokens: 120 },
+    });
+    const events = parseHermesLine(hermesLine, 'h-99');
+    expect(events.map((e) => e.eventName)).toEqual(['SubagentStart', 'PreToolUse']);
+    expect(events[0].provider).toBe('hermes');
+    expect(events[1].tokens?.input).toBe(400);
+  });
+});
+
+describe('Codex Hook Installer', () => {
+  it('installs and uninstalls Codex notify hook cleanly in config.toml', () => {
+    const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-pulse-codex-'));
+    try {
+      const codexDir = path.join(tmpHome, '.codex');
+      fs.mkdirSync(codexDir, { recursive: true });
+      const cfg = path.join(codexDir, 'config.toml');
+      fs.writeFileSync(cfg, 'model = "gpt-5.3-codex"\n[mcp_servers]\n');
+
+      installCodexHook({ homeDir: tmpHome, port: 4318 });
+      const status = getHookStatus(tmpHome);
+      expect(status.providers.codex.hookConfigured).toBe(true);
+      const afterInstall = fs.readFileSync(cfg, 'utf8');
+      expect(afterInstall).toContain('notify = ["node"');
+      expect(afterInstall).toContain('model = "gpt-5.3-codex"');
+
+      uninstallCodexHook(tmpHome);
+      const afterRemove = fs.readFileSync(cfg, 'utf8');
+      expect(afterRemove).not.toContain('codex-notify-relay.mjs');
+      expect(afterRemove).toContain('model = "gpt-5.3-codex"');
+    } finally {
+      fs.rmSync(tmpHome, { recursive: true, force: true });
+    }
   });
 });
 
