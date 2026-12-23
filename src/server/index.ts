@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -302,7 +303,15 @@ export function startServer(port = DEFAULT_PORT): {
     ws.send(JSON.stringify(snapshot));
   });
 
+  const pidFilePath = path.join(os.homedir(), '.claude-pulse', 'server.pid');
+
   server.listen(port, '127.0.0.1', () => {
+    try {
+      fs.mkdirSync(path.dirname(pidFilePath), { recursive: true });
+      fs.writeFileSync(pidFilePath, String(process.pid), 'utf8');
+    } catch {
+      // ignore if home dir is read-only
+    }
     console.log('');
     console.log('  ⚡ Claude Pulse — Real-Time Claude Code & Agent Visualizer');
     console.log(`  ➜ Dashboard:  http://localhost:${port}`);
@@ -311,8 +320,22 @@ export function startServer(port = DEFAULT_PORT): {
     console.log('');
   });
 
+  const cleanupPid = () => {
+    try {
+      if (fs.existsSync(pidFilePath) && fs.readFileSync(pidFilePath, 'utf8').trim() === String(process.pid)) {
+        fs.unlinkSync(pidFilePath);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  process.once('SIGINT', cleanupPid);
+  process.once('SIGTERM', cleanupPid);
+
   const close = () =>
     new Promise<void>((resolve) => {
+      cleanupPid();
       simulator.stopAll();
       watcher.stop();
       processScanner.stop();

@@ -69,7 +69,11 @@ npm install
 
 ### 2. Bilgisayarında Başlat
 
-**Tek sunucu (önerilen):**
+**Windows’ta CMD penceresi olmadan (arka planda gizli) başlatma:**
+- Klasördeki **`ClaudePulse-Baslat.vbs`** dosyasına çift tıklayın (veya `npm run start:bg` çalıştırın) — hiçbir CMD penceresi açılmadan sunucu arka planda başlar ve tarayıcı otomatik açılır!
+- Durdurmak için **`ClaudePulse-Durdur.vbs`** dosyasına çift tıklayın (veya `npm run stop:bg`).
+
+**Tek sunucu (terminalde):**
 ```bash
 npm run build
 npm start
