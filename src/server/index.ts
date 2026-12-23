@@ -94,8 +94,8 @@ export function startServer(port = DEFAULT_PORT): {
   const processScanner = new LiveProcessScanner(store);
   const clientDistDir = findClientDistDir();
 
-  watcher.startPolling(2500);
-  processScanner.start(3500);
+  watcher.startPolling(6000);
+  processScanner.start(15000);
 
   const server = http.createServer(async (req, res) => {
     const method = req.method ?? 'GET';

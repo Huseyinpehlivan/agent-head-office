@@ -80,11 +80,11 @@ export default function App() {
     setSettings((prev) => ({ ...prev, [key]: value }));
   };
 
-  // Live clock ticker while any session is running
+  // Gentle 1s clock ticker while any session is running (avoids 8x/sec React re-renders)
   useEffect(() => {
     const hasActive = sessions.some((s) => s.status === 'running');
     if (!hasActive) return;
-    const id = setInterval(() => setNow(Date.now()), 120);
+    const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, [sessions]);
 

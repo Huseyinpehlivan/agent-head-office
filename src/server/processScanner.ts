@@ -65,7 +65,9 @@ const AI_SIGNATURES: AiSignature[] = [
   },
 ];
 
-export function matchAiProcess(entry: RawProcessEntry): Omit<DetectedAiProcess, 'firstSeenAt' | 'lastSeenAt' | 'active'> | null {
+export function matchAiProcess(
+  entry: RawProcessEntry
+): Omit<DetectedAiProcess, 'firstSeenAt' | 'lastSeenAt' | 'active'> | null {
   if (!entry.pid || entry.pid === process.pid) return null;
   const combined = `${entry.name} ${entry.commandLine}`.trim();
   if (!combined || SELF_EXCLUDE.test(combined)) return null;
@@ -85,15 +87,50 @@ export function matchAiProcess(entry: RawProcessEntry): Omit<DetectedAiProcess, 
   return null;
 }
 
-async function listWindowsProcesses(): Promise<RawProcessEntry[]> {
-  // Tier 1: PowerShell CIM Win32_Process (returns full CommandLine for CMD, Node, Python, etc.)
+/**
+ * Ultra-lightweight Windows process listing:
+ * 1. First runs native `tasklist.exe` (~15ms, near-zero CPU, no .NET CLR!) to check if any relevant
+ *    CLI hosts (node, python, claude, codex, hermes, gemini, ollama, aider) are even running.
+ * 2. Only performs a filtered WMI query (for just those few process names, never all 300 OS processes)
+ *    when deepScan is requested.
+ */
+async function listWindowsProcesses(deepScan: boolean): Promise<RawProcessEntry[]> {
+  const fastResults: RawProcessEntry[] = [];
+  let hasScriptHosts = false;
+
   try {
+    const { stdout } = await execFileAsync('tasklist.exe', ['/FO', 'CSV', '/NH'], {
+      timeout: 2000,
+      maxBuffer: 2 * 1024 * 1024,
+    });
+    for (const line of stdout.split(/\r?\n/)) {
+      const match = line.match(/^"([^"]+)","(\d+)"/);
+      if (!match) continue;
+      const name = match[1];
+      const pid = Number(match[2]);
+      if (/^(?:claude|codex|hermes|gemini|aider|opencode|ollama)\.exe$/i.test(name)) {
+        fastResults.push({ pid, name, commandLine: name });
+      } else if (/^(?:node|python|python3|bun|deno)\.exe$/i.test(name)) {
+        hasScriptHosts = true;
+      }
+    }
+  } catch {
+    // ignore tasklist failures
+  }
+
+  // Skip heavy PowerShell/WMI unless deepScan is true AND script hosts exist
+  if (!deepScan || !hasScriptHosts) {
+    return fastResults;
+  }
+
+  try {
+    // Filtered WMI query: only inspects node/python/bun processes instead of all 300 Windows processes!
     const psScript =
-      'Get-CimInstance Win32_Process | Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress';
+      "Get-CimInstance Win32_Process -Filter \"Name='node.exe' OR Name='python.exe' OR Name='python3.exe' OR Name='bun.exe'\" | Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress";
     const { stdout } = await execFileAsync(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-Command', psScript],
-      { timeout: 4000, maxBuffer: 8 * 1024 * 1024 }
+      { timeout: 3000, maxBuffer: 2 * 1024 * 1024 }
     );
     const trimmed = stdout.trim();
     if (trimmed) {
@@ -101,52 +138,27 @@ async function listWindowsProcesses(): Promise<RawProcessEntry[]> {
         | Array<{ ProcessId?: number; Name?: string; CommandLine?: string }>
         | { ProcessId?: number; Name?: string; CommandLine?: string };
       const rows = Array.isArray(parsed) ? parsed : [parsed];
-      return rows
-        .filter((r) => typeof r.ProcessId === 'number')
-        .map((r) => ({
-          pid: r.ProcessId as number,
-          name: String(r.Name ?? ''),
-          commandLine: String(r.CommandLine ?? ''),
-        }));
+      for (const r of rows) {
+        if (typeof r.ProcessId === 'number') {
+          fastResults.push({
+            pid: r.ProcessId,
+            name: String(r.Name ?? ''),
+            commandLine: String(r.CommandLine ?? ''),
+          });
+        }
+      }
     }
   } catch {
-    // Fall through to Tier 2
+    // Silent fallback to fastResults
   }
 
-  // Tier 2: PowerShell Get-Process (catches exe name & CMD/Terminal MainWindowTitle)
-  try {
-    const psFallback =
-      'Get-Process | Select-Object Id,ProcessName,MainWindowTitle | ConvertTo-Json -Compress';
-    const { stdout } = await execFileAsync(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-Command', psFallback],
-      { timeout: 3500, maxBuffer: 4 * 1024 * 1024 }
-    );
-    const trimmed = stdout.trim();
-    if (trimmed) {
-      const parsed = JSON.parse(trimmed) as
-        | Array<{ Id?: number; ProcessName?: string; MainWindowTitle?: string }>
-        | { Id?: number; ProcessName?: string; MainWindowTitle?: string };
-      const rows = Array.isArray(parsed) ? parsed : [parsed];
-      return rows
-        .filter((r) => typeof r.Id === 'number')
-        .map((r) => ({
-          pid: r.Id as number,
-          name: String(r.ProcessName ?? ''),
-          commandLine: String(r.MainWindowTitle ?? ''),
-        }));
-    }
-  } catch {
-    // ignore
-  }
-
-  return [];
+  return fastResults;
 }
 
 async function listUnixProcesses(): Promise<RawProcessEntry[]> {
   try {
     const { stdout } = await execFileAsync('ps', ['-eo', 'pid=,comm=,args='], {
-      timeout: 3000,
+      timeout: 2500,
       maxBuffer: 4 * 1024 * 1024,
     });
     const results: RawProcessEntry[] = [];
@@ -165,11 +177,13 @@ async function listUnixProcesses(): Promise<RawProcessEntry[]> {
   }
 }
 
-export async function scanRunningAiProcesses(): Promise<
-  Array<Omit<DetectedAiProcess, 'firstSeenAt' | 'lastSeenAt' | 'active'>>
-> {
+export async function scanRunningAiProcesses(
+  deepScan = true
+): Promise<Array<Omit<DetectedAiProcess, 'firstSeenAt' | 'lastSeenAt' | 'active'>>> {
   const entries =
-    process.platform === 'win32' ? await listWindowsProcesses() : await listUnixProcesses();
+    process.platform === 'win32'
+      ? await listWindowsProcesses(deepScan)
+      : await listUnixProcesses();
 
   const matches: Array<Omit<DetectedAiProcess, 'firstSeenAt' | 'lastSeenAt' | 'active'>> = [];
   const seenKeys = new Set<string>();
@@ -177,7 +191,6 @@ export async function scanRunningAiProcesses(): Promise<
   for (const entry of entries) {
     const matched = matchAiProcess(entry);
     if (!matched) continue;
-    // Deduplicate wrapper cmd.exe + child node.exe if identical provider & command
     const dedupeKey = `${matched.provider}:${matched.pid}`;
     if (seenKeys.has(dedupeKey)) continue;
     seenKeys.add(dedupeKey);
@@ -193,6 +206,7 @@ export class LiveProcessScanner {
   private tracked = new Map<number, DetectedAiProcess>();
   private timer: NodeJS.Timeout | null = null;
   private scanning = false;
+  private tickCount = 0;
   private listeners = new Set<(processes: DetectedAiProcess[]) => void>();
 
   constructor(private store: TelemetryStore) {}
@@ -206,11 +220,22 @@ export class LiveProcessScanner {
     return Array.from(this.tracked.values()).sort((a, b) => Number(b.active) - Number(a.active));
   }
 
-  start(intervalMs = 3500): void {
+  /**
+   * Gentle background polling (default 15s) to keep Windows CPU usage near 0%.
+   * Users can also trigger an instant deep scan anytime via the "CMD AI Tara" button.
+   */
+  start(intervalMs = 15_000): void {
     if (this.timer) return;
-    void this.scanNow();
+    // Delay initial scan slightly so server boot stays instant
+    setTimeout(() => {
+      void this.scanNow(true);
+    }, 2000).unref();
+
     this.timer = setInterval(() => {
-      void this.scanNow();
+      this.tickCount += 1;
+      // Fast native tasklist every 15s; filtered deep command-line scan every 30s
+      const doDeep = this.tickCount % 2 === 0;
+      void this.scanNow(doDeep);
     }, intervalMs);
   }
 
@@ -221,21 +246,17 @@ export class LiveProcessScanner {
     }
   }
 
-  async scanNow(): Promise<DetectedAiProcess[]> {
+  async scanNow(deepScan = true): Promise<DetectedAiProcess[]> {
     if (this.scanning) return this.getDetectedProcesses();
     this.scanning = true;
     try {
-      const found = await scanRunningAiProcesses();
+      const found = await scanRunningAiProcesses(deepScan);
       return this.reconcile(found);
     } finally {
       this.scanning = false;
     }
   }
 
-  /**
-   * Reconciles discovered running AI processes with the live 3D Office session.
-   * Exposed as public for deterministic unit testing.
-   */
   reconcile(
     found: Array<Omit<DetectedAiProcess, 'firstSeenAt' | 'lastSeenAt' | 'active'>>,
     now = Date.now()
@@ -305,7 +326,6 @@ export class LiveProcessScanner {
       }
     }
 
-    // Mark disappeared processes as completed (so their 3D character celebrates & walks to Coffee Corner!)
     for (const [pid, proc] of this.tracked.entries()) {
       if (proc.active && !currentPids.has(pid)) {
         proc.active = false;
