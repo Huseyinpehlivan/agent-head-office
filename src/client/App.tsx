@@ -50,9 +50,11 @@ import { computeClientMetrics, formatDuration, formatTokens } from './utils/form
 
 type ActiveTab = 'office' | 'graph' | 'timeline' | 'analytics' | 'events';
 
+const ALL_SESSIONS_ID = '__ALL_LIVE__';
+
 export default function App() {
   const [sessions, setSessions] = useState<SessionState[]>([]);
-  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [activeSessionId, setActiveSessionId] = useState<string>(ALL_SESSIONS_ID);
   const [hookStatus, setHookStatus] = useState<HookStatusInfo | null>(null);
   const [detectedProcesses, setDetectedProcesses] = useState<DetectedAiProcess[]>([]);
   const [connected, setConnected] = useState(false);
@@ -114,7 +116,6 @@ export default function App() {
             setSessions(msg.sessions);
             setHookStatus(msg.hookStatus);
             setDetectedProcesses(msg.detectedProcesses ?? []);
-            setActiveSessionId((prev) => prev ?? msg.sessions[0]?.id ?? null);
           } else if (msg.type === 'processes_update') {
             setDetectedProcesses(msg.detectedProcesses);
           } else if (msg.type === 'session_update') {
@@ -125,10 +126,9 @@ export default function App() {
               copy[idx] = msg.session;
               return copy.sort((a, b) => b.updatedAt - a.updatedAt);
             });
-            setActiveSessionId((prev) => prev ?? msg.session.id);
           } else if (msg.type === 'cleared') {
             setSessions([]);
-            setActiveSessionId(null);
+            setActiveSessionId(ALL_SESSIONS_ID);
             setSelected(null);
           }
         } catch {
@@ -146,21 +146,117 @@ export default function App() {
     };
   }, []);
 
-  const rawActiveSession = useMemo(
-    () => sessions.find((s) => s.id === activeSessionId) ?? sessions[0] ?? null,
-    [sessions, activeSessionId]
-  );
-
-  // Apply custom Boss / Main Agent name across all views
+  // Merge all active/recent sessions (Claude + Hermes + Codex + CMD) into ONE unified 3D Office!
   const activeSession = useMemo(() => {
-    if (!rawActiveSession) return null;
+    if (sessions.length === 0) return null;
     const customBoss = settings.bossName.trim() || DEFAULT_OFFICE_SETTINGS.bossName;
-    const nextAgents: SessionState['agents'] = {};
-    for (const [id, agent] of Object.entries(rawActiveSession.agents)) {
-      nextAgents[id] = agent.role === 'main' ? { ...agent, name: customBoss } : agent;
+
+    if (activeSessionId !== ALL_SESSIONS_ID) {
+      const picked = sessions.find((s) => s.id === activeSessionId) ?? sessions[0];
+      const nextAgents: SessionState['agents'] = {};
+      for (const [id, agent] of Object.entries(picked.agents)) {
+        nextAgents[id] = agent.role === 'main' ? { ...agent, name: customBoss } : agent;
+      }
+      return { ...picked, agents: nextAgents };
     }
-    return { ...rawActiveSession, agents: nextAgents };
-  }, [rawActiveSession, settings.bossName]);
+
+    // Unified Office View: if only 1 session exists, show it directly
+    if (sessions.length === 1) {
+      const only = sessions[0];
+      const nextAgents: SessionState['agents'] = {};
+      for (const [id, agent] of Object.entries(only.agents)) {
+        nextAgents[id] = agent.role === 'main' ? { ...agent, name: customBoss } : agent;
+      }
+      return { ...only, agents: nextAgents };
+    }
+
+    // Merge multiple concurrent sessions (e.g. Claude panel + Hermes panel + Codex panel) into 1 office
+    const runningSessions = sessions.filter((s) => s.status === 'running');
+    const sourceList = runningSessions.length > 0 ? runningSessions : sessions.slice(0, 4);
+
+    const unifiedMainId = 'unified:main';
+    const earliest = Math.min(...sourceList.map((s) => s.startedAt));
+    const latest = Math.max(...sourceList.map((s) => s.updatedAt));
+    const anyRunning = sourceList.some((s) => s.status === 'running');
+
+    const mergedAgents: SessionState['agents'] = {
+      [unifiedMainId]: {
+        id: unifiedMainId,
+        sessionId: ALL_SESSIONS_ID,
+        parentAgentId: null,
+        name: customBoss,
+        agentType: 'orchestrator',
+        role: 'main',
+        provider: 'claude',
+        status: anyRunning ? 'running' : 'completed',
+        startedAt: earliest,
+        endedAt: anyRunning ? undefined : latest,
+        toolIds: [],
+        tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      },
+    };
+    const mergedTools: SessionState['tools'] = {};
+    const mergedPrompts: SessionState['prompts'] = [];
+    const mergedEvents: SessionState['events'] = [];
+
+    for (const sess of sourceList) {
+      mergedPrompts.push(...sess.prompts);
+      mergedEvents.push(...sess.events);
+      for (const [tid, tool] of Object.entries(sess.tools)) {
+        mergedTools[tid] = tool;
+      }
+
+      const sessAgents = Object.values(sess.agents);
+      const hasSubagents = sessAgents.some((a) => a.role === 'subagent');
+
+      for (const agent of sessAgents) {
+        if (agent.role === 'main') {
+          // Accumulate tokens into Patron Hüseyin
+          mergedAgents[unifiedMainId].tokens.input += agent.tokens.input;
+          mergedAgents[unifiedMainId].tokens.output += agent.tokens.output;
+          mergedAgents[unifiedMainId].tokens.cacheRead += agent.tokens.cacheRead;
+          mergedAgents[unifiedMainId].tokens.cacheWrite += agent.tokens.cacheWrite;
+
+          // If this session has no subagents (e.g. standalone Claude/Codex/Hermes CLI session),
+          // give it its own desk in the unified office so all panels appear side-by-side!
+          if (!hasSubagents && sess.id !== 'pc-live-cmd') {
+            const deskAgentId = `${sess.id}:panel`;
+            mergedAgents[deskAgentId] = {
+              ...agent,
+              id: deskAgentId,
+              role: 'subagent',
+              parentAgentId: unifiedMainId,
+              name: `${sess.projectName}`,
+            };
+          } else {
+            mergedAgents[unifiedMainId].toolIds.push(...agent.toolIds);
+          }
+        } else {
+          mergedAgents[agent.id] = {
+            ...agent,
+            parentAgentId: unifiedMainId,
+          };
+        }
+      }
+    }
+
+    mergedEvents.sort((a, b) => a.timestamp - b.timestamp);
+
+    return {
+      id: ALL_SESSIONS_ID,
+      projectName: locale === 'tr' ? 'Tüm Aktif AI Ofisi' : 'All Active AI Office',
+      source: 'hook',
+      provider: 'claude',
+      status: anyRunning ? 'running' : 'completed',
+      startedAt: earliest,
+      updatedAt: latest,
+      endedAt: anyRunning ? undefined : latest,
+      prompts: mergedPrompts,
+      agents: mergedAgents,
+      tools: mergedTools,
+      events: mergedEvents.slice(-1200),
+    } satisfies SessionState;
+  }, [sessions, activeSessionId, settings.bossName, locale]);
 
   const metrics = useMemo(
     () => (activeSession ? computeClientMetrics(activeSession) : null),
@@ -307,26 +403,31 @@ export default function App() {
         {/* Session & Controls */}
         <div className="flex flex-wrap items-center gap-2">
           <select
-            value={activeSession?.id ?? ''}
+            value={activeSessionId}
             onChange={(e) => {
               setActiveSessionId(e.target.value);
               setSelected(null);
             }}
-            className={`max-w-[220px] rounded-xl border px-3 py-1.5 font-mono text-xs focus:outline-none ${
+            className={`max-w-[240px] rounded-xl border px-3 py-1.5 font-mono text-xs focus:outline-none ${
               isLight
                 ? 'border-slate-300 bg-slate-50 text-slate-800 focus:border-sky-500'
                 : 'border-slate-800 bg-slate-950 text-slate-200 focus:border-cyan-500'
             }`}
           >
             {sessions.length === 0 ? (
-              <option value="">{t(locale, 'noSession')}</option>
+              <option value={ALL_SESSIONS_ID}>{t(locale, 'noSession')}</option>
             ) : (
-              sessions.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.status === 'running' ? '● ' : '○ '}
-                  {s.projectName} ({s.id.slice(0, 10)})
+              <>
+                <option value={ALL_SESSIONS_ID}>
+                  🏢 {locale === 'tr' ? `Tüm Ofis (${sessions.length} oturum)` : `All Office (${sessions.length} sessions)`}
                 </option>
-              ))
+                {sessions.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.status === 'running' ? '● ' : '○ '}
+                    [{s.provider.toUpperCase()}] {s.projectName} ({s.id.slice(0, 8)})
+                  </option>
+                ))}
+              </>
             )}
           </select>
 

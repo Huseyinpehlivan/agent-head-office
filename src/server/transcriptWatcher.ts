@@ -18,7 +18,15 @@ export function getCodexSessionsDir(homeDir = os.homedir()): string {
 }
 
 export function getHermesSessionsDir(homeDir = os.homedir()): string {
-  return path.join(homeDir, '.hermes', 'sessions');
+  const candidates = [
+    path.join(homeDir, '.hermes', 'sessions'),
+    path.join(homeDir, 'AppData', 'Local', 'hermes', 'hermes-agent', '.hermes', 'sessions'),
+    path.join(homeDir, 'AppData', 'Local', 'hermes', '.hermes', 'sessions'),
+  ];
+  for (const dir of candidates) {
+    if (fs.existsSync(dir)) return dir;
+  }
+  return candidates[0];
 }
 
 export function discoverTranscriptFiles(
@@ -533,10 +541,21 @@ export class TranscriptWatcher {
   ) {}
 
   private getTargets(): Array<{ provider: AgentProvider; dir: string; exts: string[] }> {
+    const hermesDirs = Array.from(
+      new Set([
+        path.join(this.homeDir, '.hermes', 'sessions'),
+        path.join(this.homeDir, 'AppData', 'Local', 'hermes', 'hermes-agent', '.hermes', 'sessions'),
+        path.join(this.homeDir, 'AppData', 'Local', 'hermes', '.hermes', 'sessions'),
+      ])
+    );
     return [
       { provider: 'claude', dir: getClaudeProjectsDir(this.homeDir), exts: ['.jsonl'] },
       { provider: 'codex', dir: getCodexSessionsDir(this.homeDir), exts: ['.jsonl'] },
-      { provider: 'hermes', dir: getHermesSessionsDir(this.homeDir), exts: ['.jsonl', '.json'] },
+      ...hermesDirs.map((dir) => ({
+        provider: 'hermes' as AgentProvider,
+        dir,
+        exts: ['.jsonl', '.json'],
+      })),
     ];
   }
 
