@@ -24,6 +24,7 @@ import {
   Sparkles,
   Sun,
   Trash2,
+  Download,
   User,
   Wrench,
 } from 'lucide-react';
@@ -347,6 +348,33 @@ export default function App() {
     }
   };
 
+  const handleDownloadSessions = async () => {
+    try {
+      const res = await fetch('/api/sessions/export');
+      if (!res.ok) throw new Error('Export failed');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `claude-pulse-export-${Date.now()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(
+        locale === 'tr'
+          ? 'Oturumlar dışa aktarıldı (JSON)'
+          : 'Sessions exported (JSON)'
+      );
+    } catch {
+      showToast(
+        locale === 'tr'
+          ? 'Oturumlar dışa aktarılamadı'
+          : 'Failed to export sessions'
+      );
+    }
+  };
+
   const handleScanProcesses = async () => {
     try {
       const res = await fetch('/api/processes/scan', { method: 'POST' });
@@ -534,6 +562,20 @@ export default function App() {
           >
             <FolderDown className="h-3.5 w-3.5 text-indigo-500" />
             <span className="hidden md:inline">{t(locale, 'importLogs')}</span>
+          </button>
+
+          <button
+            onClick={handleDownloadSessions}
+            className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition cursor-pointer shadow-sm ${
+              isLight
+                ? 'border-emerald-400 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+            }`}
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">
+              {locale === 'tr' ? 'Oturumları İndir' : 'Export Sessions'}
+            </span>
           </button>
 
           <button

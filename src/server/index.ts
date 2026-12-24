@@ -157,6 +157,21 @@ export function startServer(port = DEFAULT_PORT): {
       return;
     }
 
+    // Export all sessions as JSON (downloadable telemetry backup)
+    if (method === 'GET' && pathname === '/api/sessions/export') {
+      const sessions = store.getSessions().map((s) => ({
+        ...s,
+        metrics: computeSessionMetrics(s),
+      }));
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Disposition': `attachment; filename="claude-pulse-export-${Date.now()}.json"`,
+        'Access-Control-Allow-Origin': '*',
+      });
+      res.end(JSON.stringify({ exportedAt: Date.now(), version: VERSION, sessions }, null, 2));
+      return;
+    }
+
     // Clear all sessions
     if (method === 'POST' && pathname === '/api/sessions/clear') {
       simulator.stopAll();
