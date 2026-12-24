@@ -11,6 +11,7 @@ export interface CharacterAssignment {
   characterType: CharacterType;
   roleTitle: AgentRole;
   customName: string | null;
+  task?: string | null;
 }
 
 export interface OfficeSettings {

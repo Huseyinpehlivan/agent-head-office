@@ -120,6 +120,8 @@ export interface AgentNode {
   roleTitle?: AgentRole;
   /** Özel isim (boşsa varsayılan ad kullanılır) */
   customName?: string | null;
+  /** Ajanın mevcut görevi / görevi (3D ofis balonu ve panelde gösterilir) */
+  task?: string | null;
 }
 
 export interface SessionState {

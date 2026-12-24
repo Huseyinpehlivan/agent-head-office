@@ -86,6 +86,8 @@ export default function App() {
     roleTitle: 'agent',
     customName: '',
   });
+  const [editingAgentIndex, setEditingAgentIndex] = useState<number | null>(null);
+  const [nameDraft, setNameDraft] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const [toast, setToast] = useState<string | null>(null);
 
@@ -123,6 +125,22 @@ export default function App() {
 
   const resetCharAssignments = () => {
     setCharAssignments([...DEFAULT_CHARACTER_ASSIGNMENTS]);
+  };
+
+  /* Karakter atamalarını session ajanlarına uygula (customName, task, roleTitle, characterType) */
+  const applyCharAssignments = (agents: SessionState['agents']): SessionState['agents'] => {
+    const result: SessionState['agents'] = {};
+    for (const [id, agent] of Object.entries(agents)) {
+      const assignment = charAssignments.find((a) => a.agentId === id);
+      result[id] = {
+        ...agent,
+        ...(assignment?.customName ? { customName: assignment.customName } : {}),
+        ...(assignment?.task ? { task: assignment.task } : {}),
+        ...(assignment?.roleTitle ? { roleTitle: assignment.roleTitle } : {}),
+        ...(assignment?.characterType ? { characterType: assignment.characterType } : {}),
+      };
+    }
+    return result;
   };
 
   // Gentle 1s clock ticker while any session is running (avoids 8x/sec React re-renders)
@@ -203,7 +221,7 @@ export default function App() {
       for (const [id, agent] of Object.entries(picked.agents)) {
         nextAgents[id] = agent.role === 'main' ? { ...agent, name: customBoss } : agent;
       }
-      return { ...picked, agents: nextAgents };
+      return { ...picked, agents: applyCharAssignments(nextAgents) };
     }
 
     // Unified Office View: if only 1 session exists, show it directly
@@ -213,7 +231,7 @@ export default function App() {
       for (const [id, agent] of Object.entries(only.agents)) {
         nextAgents[id] = agent.role === 'main' ? { ...agent, name: customBoss } : agent;
       }
-      return { ...only, agents: nextAgents };
+      return { ...only, agents: applyCharAssignments(nextAgents) };
     }
 
     // Merge multiple concurrent real sessions (Claude + Hermes + Codex) into 1 unified office
@@ -300,11 +318,11 @@ export default function App() {
       endedAt: anyRunning ? undefined : latest,
       contextTokens: maxContextTokens,
       prompts: mergedPrompts,
-      agents: mergedAgents,
+      agents: applyCharAssignments(mergedAgents),
       tools: mergedTools,
       events: mergedEvents.slice(-1200),
     } satisfies SessionState;
-  }, [sessions, activeSessionId, settings.bossName, locale]);
+  }, [sessions, activeSessionId, settings.bossName, locale, charAssignments]);
 
   const metrics = useMemo(
     () => (activeSession ? computeClientMetrics(activeSession) : null),
@@ -1270,14 +1288,45 @@ export default function App() {
                         <label className="text-[10px] font-medium text-slate-300 shrink-0">
                           {t(locale, 'assignToAgent')}
                         </label>
-                        <input
-                          type="text"
-                          maxLength={24}
-                          value={ca.agentId}
-                          onChange={(e) => updateCharAssignment(i, 'agentId', e.target.value)}
-                          placeholder="agent-id"
-                          className="w-full sm:w-28 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none"
-                        />
+                        {editingAgentIndex === i ? (
+                          <input
+                            type="text"
+                            maxLength={24}
+                            value={nameDraft}
+                            onChange={(e) => setNameDraft(e.target.value)}
+                            onBlur={() => {
+                              if (nameDraft.trim()) {
+                                setCharAssignments((prev) => {
+                                  const next = [...prev];
+                                  next[i] = { ...next[i], agentId: nameDraft.trim() };
+                                  return next;
+                                });
+                              }
+                              setEditingAgentIndex(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                (e.target as HTMLInputElement).blur();
+                              } else if (e.key === 'Escape') {
+                                setEditingAgentIndex(null);
+                              }
+                            }}
+                            autoFocus
+                            className="w-full sm:w-28 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-cyan-400 focus:border-cyan-400 focus:outline-none"
+                          />
+                        ) : (
+                          <button
+                            onClick={() => {
+                              setNameDraft(ca.agentId);
+                              setEditingAgentIndex(i);
+                            }}
+                            className="flex items-center gap-1 w-full sm:w-28 rounded border px-2 py-1 font-mono text-xs text-cyan-300 bg-slate-900 border-slate-600 hover:border-cyan-400 hover:bg-slate-800 transition cursor-pointer"
+                            title="İsme tıklayarak düzenleyin"
+                          >
+                            <span className="truncate">{ca.agentId}</span>
+                            <span className="text-[8px] opacity-50">✎</span>
+                          </button>
+                        )}
                       </div>
 
                       <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full sm:w-auto mt-1 sm:mt-0">
@@ -1324,6 +1373,21 @@ export default function App() {
                           <option value="agent">{t(locale, 'roleAgent')}</option>
                           <option value="subagent">{t(locale, 'roleSubagent')}</option>
                         </select>
+                      </div>
+
+                      {/* Görev / Task alanı */}
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full sm:w-auto mt-1 sm:mt-0">
+                        <label className="text-[10px] font-medium text-slate-300 shrink-0">
+                          {t(locale, 'taskLabel')}
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={48}
+                          value={ca.task ?? ''}
+                          onChange={(e) => updateCharAssignment(i, 'task', e.target.value)}
+                          placeholder={t(locale, 'taskPlaceholder')}
+                          className="w-full sm:w-44 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none"
+                        />
                       </div>
 
                       <button

@@ -413,6 +413,30 @@ function buildRealisticWorkstation(
   }
   group.add(chairGroup);
 
+  // Rol tabelası (nameplate) — Direktör ve Genel Müdür masaları üzerinde görünür
+  if (isLead) {
+    const npCanvas = document.createElement('canvas');
+    npCanvas.width = 256;
+    npCanvas.height = 64;
+    const npCtx = npCanvas.getContext('2d')!;
+    npCtx.fillStyle = '#0f172a';
+    npCtx.fillRect(0, 0, 256, 64);
+    npCtx.fillStyle = isDirector ? '#f59e0b' : '#22d3ee';
+    npCtx.font = 'bold 22px "JetBrains Mono", monospace';
+    npCtx.textAlign = 'center';
+    npCtx.textBaseline = 'middle';
+    npCtx.fillText(isDirector ? 'DIREKTÖR' : 'GENEL MÜDÜR', 128, 32);
+    const npTex = new THREE.CanvasTexture(npCanvas);
+    const nameplate = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.7, 0.42),
+      new THREE.MeshStandardMaterial({ map: npTex, transparent: true })
+    );
+    nameplate.position.set(0, deskH + 0.35, -deskD / 2 - 0.015);
+    nameplate.rotation.y = Math.PI;
+    nameplate.castShadow = true;
+    group.add(nameplate);
+  }
+
   // Subtle ambient floor status halo
   const statusRing = new THREE.Mesh(
     new THREE.RingGeometry(deskW * 0.54, deskW * 0.59, 40),
@@ -1952,6 +1976,15 @@ export const Office3DScene: React.FC<Props> = ({
               >
                 {actionLine}
               </div>
+              {agent.task && (
+                <div
+                  className={`mt-0.5 truncate font-mono text-[10px] italic ${
+                    isLight ? 'text-cyan-400' : 'text-cyan-300'
+                  }`}
+                >
+                  ▸ {agent.task}
+                </div>
+              )}
             </button>
           );
         })}
