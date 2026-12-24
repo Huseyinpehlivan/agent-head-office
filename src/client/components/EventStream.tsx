@@ -101,6 +101,8 @@ export const EventStream: React.FC<Props> = ({ session, locale }) => {
           const isOpen = expandedId === ev.id;
           const badge =
             EVENT_COLORS[ev.eventName] ?? 'bg-slate-800 text-slate-300 border-slate-700';
+          // Kim ne yaptı: agent ismine öncelik ver, yoksa event türünden türet
+          const actor = ev.agentName || ev.agentType || (ev.eventName.includes('Subagent') ? 'Alt Ajan' : 'Sistem');
           const summary =
             ev.error ??
             ev.prompt ??
@@ -134,11 +136,9 @@ export const EventStream: React.FC<Props> = ({ session, locale }) => {
                 >
                   {ev.eventName}
                 </span>
-                {ev.agentName && (
-                  <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
-                    {ev.agentName}
-                  </span>
-                )}
+                <span className="shrink-0 rounded bg-slate-700/50 px-2 py-0.5 font-mono text-[11px] text-slate-200 border border-slate-600/40">
+                  {actor}
+                </span>
                 <span className="truncate font-mono text-[11px] text-slate-300">{summary}</span>
               </button>
               {isOpen && (

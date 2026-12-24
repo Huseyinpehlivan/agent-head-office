@@ -459,7 +459,7 @@ export const AgentFlowGraph: React.FC<Props> = ({
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="truncate text-xs font-semibold text-slate-100">
+                        <span className="truncate text-sm font-bold text-slate-100">
                           {agent.name}
                         </span>
                         <span
@@ -470,7 +470,7 @@ export const AgentFlowGraph: React.FC<Props> = ({
                           {getProviderMeta(agent.provider).label}
                         </span>
                       </div>
-                      <div className="truncate font-mono text-[10px] text-slate-400">
+                      <div className="truncate font-mono text-[11px] text-slate-400">
                         {agent.agentType}
                         {agent.model ? ` · ${agent.model.replace('claude-', '')}` : ''}
                       </div>
@@ -479,10 +479,10 @@ export const AgentFlowGraph: React.FC<Props> = ({
                   <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${statusStyle.dot}`} />
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+                <div className="flex items-center justify-between text-[12px] font-mono text-slate-400">
                   <span className="flex items-center gap-1">
                     <Wrench className="h-3 w-3 text-slate-500" />
-                    {agent.toolIds.length} tools
+                    {agent.toolIds.length} {t(locale, 'toolsUnit')}
                   </span>
                   <span className={agent.status === 'running' ? 'text-cyan-300' : 'text-slate-400'}>
                     {formatDuration(elapsed)}
@@ -529,7 +529,7 @@ export const AgentFlowGraph: React.FC<Props> = ({
                     <Terminal className="h-2.5 w-2.5" />
                     {tool.toolName}
                   </span>
-                  <div className="flex items-center gap-1 font-mono text-[10px] text-slate-400">
+                  <div className="flex items-center gap-1 font-mono text-[11px] text-slate-400">
                     <span>{formatDuration(elapsed)}</span>
                     {tool.status === 'running' && (
                       <Loader2 className="h-3 w-3 animate-spin text-cyan-400" />
@@ -542,7 +542,7 @@ export const AgentFlowGraph: React.FC<Props> = ({
                     )}
                   </div>
                 </div>
-                <div className="truncate font-mono text-[10px] text-slate-300/90">
+                <div className="truncate font-mono text-[11px] text-slate-300/90">
                   {tool.summary}
                 </div>
               </button>

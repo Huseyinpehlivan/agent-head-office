@@ -24,6 +24,7 @@ import {
   Sparkles,
   Sun,
   Trash2,
+  User,
   Wrench,
 } from 'lucide-react';
 import type {
@@ -45,7 +46,11 @@ import {
   BANNER_PRESETS,
   COUNTRY_FLAG_OPTIONS,
   type CountryFlagCode,
+  DEFAULT_CHARACTER_ASSIGNMENTS,
   DEFAULT_OFFICE_SETTINGS,
+  type CharacterAssignment,
+  type CharacterType,
+  type AgentRole,
   isValidHexColor,
   loadOfficeSettings,
   normalizeHex,
@@ -73,20 +78,50 @@ export default function App() {
   const locale: Locale = settings.locale;
   const [hexDraft1, setHexDraft1] = useState(() => loadOfficeSettings().bannerColor1);
   const [hexDraft2, setHexDraft2] = useState(() => loadOfficeSettings().bannerColor2);
+  const [charAssignments, setCharAssignments] = useState<CharacterAssignment[]>(() => [...settings.characterAssignments]);
+  const [draftChar, setDraftChar] = useState<CharacterAssignment>({
+    agentId: '',
+    characterType: 'neutral',
+    roleTitle: 'agent',
+    customName: '',
+  });
   const [now, setNow] = useState(() => Date.now());
   const [toast, setToast] = useState<string | null>(null);
 
   const isLight = settings.theme === 'light';
 
-  // Sync HTML theme class & localStorage
+  // Sync HTML theme class & localStorage (include character assignments)
   useEffect(() => {
-    saveOfficeSettings(settings);
+    saveOfficeSettings({ ...settings, characterAssignments: charAssignments });
     document.documentElement.classList.toggle('light-theme', settings.theme === 'light');
     document.documentElement.classList.toggle('dark', settings.theme === 'dark');
-  }, [settings]);
+  }, [settings, charAssignments]);
 
   const updateSetting = <K extends keyof OfficeSettings>(key: K, value: OfficeSettings[K]) => {
     setSettings((prev) => ({ ...prev, [key]: value }));
+  };
+
+  /* Karakter & Rol Atama (Character & Role Assignment) */
+  const updateCharAssignment = (index: number, field: keyof CharacterAssignment, value: string) => {
+    setCharAssignments((prev) => {
+      const next = [...prev];
+      next[index] = { ...next[index], [field]: value };
+      return next;
+    });
+  };
+
+  const removeCharAssignment = (index: number) => {
+    setCharAssignments((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const addCharAssignment = () => {
+    if (!draftChar.agentId.trim()) return;
+    setCharAssignments((prev) => [...prev, { ...draftChar }]);
+    setDraftChar({ agentId: '', characterType: 'neutral', roleTitle: 'agent', customName: '' });
+  };
+
+  const resetCharAssignments = () => {
+    setCharAssignments([...DEFAULT_CHARACTER_ASSIGNMENTS]);
   };
 
   // Gentle 1s clock ticker while any session is running (avoids 8x/sec React re-renders)
@@ -1168,9 +1203,125 @@ export default function App() {
                     </select>
                   </div>
                 </div>
-              </div>
+                </div>
 
-              {/* Theme Toggle inside modal too */}
+                {/* Karakter & Rol Atama (Character & Role Assignment) */}
+                <div
+                className={`rounded-xl border p-3.5 ${
+                  isLight ? 'border-slate-200 bg-slate-50' : 'border-slate-800 bg-slate-950/70'
+                }`}
+                >
+                <div className="mb-2.5 flex items-center gap-1.5 font-medium opacity-90">
+                  <User className="h-3.5 w-3.5 text-cyan-500" />
+                  {t(locale, 'charPanelTitle')}
+                </div>
+                <p className="mb-2 text-[10px] text-slate-400">{t(locale, 'charPanelDesc')}</p>
+
+                {/* Existing assignments */}
+                <div className="space-y-2 mb-3">
+                  {charAssignments.map((ca, i) => (
+                    <div
+                      key={ca.agentId || i}
+                      className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-lg border border-slate-700/50 bg-slate-900/40 p-2"
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full sm:w-auto">
+                        <label className="text-[10px] font-medium text-slate-300 shrink-0">
+                          {t(locale, 'assignToAgent')}
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={24}
+                          value={ca.agentId}
+                          onChange={(e) => updateCharAssignment(i, 'agentId', e.target.value)}
+                          placeholder="agent-id"
+                          className="w-full sm:w-24 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full sm:w-auto mt-1.5 sm:mt-0">
+                        <label className="text-[10px] font-medium text-slate-300 shrink-0">
+                          {t(locale, 'customNameLabel')}
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={24}
+                          value={ca.customName ?? ''}
+                          onChange={(e) => updateCharAssignment(i, 'customName', e.target.value)}
+                          placeholder={t(locale, 'customNameLabel')}
+                          className="w-full sm:w-32 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full sm:w-auto mt-1.5 sm:mt-0">
+                        <label className="text-[10px] font-medium text-slate-300 shrink-0">
+                          {t(locale, 'charLabel')}
+                        </label>
+                        <select
+                          value={ca.characterType}
+                          onChange={(e) => updateCharAssignment(i, 'characterType', e.target.value)}
+                          className="w-full sm:w-20 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none"
+                        >
+                          <option value="male">{t(locale, 'charMale')}</option>
+                          <option value="female">{t(locale, 'charFemale')}</option>
+                          <option value="neutral">{t(locale, 'charNeutral')}</option>
+                        </select>
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full sm:w-auto mt-1.5 sm:mt-0">
+                        <label className="text-[10px] font-medium text-slate-300 shrink-0">
+                          {t(locale, 'roleLabel')}
+                        </label>
+                        <select
+                          value={ca.roleTitle}
+                          onChange={(e) => updateCharAssignment(i, 'roleTitle', e.target.value)}
+                          className="w-full sm:w-24 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none"
+                        >
+                          <option value="director">{t(locale, 'roleDirector')}</option>
+                          <option value="generalManager">{t(locale, 'roleGeneralManager')}</option>
+                          <option value="manager">{t(locale, 'roleManager')}</option>
+                          <option value="agent">{t(locale, 'roleAgent')}</option>
+                          <option value="subagent">{t(locale, 'roleSubagent')}</option>
+                        </select>
+                      </div>
+
+                      <button
+                        onClick={() => removeCharAssignment(i)}
+                        className="mt-1.5 sm:mt-0 self-start sm:self-center rounded-lg border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-[10px] text-rose-300 hover:bg-rose-500/20 transition cursor-pointer"
+                      >
+                        🗑️
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Add new agent */}
+                <div className="flex flex-col sm:flex-row gap-2 items-end">
+                  <input
+                    type="text"
+                    maxLength={24}
+                    value={draftChar.agentId}
+                    onChange={(e) => setDraftChar({ ...draftChar, agentId: e.target.value })}
+                    placeholder="yeni ajan kimliği (örn. claude-aws-2)"
+                    className="flex-1 rounded border border-slate-600 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-white focus:border-cyan-400 focus:outline-none"
+                  />
+                  <button
+                    onClick={addCharAssignment}
+                    disabled={!draftChar.agentId.trim()}
+                    className="rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-[10px] font-semibold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-40 transition cursor-pointer"
+                  >
+                    Ajan Ekle
+                  </button>
+                </div>
+
+                <button
+                  onClick={resetCharAssignments}
+                  className="mt-2 w-full rounded-lg border border-slate-600 bg-slate-900/50 px-3 py-1 text-[10px] font-medium text-slate-400 hover:bg-slate-800 transition cursor-pointer"
+                >
+                  {t(locale, 'resetChars')}
+                </button>
+                </div>
+
+                {/* Theme Toggle inside modal too */}
               <div className="flex items-center justify-between pt-1">
                 <span className="font-medium opacity-80">{t(locale, 'themeLabel')}</span>
                 <div className="flex gap-1.5">

@@ -20,6 +20,9 @@ interface HermesSessionRow {
   cache_write_tokens?: number | null;
   estimated_cost_usd?: number | null;
   actual_cost_usd?: number | null;
+  pinned?: number | null;
+  hidden?: number | null;
+  archived?: number | null;
 }
 
 interface HermesMessageRow {
@@ -139,7 +142,7 @@ export class HermesSqliteWatcher {
            FROM sessions
            WHERE COALESCE(hidden, 0) = 0 AND COALESCE(archived, 0) = 0
            ORDER BY COALESCE(last_activity_at, started_at) DESC
-           LIMIT 5`
+           LIMIT 50`
         )
         .all() as HermesSessionRow[];
 
@@ -148,8 +151,8 @@ export class HermesSqliteWatcher {
 
       for (const s of sessions) {
         const lastActMs = toMs(s.last_activity_at ?? s.started_at);
-        // Only load sessions active within the last 6 hours to keep the office focused on live work
-        if (now - lastActMs > 6 * 60 * 60 * 1000) continue;
+        // Son 48 saate etkin olan oturumları ofiste tut, pinned olanları hiç silme
+        if (!s.pinned && now - lastActMs > 48 * 60 * 60 * 1000) continue;
 
         const sessionId = `hermes-${s.id.slice(-14)}`;
         const projectName =

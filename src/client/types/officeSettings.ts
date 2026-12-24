@@ -1,8 +1,17 @@
+import type { AgentRole, CharacterType } from '@shared/types';
+export type { AgentRole, CharacterType };
 import type { Locale } from '../i18n';
 
 export type ThemeMode = 'dark' | 'light';
 
 export type CountryFlagCode = 'TR' | 'AZ' | 'KKTC' | 'DE' | 'GB' | 'US' | 'JP' | 'NONE';
+
+export interface CharacterAssignment {
+  agentId: string;
+  characterType: CharacterType;
+  roleTitle: AgentRole;
+  customName: string | null;
+}
 
 export interface OfficeSettings {
   officeName: string;
@@ -15,7 +24,24 @@ export interface OfficeSettings {
   hourlyLimitUsd: number;
   weeklyLimitUsd: number;
   contextLimitTokens: number;
+  /** Ajan bazlı karakter ve rol atamaları */
+  characterAssignments: CharacterAssignment[];
 }
+
+export const DEFAULT_CHARACTER_ASSIGNMENTS: CharacterAssignment[] = [
+  {
+    agentId: 'unified:main',
+    characterType: 'male',
+    roleTitle: 'generalManager',
+    customName: 'Hüseyin',
+  },
+  {
+    agentId: 'hermes-director',
+    characterType: 'female',
+    roleTitle: 'director',
+    customName: 'Hermes Büşra',
+  },
+];
 
 export const DEFAULT_OFFICE_SETTINGS: OfficeSettings = {
   officeName: 'PehlivanCore',
@@ -28,6 +54,7 @@ export const DEFAULT_OFFICE_SETTINGS: OfficeSettings = {
   hourlyLimitUsd: 5,
   weeklyLimitUsd: 40,
   contextLimitTokens: 200_000,
+  characterAssignments: [...DEFAULT_CHARACTER_ASSIGNMENTS],
 };
 
 export const COUNTRY_FLAG_OPTIONS: Array<{ code: CountryFlagCode; labelTr: string; labelEn: string }> = [
@@ -97,6 +124,16 @@ export function loadOfficeSettings(): OfficeSettings {
         typeof parsed.contextLimitTokens === 'number' && parsed.contextLimitTokens >= 32_000
           ? parsed.contextLimitTokens
           : DEFAULT_OFFICE_SETTINGS.contextLimitTokens,
+      characterAssignments: Array.isArray(parsed.characterAssignments)
+        ? parsed.characterAssignments.filter(
+            (a): a is CharacterAssignment =>
+              typeof a.agentId === 'string' &&
+              ['male', 'female', 'neutral'].includes(a.characterType) &&
+              ['director', 'generalManager', 'manager', 'agent', 'subagent'].includes(
+                a.roleTitle,
+              ),
+          )
+        : DEFAULT_OFFICE_SETTINGS.characterAssignments,
     };
   } catch {
     return { ...DEFAULT_OFFICE_SETTINGS };

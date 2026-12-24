@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Camera, Compass, Eye, Focus, Sparkles, Zap } from 'lucide-react';
-import type { AgentNode, LiveQuotaSnapshot, SessionState, ToolExecutionNode } from '@shared/types';
+import type { AgentNode, AgentRole, CharacterType, LiveQuotaSnapshot, SessionState, ToolExecutionNode } from '@shared/types';
 import { describeToolAction, type Locale, t } from '../i18n';
 import type { OfficeSettings } from '../types/officeSettings';
 import { formatDuration, getProviderMeta, getToolAccent } from '../utils/format';
@@ -44,7 +44,7 @@ interface DeskSlot {
   statusRing: THREE.Mesh;
   lampShadeMat: THREE.MeshStandardMaterial;
   lastPaintKey: string;
-  isLead: boolean;
+  roleTitle: AgentRole | null;
 }
 
 interface CharacterRig {
@@ -63,6 +63,7 @@ interface CharacterRig {
   celebrateUntil: number;
   phaseOffset: number;
   accentHex: string;
+  characterType: CharacterType;
 }
 
 interface EnergyPacket {
@@ -200,15 +201,20 @@ function buildRealisticWorkstation(
   x: number,
   z: number,
   rotationY: number,
-  isLead: boolean,
+  roleTitle: AgentRole | null,
   id: string
 ): { group: THREE.Group; slot: DeskSlot } {
   const group = new THREE.Group();
   group.position.set(x, 0, z);
   group.rotation.y = rotationY;
 
-  const deskW = isLead ? 3.2 : 2.35;
-  const deskD = isLead ? 1.4 : 1.15;
+  // Rol bazlı masa boyutu: Direktör > Genel Müdür > Müdür/Ajan/Alt Ajan
+  const isDirector = roleTitle === 'director';
+  const isGM = roleTitle === 'generalManager';
+  const isLead = isDirector || isGM;
+
+  const deskW = isDirector ? 4.2 : isGM ? 3.4 : 2.35;
+  const deskD = isDirector ? 1.8 : isGM ? 1.5 : 1.15;
   const deskH = 0.78;
 
   const walnutMat = new THREE.MeshStandardMaterial({
@@ -437,7 +443,7 @@ function buildRealisticWorkstation(
       statusRing,
       lampShadeMat,
       lastPaintKey: '',
-      isLead,
+      roleTitle,
     },
   };
 }
@@ -445,7 +451,8 @@ function buildRealisticWorkstation(
 function buildRealisticHuman(
   agentId: string,
   paletteIndex: number,
-  isLead: boolean
+  roleTitle: AgentRole | null,
+  characterType: CharacterType
 ): CharacterRig {
   const palette = AGENT_PALETTES[paletteIndex % AGENT_PALETTES.length];
   const root = new THREE.Group();
@@ -453,6 +460,11 @@ function buildRealisticHuman(
 
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
+
+  const isDirector = roleTitle === 'director';
+  const isGM = roleTitle === 'generalManager';
+  const isLead = isDirector || isGM;
+  const isFemale = characterType === 'female';
 
   const shirtMat = new THREE.MeshStandardMaterial({ color: palette.shirt, roughness: 0.65 });
   const innerShirtMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.7 });
@@ -513,7 +525,8 @@ function buildRealisticHuman(
     head.add(eye);
   }
 
-  // Glasses for Patron/Lead, Studio Headphones for Developers
+  // Glasses for Director / GM, Studio Headphones for regular agents
+  // Female characters get a hair accessory instead of headphones
   if (isLead) {
     const frameMat = new THREE.MeshStandardMaterial({ color: '#0f172a', metalness: 0.7, roughness: 0.25 });
     for (const sx of [-1, 1]) {
@@ -524,6 +537,18 @@ function buildRealisticHuman(
     const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.01, 0.01), frameMat);
     bridge.position.set(0, 0.022, -0.178);
     head.add(bridge);
+    // Director pin on left lapel
+    if (isDirector) {
+      const pin = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 10), new THREE.MeshStandardMaterial({ color: '#fbbf24', metalness: 0.8, roughness: 0.2 }));
+      pin.position.set(-0.12, 1.16, 0.02);
+      bodyGroup.add(pin);
+    }
+  } else if (isFemale) {
+    // Female accessory: hair clip on right side
+    const clip = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.08, 8), new THREE.MeshStandardMaterial({ color: '#f59e0b', metalness: 0.7, roughness: 0.2 }));
+    clip.rotation.z = Math.PI / 6;
+    clip.position.set(0.14, 0.05, -0.02);
+    head.add(clip);
   } else {
     const band = new THREE.Mesh(
       new THREE.TorusGeometry(0.205, 0.018, 8, 20, Math.PI),
@@ -538,6 +563,7 @@ function buildRealisticHuman(
           color: '#0f172a',
           emissive: palette.accent,
           emissiveIntensity: 0.35,
+          roughness: 0.2,
         })
       );
       cup.rotation.z = Math.PI / 2;
@@ -597,6 +623,7 @@ function buildRealisticHuman(
     celebrateUntil: 0,
     phaseOffset: paletteIndex * 1.7,
     accentHex: palette.accent,
+    characterType,
   };
 }
 
@@ -1230,14 +1257,15 @@ export const Office3DScene: React.FC<Props> = ({
     scene.add(holoOrb);
 
     // Build Initial Workstations + Dynamic Auto-Expansion Engine for unlimited agents!
+    // Masa 0: Direktör (ön merkezi, en büyük), Masa 1: Genel Müdür (yanında), diğerleri normal ajanlar
     const deskConfigs = [
-      { x: 0, z: -4.15, rot: 0, isLead: true, id: 'desk-lead' },
-      { x: -3.9, z: -0.5, rot: 0.1, isLead: false, id: 'desk-1' },
-      { x: 0.3, z: -0.15, rot: 0, isLead: false, id: 'desk-2' },
-      { x: 4.5, z: -0.5, rot: -0.1, isLead: false, id: 'desk-3' },
-      { x: -0.2, z: 3.45, rot: 0, isLead: false, id: 'desk-4' },
-      { x: 4.2, z: 3.45, rot: -0.08, isLead: false, id: 'desk-5' },
-      { x: 7.3, z: 1.5, rot: -Math.PI / 2, isLead: false, id: 'desk-6' },
+      { x: 0, z: -4.15, rot: 0, roleTitle: 'director' as AgentRole | null, id: 'desk-director' },
+      { x: -3.9, z: -0.5, rot: 0.1, roleTitle: 'generalManager' as AgentRole | null, id: 'desk-gm' },
+      { x: 0.3, z: -0.15, rot: 0, roleTitle: null, id: 'desk-2' },
+      { x: 4.5, z: -0.5, rot: -0.1, roleTitle: null, id: 'desk-3' },
+      { x: -0.2, z: 3.45, rot: 0, roleTitle: null, id: 'desk-4' },
+      { x: 4.2, z: 3.45, rot: -0.08, roleTitle: null, id: 'desk-5' },
+      { x: 7.3, z: 1.5, rot: -Math.PI / 2, roleTitle: null, id: 'desk-6' },
     ];
 
     const desks: DeskSlot[] = [];
@@ -1248,10 +1276,10 @@ export const Office3DScene: React.FC<Props> = ({
       x: number;
       z: number;
       rot: number;
-      isLead: boolean;
+      roleTitle: AgentRole | null;
       id: string;
     }) => {
-      const { group, slot } = buildRealisticWorkstation(cfg.x, cfg.z, cfg.rot, cfg.isLead, cfg.id);
+      const { group, slot } = buildRealisticWorkstation(cfg.x, cfg.z, cfg.rot, cfg.roleTitle, cfg.id);
       slot.lampShadeMat.emissiveIntensity = settingsRef.current.theme === 'light' ? 0.25 : 0.85;
       scene.add(group);
       desks.push(slot);
@@ -1271,7 +1299,7 @@ export const Office3DScene: React.FC<Props> = ({
             x: colX,
             z: rowZ,
             rot: cIdx === 0 ? 0.08 : cIdx === 2 ? -0.08 : 0,
-            isLead: false,
+            roleTitle: null,
             id: `desk-exp-${currentExtraRows}-${cIdx}`,
           });
         });
@@ -1425,8 +1453,10 @@ export const Office3DScene: React.FC<Props> = ({
     const syncAgentsToRigs = (elapsed: number) => {
       const curSession = sessionRef.current;
       const ordered = Object.values(curSession.agents).sort((a, b) => {
-        if (a.role === 'main') return -1;
-        if (b.role === 'main') return 1;
+        const roleOrder: Record<string, number> = { director: 0, generalManager: 1, manager: 2, agent: 3, subagent: 4 };
+        const ra = roleOrder[a.roleTitle ?? 'agent'] ?? 3;
+        const rb = roleOrder[b.roleTitle ?? 'agent'] ?? 3;
+        if (ra !== rb) return ra - rb;
         return a.startedAt - b.startedAt;
       });
       const activeIds = new Set(ordered.map((a) => a.id));
@@ -1446,7 +1476,7 @@ export const Office3DScene: React.FC<Props> = ({
         let rig = rigs.get(agent.id);
 
         if (!rig) {
-          rig = buildRealisticHuman(agent.id, index, agent.role === 'main');
+          rig = buildRealisticHuman(agent.id, index, agent.roleTitle ?? null, agent.characterType ?? 'neutral');
           rig.deskIndex = deskIdx;
           if (agent.role === 'main') {
             rig.position.copy(desk.seatPosition);

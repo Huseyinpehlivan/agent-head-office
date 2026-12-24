@@ -12,6 +12,15 @@ export type HookEventName =
 
 export type NodeStatus = 'running' | 'completed' | 'failed' | 'idle';
 
+export type CharacterType = 'male' | 'female' | 'neutral';
+
+export type AgentRole =
+  | 'director'
+  | 'generalManager'
+  | 'manager'
+  | 'agent'
+  | 'subagent';
+
 export type EventSource = 'hook' | 'transcript' | 'simulator' | 'process';
 
 export type AgentProvider = 'claude' | 'codex' | 'hermes' | 'gemini' | 'custom';
@@ -105,6 +114,12 @@ export interface AgentNode {
     cacheRead: number;
     cacheWrite: number;
   };
+  /** Karakter cinsiyeti: erkek/kadın/nötr — 3D model seçimi için */
+  characterType?: CharacterType;
+  /** Yetki rolü: direktör, genel müdür, müdür, ajan, alt ajan */
+  roleTitle?: AgentRole;
+  /** Özel isim (boşsa varsayılan ad kullanılır) */
+  customName?: string | null;
 }
 
 export interface SessionState {
