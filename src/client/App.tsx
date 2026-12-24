@@ -148,6 +148,24 @@ export default function App() {
       return { ...prev, deskNames: next };
     });
   };
+  /** 3D ofiste bölüm etiketine tıklanınca: 'patron' | 'mgr' | 'team:<n>' */
+  const setSectionName = (key: string, name: string) => {
+    const clean = name.trim();
+    if (!clean) return;
+    setSettings((prev) => {
+      if (key === 'patron') return { ...prev, mgmtSectionName: clean };
+      if (key === 'mgr') return { ...prev, mgrSectionName: clean };
+      const idx = Number(key.split(':')[1]);
+      if (!Number.isInteger(idx) || idx < 0) return prev;
+      const list = prev.teamSections.map((s) => ({ ...s }));
+      while (list.length <= idx) {
+        const k = list.length;
+        list.push({ id: `team-extra-${k + 1}`, name: `Ajan Ekibi ${k + 1}`, color: SECTION_COLOR_PALETTE[k % SECTION_COLOR_PALETTE.length] });
+      }
+      list[idx].name = clean;
+      return { ...prev, teamSections: list };
+    });
+  };
   /** Ekip müdürüne (CMD oturumu) ad ver; boş bırakılırsa oturum adı kullanılır */
   const setManagerName = (sessionId: string, name: string) => {
     setSettings((prev) => {
@@ -1128,6 +1146,7 @@ export default function App() {
                   locale={locale}
                   settings={settings}
                   onRenameDesk={setDeskName}
+                  onRenameSection={setSectionName}
                 />
               )}
               {activeTab === 'graph' && (
@@ -1455,6 +1474,7 @@ export default function App() {
                     <div className="grid grid-cols-1 gap-3">
                       {([
                         { key: 'mgmtSectionName' as const, label: t(locale, 'mgmtSectionLabel'), color: '#f59e0b', desks: [LEAD_DESK_KEYS.patron] },
+                        { key: 'mgrSectionName' as const, label: t(locale, 'mgrSectionLabel'), color: '#94a3b8', desks: [] as string[] },
                       ]).map((sec) => (
                         <div
                           key={sec.key}

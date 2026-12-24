@@ -15,7 +15,8 @@ describe('Ofis bölümleri ve masa adları', () => {
     for (const s of DEFAULT_TEAM_SECTIONS) {
       expect(s.name.startsWith('Ajan Ekibi:')).toBe(true);
     }
-    expect(DEFAULT_OFFICE_SETTINGS.mgmtSectionName).toBe('Yönetim');
+    expect(DEFAULT_OFFICE_SETTINGS.mgmtSectionName).toBe('Patron');
+    expect(DEFAULT_OFFICE_SETTINGS.mgrSectionName).toBe('Ekip Müdürleri');
   });
 
   it('işçi masaları Masa 1..n, müdür masaları N. Ekip Müdürü olarak adlanır', () => {

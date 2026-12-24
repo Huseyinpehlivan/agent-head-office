@@ -77,8 +77,10 @@ export interface OfficeSettings {
   contextLimitTokens: number;
   /** Ajan bazlı karakter ve rol atamaları */
   characterAssignments: CharacterAssignment[];
-  /** Patron + Genel Müdür bölümünün adı */
+  /** Patron bölümünün adı */
   mgmtSectionName: string;
+  /** Ekip müdürleri bölümünün adı */
+  mgrSectionName: string;
   /** Görev odaklı ekip bölümleri — dizideki sıra = 3D ofisteki yer */
   teamSections: TeamSection[];
   /** Masa adları (anahtar → ad) */
@@ -108,7 +110,8 @@ export const DEFAULT_OFFICE_SETTINGS: OfficeSettings = {
   weeklyLimitUsd: 40,
   contextLimitTokens: 200_000,
   characterAssignments: [...DEFAULT_CHARACTER_ASSIGNMENTS],
-  mgmtSectionName: 'Yönetim',
+  mgmtSectionName: 'Patron',
+  mgrSectionName: 'Ekip Müdürleri',
   teamSections: DEFAULT_TEAM_SECTIONS.map((s) => ({ ...s })),
   deskNames: {},
   managerNames: {},
@@ -197,6 +200,10 @@ export function loadOfficeSettings(): OfficeSettings {
         typeof parsed.mgmtSectionName === 'string' && parsed.mgmtSectionName.trim()
           ? parsed.mgmtSectionName
           : DEFAULT_OFFICE_SETTINGS.mgmtSectionName,
+      mgrSectionName:
+        typeof parsed.mgrSectionName === 'string' && parsed.mgrSectionName.trim()
+          ? parsed.mgrSectionName
+          : DEFAULT_OFFICE_SETTINGS.mgrSectionName,
       teamSections: (() => {
         const list = Array.isArray(parsed.teamSections)
           ? parsed.teamSections.filter(

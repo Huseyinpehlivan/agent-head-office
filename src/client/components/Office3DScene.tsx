@@ -38,6 +38,8 @@ interface Props {
   settings: OfficeSettings;
   /** Masa adı değiştirildiğinde (3D ofiste masaya tıklayınca) */
   onRenameDesk?: (key: string, name: string) => void;
+  /** Bölüm adı değiştirildiğinde: 'patron' | 'mgr' | 'team:<n>' */
+  onRenameSection?: (key: string, name: string) => void;
 }
 
 type CameraMode = 'isometric' | 'top' | 'focus';
@@ -877,6 +879,7 @@ export const Office3DScene: React.FC<Props> = ({
   locale,
   settings,
   onRenameDesk,
+  onRenameSection,
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const bubbleRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -890,13 +893,19 @@ export const Office3DScene: React.FC<Props> = ({
   const onSelectRef = useRef(onSelect);
   const onRenameDeskRef = useRef(onRenameDesk);
   onRenameDeskRef.current = onRenameDesk;
+  const onRenameSectionRef = useRef(onRenameSection);
+  onRenameSectionRef.current = onRenameSection;
+  const commitRename = (key: string, value: string) => {
+    if (key.startsWith('section:')) onRenameSectionRef.current?.(key.slice(8), value);
+    else onRenameDesk?.(key, value);
+  };
   const layoutApplyRef = useRef<(() => void) | null>(null);
   const [renameTarget, setRenameTarget] = useState<{ key: string; value: string; x: number; y: number } | null>(null);
 
   // Bölüm / masa adı ayarları değişince 3D tabelaları yeniden çiz
   useEffect(() => {
     layoutApplyRef.current?.();
-  }, [settings.teamSections, settings.deskNames, settings.mgmtSectionName]);
+  }, [settings.teamSections, settings.deskNames, settings.mgmtSectionName, settings.mgrSectionName]);
   const knownAgentIdsRef = useRef<Set<string>>(new Set());
 
   sessionRef.current = session;
@@ -1406,12 +1415,12 @@ export const Office3DScene: React.FC<Props> = ({
     };
 
     // Zemin bölge çerçevesi (yarı saydam renkli alan + ince kenar çizgisi)
-    const addZoneFloor = (cx: number, cz: number, w: number, d: number, color: string) => {
+    const addZoneFloor = (cx: number, cz: number, w: number, d: number, color: string, parent: THREE.Object3D = scene) => {
       const tileMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.06, depthWrite: false });
       const tile = new THREE.Mesh(new THREE.PlaneGeometry(w, d), tileMat);
       tile.rotation.x = -Math.PI / 2;
       tile.position.set(cx, 0.024, cz);
-      scene.add(tile);
+      parent.add(tile);
       const edgeMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6, depthWrite: false });
       const t = 0.05;
       const edges: Array<[number, number, number, number]> = [
@@ -1424,9 +1433,9 @@ export const Office3DScene: React.FC<Props> = ({
         const strip = new THREE.Mesh(new THREE.PlaneGeometry(ew, ed), edgeMat);
         strip.rotation.x = -Math.PI / 2;
         strip.position.set(ex, 0.028, ez);
-        scene.add(strip);
+        parent.add(strip);
       }
-      return { tileMat, edgeMat };
+      return { tileMat, edgeMat, tile };
     };
 
     // Zemine yatırılmış, ışıktan etkilenmeyen okunaklı bölüm etiketi
@@ -1459,14 +1468,26 @@ export const Office3DScene: React.FC<Props> = ({
         size -= 2;
         ctx.font = `bold ${size}px "Segoe UI", "JetBrains Mono", sans-serif`;
       }
-      ctx.fillText(title, 130, 72);
-      ctx.fillStyle = color;
-      ctx.font = '600 38px "Segoe UI", "JetBrains Mono", sans-serif';
-      ctx.fillText(sub, 132, 138);
+      ctx.fillText(title, 130, sub ? 72 : 96);
+      if (sub) {
+        ctx.fillStyle = color;
+        ctx.font = '600 38px "Segoe UI", "JetBrains Mono", sans-serif';
+        ctx.fillText(sub, 132, 138);
+      }
       tex.needsUpdate = true;
     };
 
-    const addFloorLabel = (x: number, z: number, title: string, sub: string, color: string, width = 3.8) => {
+    const floorLabelMeshes: THREE.Mesh[] = [];
+    const addFloorLabel = (
+      x: number,
+      z: number,
+      title: string,
+      sub: string,
+      color: string,
+      width = 3.8,
+      parent: THREE.Object3D = scene,
+      labelKey?: string
+    ) => {
       const canvas = document.createElement('canvas');
       canvas.width = 1024;
       canvas.height = 190;
@@ -1479,9 +1500,13 @@ export const Office3DScene: React.FC<Props> = ({
       );
       label.rotation.x = -Math.PI / 2;
       label.position.set(x, 0.035, z);
-      scene.add(label);
+      parent.add(label);
+      if (labelKey) {
+        label.userData = { labelKey };
+        floorLabelMeshes.push(label);
+      }
       paintFloorLabel(canvas, tex, title, sub, color);
-      return { canvas, tex };
+      return { canvas, tex, mesh: label };
     };
 
     // Alçak cam bölme (bölümleri görsel olarak ayırır, görüşü kapatmaz)
@@ -1511,28 +1536,28 @@ export const Office3DScene: React.FC<Props> = ({
     };
 
     // Adalar arası bitkili saksı ayırıcı
-    const addPlanterDivider = (x: number, z: number, length = 3.6) => {
+    const addPlanterDivider = (x: number, z: number, length = 3.6, parent: THREE.Object3D = scene) => {
       const box = new THREE.Mesh(
         new THREE.BoxGeometry(0.42, 0.46, length),
         new THREE.MeshStandardMaterial({ color: '#6b462c', roughness: 0.6 })
       );
       box.position.set(x, 0.23, z);
       box.castShadow = true;
-      scene.add(box);
+      parent.add(box);
       const leafMat = new THREE.MeshStandardMaterial({ color: '#15803d', roughness: 0.8 });
       const count = Math.max(3, Math.round(length / 0.75));
       for (let i = 0; i < count; i++) {
         const bush = new THREE.Mesh(new THREE.SphereGeometry(0.27, 10, 8), leafMat);
         bush.position.set(x, 0.62, z - length / 2 + 0.4 + (i * (length - 0.8)) / Math.max(1, count - 1));
         bush.castShadow = true;
-        scene.add(bush);
+        parent.add(bush);
       }
     };
 
-    const addPendant = (px: number, pz: number, len = 2.6) => {
+    const addPendant = (px: number, pz: number, len = 2.6, parent: THREE.Object3D = scene) => {
       const housing = new THREE.Mesh(new THREE.BoxGeometry(len, 0.07, 0.18), mullionMat);
       housing.position.set(px, 4.3, pz);
-      scene.add(housing);
+      parent.add(housing);
       const diffuserMat = new THREE.MeshStandardMaterial({
         color: '#f8fafc',
         emissive: '#fef9c3',
@@ -1541,7 +1566,7 @@ export const Office3DScene: React.FC<Props> = ({
       pendantMats.push(diffuserMat);
       const diffuser = new THREE.Mesh(new THREE.BoxGeometry(len - 0.1, 0.03, 0.14), diffuserMat);
       diffuser.position.set(px, 4.25, pz);
-      scene.add(diffuser);
+      parent.add(diffuser);
     };
 
     // ═══ Ofis düzeni ═══
@@ -1553,16 +1578,23 @@ export const Office3DScene: React.FC<Props> = ({
     addZoneFloor(0, -4.95, 8.2, 3.6, PATRON_COLOR);
     addGlassPartition(-4.1, -0.9, -2.95, PATRON_COLOR);
     addGlassPartition(0.9, 4.1, -2.95, PATRON_COLOR);
-    const mgmtLabel = addFloorLabel(0, -3.4, 'Patron', 'Yönetim', PATRON_COLOR, 3.6);
+    const mgmtLabel = addFloorLabel(0, -3.4, 'Patron', '', PATRON_COLOR, 3.2, scene, 'patron');
 
-    // ── Ekip Müdürleri sırası (Patronun önünde) ──
+    // ── Ekip Müdürleri (Patronun önünde) — 5'ten fazla müdürde 2. sıra açılır ──
     const MGR_ROW_Z = -0.95;
+    const MGR_ROW_GAP = 2.7; // 2. sıranın 1. sıraya uzaklığı
+    const MGR_PER_ROW = 5;
     const mgrDeskIdxs: number[] = [];
     const mgrZone = addZoneFloor(0, MGR_ROW_Z - 0.35, 16.6, 2.9, '#94a3b8');
     mgrZone.tileMat.opacity = 0.035;
-    const mgrLabel = addFloorLabel(0, MGR_ROW_Z + 1.05, 'Ekip Müdürleri', 'Açık CMD pencereleri', '#e2e8f0', 4.2);
+    const mgrRow2Area = new THREE.Group();
+    scene.add(mgrRow2Area);
+    const mgrZone2 = addZoneFloor(0, MGR_ROW_Z + MGR_ROW_GAP - 0.1, 16.6, 2.5, '#94a3b8', mgrRow2Area);
+    mgrZone2.tileMat.opacity = 0.035;
+    mgrRow2Area.visible = false;
+    const mgrLabel = addFloorLabel(0, MGR_ROW_Z + 1.05, 'Ekip Müdürleri', '', '#e2e8f0', 3.6, scene, 'mgr');
     const managerSlotX = (i: number, n: number) => {
-      const spacing = n <= 5 ? 3.2 : Math.max(2.75, 15.6 / n);
+      const spacing = n <= 4 ? 3.4 : 3.1;
       return (i - (n - 1) / 2) * spacing;
     };
     let mgrLayoutCount = -1;
@@ -1573,21 +1605,27 @@ export const Office3DScene: React.FC<Props> = ({
         mgrDeskIdxs.push(desks.length);
         addWorkstationToScene({ x: 0, z: MGR_ROW_Z, rot: Math.PI, roleTitle: 'manager', id: `desk-mgr-${k}`, zone: 'mgr' });
       }
-      if (mgrLayoutCount !== want) {
-        mgrLayoutCount = want;
-        mgrDeskIdxs.forEach((di, i) => {
-          const d = desks[di];
-          d.group.visible = i < want;
-          if (i < want) moveDesk(d, managerSlotX(i, want), MGR_ROW_Z);
-          else moveDesk(d, 0, -30); // kullanılmayan müdür masası sahne dışına
-        });
-      }
+      if (mgrLayoutCount === want) return;
+      mgrLayoutCount = want;
+      const twoRows = want > MGR_PER_ROW;
+      const row1 = twoRows ? Math.ceil(want / 2) : want;
+      const row2 = want - row1;
+      mgrDeskIdxs.forEach((di, i) => {
+        const d = desks[di];
+        d.group.visible = i < want;
+        if (i >= want) moveDesk(d, 0, -30); // kullanılmayan müdür masası sahne dışına
+        else if (i < row1) moveDesk(d, managerSlotX(i, row1), MGR_ROW_Z);
+        else moveDesk(d, managerSlotX(i - row1, row2), MGR_ROW_Z + MGR_ROW_GAP);
+      });
+      mgrRow2Area.visible = twoRows;
+      // Bölüm etiketi müdürlerin önünde; 2 sırada en öndeki sıranın önüne geçer
+      mgrLabel.mesh.position.z = MGR_ROW_Z + 1.05 + (twoRows ? MGR_ROW_GAP + 0.15 : 0);
+      setPodShift(twoRows ? MGR_ROW_GAP + 0.6 : 0);
     };
-    ensureManagerDesks(1);
 
     // ── İşçi adaları: 4 masa birleşik (2 karşılıklı x 2 yan yana) ──
     interface PodSlot {
-      label: { canvas: HTMLCanvasElement; tex: THREE.CanvasTexture };
+      label: { canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; mesh: THREE.Mesh };
       tileMat: THREE.MeshBasicMaterial;
       edgeMat: THREE.MeshBasicMaterial;
       stripMat: THREE.MeshBasicMaterial;
@@ -1599,6 +1637,11 @@ export const Office3DScene: React.FC<Props> = ({
     }
     const podSlots: PodSlot[] = [];
     let podCount = 0;
+    // İşçi ofisi tek grup: 2. müdür sırası açılınca hepsi birlikte geriye kayar
+    const podArea = new THREE.Group();
+    scene.add(podArea);
+    let podShift = 0;
+    const podDeskBase = new Map<number, { x: number; z: number }>();
     const addPod = (cx: number, cz: number) => {
       const podNo = podCount++;
       const color = '#64748b';
@@ -1609,18 +1652,19 @@ export const Office3DScene: React.FC<Props> = ({
         [-1.175, -0.55, Math.PI],
         [1.175, -0.55, Math.PI],
       ];
-      offsets.forEach(([dx, dz, rot], i) =>
-        addWorkstationToScene({ x: cx + dx, z: cz + dz, rot, roleTitle: null, id: `desk-pod${podNo}-${i}`, zone: 'pod' })
-      );
+      offsets.forEach(([dx, dz, rot], i) => {
+        podDeskBase.set(desks.length, { x: cx + dx, z: cz + dz });
+        addWorkstationToScene({ x: cx + dx, z: cz + dz + podShift, rot, roleTitle: null, id: `desk-pod${podNo}-${i}`, zone: 'pod' });
+      });
       const divider = new THREE.Mesh(new THREE.BoxGeometry(4.66, 0.46, 0.035), partitionGlassMat);
       divider.position.set(cx, 1.05, cz);
-      scene.add(divider);
+      podArea.add(divider);
       const stripMat = new THREE.MeshBasicMaterial({ color, toneMapped: false });
       const strip = new THREE.Mesh(new THREE.BoxGeometry(4.66, 0.03, 0.05), stripMat);
       strip.position.set(cx, 1.29, cz);
-      scene.add(strip);
-      const { tileMat, edgeMat } = addZoneFloor(cx, cz, 5.3, 4.5, color);
-      const label = addFloorLabel(cx, cz + 2.6, 'Boş ada', '4 masa', color, 4.4);
+      podArea.add(strip);
+      const { tileMat, edgeMat } = addZoneFloor(cx, cz, 5.3, 4.5, color, podArea);
+      const label = addFloorLabel(cx, cz + 2.6, 'Boş ada', '4 masa', color, 4.4, podArea, 'pod');
       podSlots.push({
         label,
         tileMat,
@@ -1643,7 +1687,8 @@ export const Office3DScene: React.FC<Props> = ({
     const managerNameByTeam = new Map<number, string>();
     const applyLayoutSettings = () => {
       const st = settingsRef.current;
-      paintFloorLabel(mgmtLabel.canvas, mgmtLabel.tex, st.mgmtSectionName || 'Patron', 'Yönetim', PATRON_COLOR);
+      paintFloorLabel(mgmtLabel.canvas, mgmtLabel.tex, st.mgmtSectionName?.trim() || 'Patron', '', PATRON_COLOR);
+      paintFloorLabel(mgrLabel.canvas, mgrLabel.tex, st.mgrSectionName?.trim() || 'Ekip Müdürleri', '', '#e2e8f0');
       const patronDesk = desks.find((d) => d.zone === 'patron');
       if (patronDesk) {
         patronDesk.nameKey = patronDesk.id;
@@ -1652,6 +1697,7 @@ export const Office3DScene: React.FC<Props> = ({
       }
       podSlots.forEach((slot) => {
         if (slot.team < 0) {
+          slot.label.mesh.userData.labelKey = undefined;
           const grey = '#64748b';
           slot.tileMat.color.set(grey);
           slot.edgeMat.color.set(grey);
@@ -1666,6 +1712,7 @@ export const Office3DScene: React.FC<Props> = ({
           return;
         }
         const sec = teamSection(slot.team);
+        slot.label.mesh.userData.labelKey = `team:${slot.team}`;
         slot.tileMat.color.set(sec.color);
         slot.edgeMat.color.set(sec.color);
         slot.stripMat.color.set(sec.color);
@@ -1700,20 +1747,11 @@ export const Office3DScene: React.FC<Props> = ({
     const POD_ROW0_Z = 3.0;
     const POD_COLUMNS = [-0.9, 5.0];
     POD_COLUMNS.forEach((cx) => addPod(cx, POD_ROW0_Z));
-    addPlanterDivider(2.05, POD_ROW0_Z);
+    addPlanterDivider(2.05, POD_ROW0_Z, 3.6, podArea);
 
-    // Yeni ada sırası aç (öne doğru) + zemini uzat
-    const addPodRow = () => {
-      currentExtraRows += 1;
-      const rowZ = POD_ROW0_Z + currentExtraRows * POD_ROW_STEP;
-      POD_COLUMNS.forEach((cx) => {
-        addPod(cx, rowZ);
-        addPendant(cx, rowZ);
-      });
-      addPlanterDivider(2.05, rowZ);
-      scene.add(buildFicusTree(8.1, rowZ + 1.2));
-
-      const nextDepth = BASE_DEPTH + currentExtraRows * POD_ROW_STEP;
+    // Zemin / duvar boyunu ada sıraları + müdür sırası kaymasına göre ayarla
+    const resizeFloor = () => {
+      const nextDepth = BASE_DEPTH + currentExtraRows * POD_ROW_STEP + podShift;
       const scaleZ = nextDepth / BASE_DEPTH;
       const centerZ = BACK_WALL_Z + nextDepth / 2;
       floorTop.scale.set(1, scaleZ, 1);
@@ -1728,15 +1766,38 @@ export const Office3DScene: React.FC<Props> = ({
       leftWall.position.z = centerZ;
       trimLeft.scale.set(1, 1, scaleZ);
       trimLeft.position.z = centerZ;
-      controls.maxDistance = Math.max(28, 26 + currentExtraRows * 5);
-      dirLight.shadow.camera.bottom = -13 - currentExtraRows * 4;
+      controls.maxDistance = Math.max(28, 26 + currentExtraRows * 5 + podShift);
+      dirLight.shadow.camera.bottom = -13 - currentExtraRows * 4 - podShift;
       dirLight.shadow.camera.updateProjectionMatrix();
+    };
+
+    // Yeni ada sırası aç (öne doğru) + zemini uzat
+    const addPodRow = () => {
+      currentExtraRows += 1;
+      const rowZ = POD_ROW0_Z + currentExtraRows * POD_ROW_STEP;
+      POD_COLUMNS.forEach((cx) => {
+        addPod(cx, rowZ);
+        addPendant(cx, rowZ, 2.6, podArea);
+      });
+      addPlanterDivider(2.05, rowZ, 3.6, podArea);
+      podArea.add(buildFicusTree(8.1, rowZ + 1.2));
+      resizeFloor();
+    };
+
+    /** İşçi ofisini z ekseninde kaydır (2. müdür sırası için yer açar) */
+    const setPodShift = (shift: number) => {
+      if (shift === podShift) return;
+      podShift = shift;
+      podArea.position.z = shift;
+      for (const [di, b] of podDeskBase.entries()) moveDesk(desks[di], b.x, b.z + shift);
+      resizeFloor();
     };
 
     /**
      * Adaları ekiplere dağıtır: ekip t'nin işçi sayısı need[t] ise ceil(need/4) ada ayrılır (sırayla).
      * Ekipsiz işçiler için de yer kalacak şekilde gerekirse yeni ada sırası açılır.
      */
+    ensureManagerDesks(1);
     let lastPodSig = '';
     const allocatePods = (need: number[], extra: number) => {
       const podsPerTeam = need.map((n) => Math.ceil(n / 4));
@@ -1888,6 +1949,29 @@ export const Office3DScene: React.FC<Props> = ({
           }
           obj = obj.parent;
         }
+      }
+
+      // Bölüm etiketine (zemin yazısı) tıklandı → bölüm adını değiştir
+      const labelHits = raycaster
+        .intersectObjects(floorLabelMeshes, false)
+        .filter((h) => typeof h.object.userData?.labelKey === 'string');
+      if (labelHits.length > 0 && onRenameSectionRef.current) {
+        const key = labelHits[0].object.userData.labelKey as string;
+        const st = settingsRef.current;
+        const current =
+          key === 'patron'
+            ? st.mgmtSectionName || 'Patron'
+            : key === 'mgr'
+              ? st.mgrSectionName || 'Ekip Müdürleri'
+              : teamSection(Number(key.split(':')[1])).name;
+        const cRect = container.getBoundingClientRect();
+        setRenameTarget({
+          key: `section:${key}`,
+          value: current,
+          x: Math.min(e.clientX - cRect.left, cRect.width - 290),
+          y: Math.min(e.clientY - cRect.top, cRect.height - 140),
+        });
+        return;
       }
 
       // Masaya / masa tabelasına tıklandı → masa adı düzenleme penceresi
@@ -2482,7 +2566,7 @@ export const Office3DScene: React.FC<Props> = ({
           } else if (latestTool?.status === 'failed' || agent.status === 'failed') {
             actionLine = t(locale, 'officeError');
           } else if (agent.status === 'idle' && agent.roleTitle === 'manager') {
-            actionLine = locale === 'tr' ? 'Komut bekliyor (CMD açık)' : 'Waiting for a command (CMD open)';
+            actionLine = locale === 'tr' ? 'Komut bekliyor' : 'Waiting for a command';
           } else if (agent.status === 'completed') {
             actionLine = staysSeated(agent) ? t(locale, 'officeDone') : t(locale, 'officeBreak');
           }
@@ -2688,7 +2772,9 @@ export const Office3DScene: React.FC<Props> = ({
           onPointerDown={(e) => e.stopPropagation()}
         >
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-xs font-semibold">{t(locale, 'renameDeskTitle')}</span>
+            <span className="text-xs font-semibold">
+              {renameTarget.key.startsWith('section:') ? t(locale, 'renameSectionTitle') : t(locale, 'renameDeskTitle')}
+            </span>
             <button
               onClick={() => setRenameTarget(null)}
               className="rounded px-1.5 text-xs text-slate-400 hover:text-rose-400 cursor-pointer"
@@ -2704,7 +2790,7 @@ export const Office3DScene: React.FC<Props> = ({
             onFocus={(e) => e.target.select()}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                onRenameDesk?.(renameTarget.key, renameTarget.value.trim());
+                commitRename(renameTarget.key, renameTarget.value.trim());
                 setRenameTarget(null);
               } else if (e.key === 'Escape') {
                 setRenameTarget(null);
@@ -2720,7 +2806,7 @@ export const Office3DScene: React.FC<Props> = ({
             <span className="text-[10px] text-slate-500">{t(locale, 'renameDeskHint')}</span>
             <button
               onClick={() => {
-                onRenameDesk?.(renameTarget.key, renameTarget.value.trim());
+                commitRename(renameTarget.key, renameTarget.value.trim());
                 setRenameTarget(null);
               }}
               className="rounded-lg bg-cyan-500 px-3 py-1 text-xs font-semibold text-slate-950 hover:bg-cyan-400 cursor-pointer"
