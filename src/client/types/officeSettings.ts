@@ -34,8 +34,12 @@ export const SECTION_COLOR_PALETTE = ['#a78bfa', '#34d399', '#38bdf8', '#f472b6'
 /** Sabit yönetim masalarının anahtarları */
 export const LEAD_DESK_KEYS = {
   patron: 'desk-patron',
-  gm: 'desk-gm',
 } as const;
+
+/** Müdür masası anahtarı: k. açık CMD penceresinin (0 tabanlı) masası */
+export function managerDeskKey(k: number): string {
+  return `mgr#${k}`;
+}
 
 /** Ekip masası anahtarı: "<bölümId>#<masaNo>" (masa adı bölümle birlikte taşınır) */
 export function teamDeskKey(sectionId: string, deskNo: number): string {
@@ -43,16 +47,16 @@ export function teamDeskKey(sectionId: string, deskNo: number): string {
 }
 
 /**
- * Masa için varsayılan ad. Ekip adalarında 1. koltuk ekip müdürüne aittir:
- * "<bölüm>#1" → "N. Ekip Müdürü", "<bölüm>#2..4" → "Masa 1..3".
+ * Masa için varsayılan ad:
+ *  "desk-patron" → "Patron Masası", "mgr#k" → "(k+1). Ekip Müdürü", "<bölüm>#n" → "Masa n" (işçi masaları)
  */
-export function getDefaultDeskName(key: string, slotIndex?: number): string {
+export function getDefaultDeskName(key: string, _slotIndex?: number): string {
   if (key === LEAD_DESK_KEYS.patron) return 'Patron Masası';
-  if (key === LEAD_DESK_KEYS.gm) return 'Genel Müdür Masası';
-  const no = Number(key.split('#')[1]);
+  const [prefix, rest] = key.split('#');
+  const no = Number(rest);
+  if (prefix === 'mgr' && Number.isFinite(no)) return `${no + 1}. Ekip Müdürü`;
   if (!no) return 'Masa';
-  if (no === 1) return slotIndex !== undefined ? `${slotIndex + 1}. Ekip Müdürü` : 'Ekip Müdürü';
-  return `Masa ${no - 1}`;
+  return `Masa ${no}`;
 }
 
 export function getDeskName(settings: Pick<OfficeSettings, 'deskNames'>, key: string, slotIndex?: number): string {

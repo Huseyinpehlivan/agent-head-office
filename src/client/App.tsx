@@ -1454,7 +1454,7 @@ export default function App() {
                     {/* Yönetim + Direktörlük */}
                     <div className="grid grid-cols-1 gap-3">
                       {([
-                        { key: 'mgmtSectionName' as const, label: t(locale, 'mgmtSectionLabel'), color: '#f59e0b', desks: [LEAD_DESK_KEYS.patron, LEAD_DESK_KEYS.gm] },
+                        { key: 'mgmtSectionName' as const, label: t(locale, 'mgmtSectionLabel'), color: '#f59e0b', desks: [LEAD_DESK_KEYS.patron] },
                       ]).map((sec) => (
                         <div
                           key={sec.key}

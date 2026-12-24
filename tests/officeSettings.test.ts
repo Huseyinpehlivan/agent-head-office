@@ -5,6 +5,7 @@ import {
   getDefaultDeskName,
   getDeskName,
   LEAD_DESK_KEYS,
+  managerDeskKey,
   teamDeskKey,
 } from '../src/client/types/officeSettings';
 
@@ -17,25 +18,25 @@ describe('Ofis bölümleri ve masa adları', () => {
     expect(DEFAULT_OFFICE_SETTINGS.mgmtSectionName).toBe('Yönetim');
   });
 
-  it('ekip masası anahtarı bölüm kimliği ve masa numarasından oluşur', () => {
+  it('işçi masaları Masa 1..n, müdür masaları N. Ekip Müdürü olarak adlanır', () => {
     expect(teamDeskKey('team-design', 1)).toBe('team-design#1');
-    // 1. koltuk ekip müdürüne aittir, diğerleri Masa 1..3
-    expect(getDefaultDeskName('team-design#1', 0)).toBe('1. Ekip Müdürü');
-    expect(getDefaultDeskName('team-dev#1', 1)).toBe('2. Ekip Müdürü');
-    expect(getDefaultDeskName('team-design#2')).toBe('Masa 1');
-    expect(getDefaultDeskName('team-design#4')).toBe('Masa 3');
+    expect(getDefaultDeskName('team-design#1')).toBe('Masa 1');
+    expect(getDefaultDeskName('team-design#4')).toBe('Masa 4');
+    expect(getDefaultDeskName('team-design#6')).toBe('Masa 6');
+    expect(managerDeskKey(0)).toBe('mgr#0');
+    expect(getDefaultDeskName(managerDeskKey(0))).toBe('1. Ekip Müdürü');
+    expect(getDefaultDeskName(managerDeskKey(2))).toBe('3. Ekip Müdürü');
   });
 
-  it('yönetim masalarının varsayılan adları doğru (direktör yok)', () => {
-    expect('director' in LEAD_DESK_KEYS).toBe(false);
+  it('tek patron masası var (genel müdür / direktör yok)', () => {
+    expect(Object.keys(LEAD_DESK_KEYS)).toEqual(['patron']);
     expect(getDefaultDeskName(LEAD_DESK_KEYS.patron)).toBe('Patron Masası');
-    expect(getDefaultDeskName(LEAD_DESK_KEYS.gm)).toBe('Genel Müdür Masası');
   });
 
   it('özel masa adı varsa onu, boşsa varsayılanı döndürür', () => {
     const settings = { deskNames: { 'team-dev#2': 'Backend Masası', 'team-dev#3': '   ' } };
     expect(getDeskName(settings, 'team-dev#2')).toBe('Backend Masası');
-    expect(getDeskName(settings, 'team-dev#3')).toBe('Masa 2');
+    expect(getDeskName(settings, 'team-dev#3')).toBe('Masa 3');
     expect(getDeskName(settings, LEAD_DESK_KEYS.patron)).toBe('Patron Masası');
   });
 });

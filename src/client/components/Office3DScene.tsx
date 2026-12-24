@@ -7,6 +7,7 @@ import { describeToolAction, type Locale, t } from '../i18n';
 import {
   getDeskName,
   LEAD_DESK_KEYS,
+  managerDeskKey,
   SECTION_COLOR_PALETTE,
   teamDeskKey,
   type OfficeSettings,
@@ -61,9 +62,17 @@ interface DeskSlot {
   plateTex: THREE.CanvasTexture;
   /** Tıklanınca masa yeniden adlandırma açan nesneler */
   pickables: THREE.Object3D[];
+  /** Masa grubu (müdür masaları açık CMD sayısına göre yeniden konumlanır) */
+  group: THREE.Group;
+  /** Koltuğun masaya göre yerel konumu (döndürülmüş) */
+  seatOffset: THREE.Vector3;
+  /** Masa üstü malzemesi — bağlı olduğu müdürün renginde boyanır */
+  topMat: THREE.MeshStandardMaterial;
+  baseWood: string;
+  lastTintKey: string;
 }
 
-type DeskZone = 'patron' | 'gm' | 'pod';
+type DeskZone = 'patron' | 'mgr' | 'pod';
 
 interface CharacterRig {
   root: THREE.Group;
@@ -232,18 +241,18 @@ function buildRealisticWorkstation(
   group.position.set(x, 0, z);
   group.rotation.y = rotationY;
 
-  // Rol bazlı masa boyutu: Patron = Direktör > Genel Müdür > Ajan adası masaları
+  // Masa boyutu: Patron > Ekip Müdürü > İşçi
   const isBoss = zone === 'patron';
-  const isGM = zone === 'gm';
-  const isManagerSeat = roleTitle === 'manager';
-  const isLead = isBoss || isGM;
+  const isManagerSeat = zone === 'mgr' || roleTitle === 'manager';
+  const isLead = isBoss || zone === 'mgr';
 
-  const deskW = isLead ? 3.6 : 2.3;
-  const deskD = isLead ? 1.6 : 1.1;
+  const deskW = isBoss ? 3.6 : zone === 'mgr' ? 2.6 : 2.3;
+  const deskD = isBoss ? 1.6 : zone === 'mgr' ? 1.3 : 1.1;
   const deskH = 0.78;
+  const baseWood = isLead ? '#6b462c' : '#8d6442';
 
   const walnutMat = new THREE.MeshStandardMaterial({
-    color: isLead ? '#6b462c' : '#8d6442',
+    color: baseWood,
     roughness: 0.42,
     metalness: 0.08,
   });
@@ -477,8 +486,8 @@ function buildRealisticWorkstation(
   statusRing.position.set(0, 0.015, 0.2);
   group.add(statusRing);
 
-  const seatLocal = new THREE.Vector3(0, 0, deskD / 2 + 0.42);
-  seatLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), rotationY).add(new THREE.Vector3(x, 0, z));
+  const seatOffset = new THREE.Vector3(0, 0, deskD / 2 + 0.42).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotationY);
+  const seatLocal = seatOffset.clone().add(new THREE.Vector3(x, 0, z));
 
   return {
     group,
@@ -499,8 +508,31 @@ function buildRealisticWorkstation(
       plateCanvas,
       plateTex,
       pickables,
+      group,
+      seatOffset,
+      topMat: walnutMat,
+      baseWood,
+      lastTintKey: '',
     },
   };
+}
+
+/** Masayı yeni konuma taşır (koltuk konumu da güncellenir) */
+function moveDesk(slot: DeskSlot, x: number, z: number): void {
+  slot.group.position.set(x, 0, z);
+  slot.position.set(x, 0, z);
+  slot.seatPosition.copy(slot.seatOffset).add(slot.position);
+}
+
+/** Masa üstünü müdür/ekip rengine boyar (null = doğal ahşap) */
+function tintDesk(slot: DeskSlot, color: string | null): void {
+  const key = color ?? 'wood';
+  if (slot.lastTintKey === key) return;
+  slot.lastTintKey = key;
+  slot.topMat.color.set(slot.baseWood);
+  if (color) slot.topMat.color.lerp(new THREE.Color(color), 0.62);
+  const ring = slot.statusRing.material as THREE.MeshBasicMaterial;
+  if (color) ring.color.set(color);
 }
 
 /** Masa adı tabelasını çizer */
@@ -1512,75 +1544,64 @@ export const Office3DScene: React.FC<Props> = ({
       scene.add(diffuser);
     };
 
-    // ── Bölüm 1 · Yönetim: Patron + Genel Müdür yan yana ──
-    addWorkstationToScene({ x: -1.9, z: -4.6, rot: Math.PI, roleTitle: null, id: LEAD_DESK_KEYS.patron, zone: 'patron' });
-    addWorkstationToScene({ x: 1.9, z: -4.6, rot: Math.PI, roleTitle: 'generalManager', id: LEAD_DESK_KEYS.gm, zone: 'gm' });
-    addZoneFloor(0, -4.95, 8.2, 3.6, '#f59e0b');
-    addGlassPartition(-4.1, -0.9, -2.95, '#f59e0b');
-    addGlassPartition(0.9, 4.1, -2.95, '#f59e0b');
-    const mgmtLabel = addFloorLabel(0, -2.35, 'Yönetim', 'Patron + Genel Müdür', '#f59e0b', 5.4);
+    // ═══ Ofis düzeni ═══
+    //  Arka  : tek Patron masası (odaya bakar)
+    //  Önünde: açık her CMD penceresi (Hermes / Codex / Claude...) için bir Ekip Müdürü masası, ekip renginde
+    //  Arkada: işçi ofisi — 4 masalık adalar; her ada bağlı olduğu müdürün renginde
+    const PATRON_COLOR = '#f59e0b';
+    addWorkstationToScene({ x: 0, z: -4.6, rot: Math.PI, roleTitle: null, id: LEAD_DESK_KEYS.patron, zone: 'patron' });
+    addZoneFloor(0, -4.95, 8.2, 3.6, PATRON_COLOR);
+    addGlassPartition(-4.1, -0.9, -2.95, PATRON_COLOR);
+    addGlassPartition(0.9, 4.1, -2.95, PATRON_COLOR);
+    const mgmtLabel = addFloorLabel(0, -3.4, 'Patron', 'Yönetim', PATRON_COLOR, 3.6);
 
-    // ── Toplantı Alanı (sağ arka köşe): yuvarlak masa + 5 sandalye ──
-    {
-      const meetX = 6.4;
-      const meetZ = -2.5;
-      const tableTop = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.05, 1.05, 0.07, 40),
-        new THREE.MeshStandardMaterial({ color: '#6b462c', roughness: 0.4, metalness: 0.08 })
-      );
-      tableTop.position.set(meetX, 0.76, meetZ);
-      tableTop.castShadow = true;
-      tableTop.receiveShadow = true;
-      scene.add(tableTop);
-      const pedestal = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.12, 0.38, 0.74, 20),
-        new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.7, roughness: 0.3 })
-      );
-      pedestal.position.set(meetX, 0.37, meetZ);
-      scene.add(pedestal);
-      const chairMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.8 });
-      for (let i = 0; i < 5; i++) {
-        const ang = (i / 5) * Math.PI * 2 + 0.3;
-        const cx = meetX + Math.cos(ang) * 1.45;
-        const cz = meetZ + Math.sin(ang) * 1.45;
-        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.07, 0.48), chairMat);
-        seat.position.set(cx, 0.46, cz);
-        seat.rotation.y = -ang + Math.PI / 2;
-        scene.add(seat);
-        const back = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.5, 0.06), chairMat);
-        back.position.set(meetX + Math.cos(ang) * 1.7, 0.74, meetZ + Math.sin(ang) * 1.7);
-        back.rotation.y = -ang + Math.PI / 2;
-        scene.add(back);
-        const leg = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.03, 0.03, 0.44, 8),
-          new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.8 })
-        );
-        leg.position.set(cx, 0.22, cz);
-        scene.add(leg);
+    // ── Ekip Müdürleri sırası (Patronun önünde) ──
+    const MGR_ROW_Z = -0.95;
+    const mgrDeskIdxs: number[] = [];
+    const mgrZone = addZoneFloor(0, MGR_ROW_Z - 0.35, 16.6, 2.9, '#94a3b8');
+    mgrZone.tileMat.opacity = 0.035;
+    const mgrLabel = addFloorLabel(0, MGR_ROW_Z + 1.05, 'Ekip Müdürleri', 'Açık CMD pencereleri', '#e2e8f0', 4.2);
+    const managerSlotX = (i: number, n: number) => {
+      const spacing = n <= 5 ? 3.2 : Math.max(2.75, 15.6 / n);
+      return (i - (n - 1) / 2) * spacing;
+    };
+    let mgrLayoutCount = -1;
+    const ensureManagerDesks = (n: number) => {
+      const want = Math.max(1, n);
+      while (mgrDeskIdxs.length < want) {
+        const k = mgrDeskIdxs.length;
+        mgrDeskIdxs.push(desks.length);
+        addWorkstationToScene({ x: 0, z: MGR_ROW_Z, rot: Math.PI, roleTitle: 'manager', id: `desk-mgr-${k}`, zone: 'mgr' });
       }
-      // Masa üstü holografik görev panosu
-      const boardMat = new THREE.MeshBasicMaterial({ color: '#22d3ee', transparent: true, opacity: 0.18, side: THREE.DoubleSide });
-      const board = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.6), boardMat);
-      board.position.set(meetX, 1.35, meetZ);
-      board.rotation.y = Math.PI / 4;
-      scene.add(board);
-      addZoneFloor(meetX, meetZ, 3.8, 3.4, '#22d3ee');
-      addFloorLabel(meetX, -0.45, locale === 'en' ? 'Meeting Area' : 'Toplantı Alanı', locale === 'en' ? 'Team syncs' : 'Ekip toplantıları', '#22d3ee', 4.0);
-    }
+      if (mgrLayoutCount !== want) {
+        mgrLayoutCount = want;
+        mgrDeskIdxs.forEach((di, i) => {
+          const d = desks[di];
+          d.group.visible = i < want;
+          if (i < want) moveDesk(d, managerSlotX(i, want), MGR_ROW_Z);
+          else moveDesk(d, 0, -30); // kullanılmayan müdür masası sahne dışına
+        });
+      }
+    };
+    ensureManagerDesks(1);
 
-    // ── Ajan Adaları: 4 masa birleşik (2 karşılıklı x 2 yan yana) ──
+    // ── İşçi adaları: 4 masa birleşik (2 karşılıklı x 2 yan yana) ──
     interface PodSlot {
       label: { canvas: HTMLCanvasElement; tex: THREE.CanvasTexture };
       tileMat: THREE.MeshBasicMaterial;
       edgeMat: THREE.MeshBasicMaterial;
       stripMat: THREE.MeshBasicMaterial;
       deskIdxs: number[];
+      /** Bu adanın bağlı olduğu ekip (müdür) — -1: boş ada */
+      team: number;
+      /** Ekibin kaçıncı adası (0 tabanlı) — masa numaraları için */
+      teamPodNo: number;
     }
     const podSlots: PodSlot[] = [];
     let podCount = 0;
     const addPod = (cx: number, cz: number) => {
       const podNo = podCount++;
-      const color = SECTION_COLOR_PALETTE[podNo % SECTION_COLOR_PALETTE.length];
+      const color = '#64748b';
       const firstDesk = desks.length;
       const offsets: Array<[number, number, number]> = [
         [-1.175, 0.55, 0],
@@ -1589,16 +1610,8 @@ export const Office3DScene: React.FC<Props> = ({
         [1.175, -0.55, Math.PI],
       ];
       offsets.forEach(([dx, dz, rot], i) =>
-        addWorkstationToScene({
-          x: cx + dx,
-          z: cz + dz,
-          rot,
-          roleTitle: i === 0 ? 'manager' : null,
-          id: `desk-pod${podNo}-${i}`,
-          zone: 'pod',
-        })
+        addWorkstationToScene({ x: cx + dx, z: cz + dz, rot, roleTitle: null, id: `desk-pod${podNo}-${i}`, zone: 'pod' })
       );
-      // Ada ortasında buzlu cam ara bölme + renkli üst şerit
       const divider = new THREE.Mesh(new THREE.BoxGeometry(4.66, 0.46, 0.035), partitionGlassMat);
       divider.position.set(cx, 1.05, cz);
       scene.add(divider);
@@ -1607,100 +1620,150 @@ export const Office3DScene: React.FC<Props> = ({
       strip.position.set(cx, 1.29, cz);
       scene.add(strip);
       const { tileMat, edgeMat } = addZoneFloor(cx, cz, 5.3, 4.5, color);
-      const label = addFloorLabel(cx, cz + 2.6, `Ajan Ekibi ${podNo + 1}`, '4 masa', color, 4.4);
+      const label = addFloorLabel(cx, cz + 2.6, 'Boş ada', '4 masa', color, 4.4);
       podSlots.push({
         label,
         tileMat,
         edgeMat,
         stripMat,
         deskIdxs: [firstDesk, firstDesk + 1, firstDesk + 2, firstDesk + 3],
+        team: -1,
+        teamPodNo: 0,
       });
     };
 
-    // Ayarlardaki bölüm adlarını / renklerini / sırasını ve masa adlarını sahneye uygular (WebGL yeniden kurulmadan)
+    // Ekip adı/rengi (App'teki teamName/teamColor ile aynı kaynak: ayarlardaki bölümler)
+    const teamSection = (k: number) =>
+      settingsRef.current.teamSections[k] ?? {
+        id: `team-extra-${k + 1}`,
+        name: `Ajan Ekibi ${k + 1}`,
+        color: SECTION_COLOR_PALETTE[k % SECTION_COLOR_PALETTE.length],
+      };
+    // Ada → müdür eşleşmesi değişince adı/rengi/masa adlarını yeniden çiz
+    const managerNameByTeam = new Map<number, string>();
     const applyLayoutSettings = () => {
       const st = settingsRef.current;
-      paintFloorLabel(mgmtLabel.canvas, mgmtLabel.tex, st.mgmtSectionName || 'Yönetim', 'Patron + Genel Müdür', '#f59e0b');
-      for (const d of desks) {
-        if (d.zone === 'patron' || d.zone === 'gm') {
-          d.nameKey = d.id;
-          paintDeskPlate(d, getDeskName(st, d.id), '#f59e0b');
-        }
+      paintFloorLabel(mgmtLabel.canvas, mgmtLabel.tex, st.mgmtSectionName || 'Patron', 'Yönetim', PATRON_COLOR);
+      const patronDesk = desks.find((d) => d.zone === 'patron');
+      if (patronDesk) {
+        patronDesk.nameKey = patronDesk.id;
+        paintDeskPlate(patronDesk, getDeskName(st, patronDesk.id), PATRON_COLOR);
+        tintDesk(patronDesk, null);
       }
-      podSlots.forEach((slot, k) => {
-        const sec = st.teamSections[k] ?? {
-          id: `team-extra-${k + 1}`,
-          name: `Ajan Ekibi ${k + 1}`,
-          color: SECTION_COLOR_PALETTE[k % SECTION_COLOR_PALETTE.length],
-        };
+      podSlots.forEach((slot) => {
+        if (slot.team < 0) {
+          const grey = '#64748b';
+          slot.tileMat.color.set(grey);
+          slot.edgeMat.color.set(grey);
+          slot.stripMat.color.set(grey);
+          paintFloorLabel(slot.label.canvas, slot.label.tex, locale === 'en' ? 'Free pod' : 'Boş ada', locale === 'en' ? '4 desks' : '4 masa', grey);
+          slot.deskIdxs.forEach((di, n) => {
+            const d = desks[di];
+            d.nameKey = `free#${di}`;
+            paintDeskPlate(d, `${locale === 'en' ? 'Desk' : 'Masa'} ${n + 1}`, grey);
+            tintDesk(d, null);
+          });
+          return;
+        }
+        const sec = teamSection(slot.team);
         slot.tileMat.color.set(sec.color);
         slot.edgeMat.color.set(sec.color);
         slot.stripMat.color.set(sec.color);
-        const deskNamesList = slot.deskIdxs.map((di, n) => getDeskName(st, teamDeskKey(sec.id, n + 1), k));
+        const mgr = managerNameByTeam.get(slot.team);
         paintFloorLabel(
           slot.label.canvas,
           slot.label.tex,
           sec.name,
-          `${deskNamesList[0]} · ${deskNamesList.length - 1} masa`,
+          `${locale === 'en' ? 'Manager' : 'Müdür'}: ${mgr ?? `${slot.team + 1}.`}${slot.teamPodNo > 0 ? ` · ${slot.teamPodNo + 1}. ada` : ''}`,
           sec.color
         );
         slot.deskIdxs.forEach((di, n) => {
           const d = desks[di];
-          if (!d) return;
-          d.nameKey = teamDeskKey(sec.id, n + 1);
-          paintDeskPlate(d, deskNamesList[n], sec.color);
+          d.nameKey = teamDeskKey(sec.id, slot.teamPodNo * 4 + n + 1);
+          paintDeskPlate(d, getDeskName(st, d.nameKey), sec.color);
+          tintDesk(d, sec.color);
         });
+      });
+      // Müdür masaları: masa adı > müdür adı > "N. Ekip Müdürü"
+      mgrDeskIdxs.forEach((di, k) => {
+        const d = desks[di];
+        const sec = teamSection(k);
+        d.nameKey = managerDeskKey(k);
+        const custom = st.deskNames?.[d.nameKey]?.trim();
+        paintDeskPlate(d, custom || managerNameByTeam.get(k) || getDeskName(st, d.nameKey), sec.color);
+        tintDesk(d, sec.color);
       });
     };
     layoutApplyRef.current = applyLayoutSettings;
 
     const POD_ROW_STEP = 5.4;
+    const POD_ROW0_Z = 3.0;
     const POD_COLUMNS = [-0.9, 5.0];
-    POD_COLUMNS.forEach((cx) => addPod(cx, 2.5));
-    addPlanterDivider(2.05, 2.5);
-    applyLayoutSettings();
+    POD_COLUMNS.forEach((cx) => addPod(cx, POD_ROW0_Z));
+    addPlanterDivider(2.05, POD_ROW0_Z);
 
-    const podDeskCount = () => desks.filter((d) => d.zone === 'pod').length;
+    // Yeni ada sırası aç (öne doğru) + zemini uzat
+    const addPodRow = () => {
+      currentExtraRows += 1;
+      const rowZ = POD_ROW0_Z + currentExtraRows * POD_ROW_STEP;
+      POD_COLUMNS.forEach((cx) => {
+        addPod(cx, rowZ);
+        addPendant(cx, rowZ);
+      });
+      addPlanterDivider(2.05, rowZ);
+      scene.add(buildFicusTree(8.1, rowZ + 1.2));
 
-    // Ajan sayısı ada kapasitesini aşınca öne doğru yeni bir sıra (2 ada = 8 masa) aç
-    const ensureOfficeCapacity = (podNeeded: number) => {
-      while (podDeskCount() < podNeeded) {
-        currentExtraRows += 1;
-        const rowZ = 2.5 + currentExtraRows * POD_ROW_STEP;
-        POD_COLUMNS.forEach((cx) => {
-          addPod(cx, rowZ);
-          addPendant(cx, rowZ);
-        });
-        addPlanterDivider(2.05, rowZ);
-        scene.add(buildFicusTree(8.1, rowZ + 1.2));
-        applyLayoutSettings();
+      const nextDepth = BASE_DEPTH + currentExtraRows * POD_ROW_STEP;
+      const scaleZ = nextDepth / BASE_DEPTH;
+      const centerZ = BACK_WALL_Z + nextDepth / 2;
+      floorTop.scale.set(1, scaleZ, 1);
+      floorTop.position.z = centerZ;
+      if (floorMat.map) {
+        floorMat.map.repeat.set(5, 4 * scaleZ);
+        floorMat.map.needsUpdate = true;
+      }
+      slabBase.scale.set(1, 1, (nextDepth + 0.4) / (BASE_DEPTH + 0.4));
+      slabBase.position.z = centerZ;
+      leftWall.scale.set(1, 1, (nextDepth + 0.2) / (BASE_DEPTH + 0.2));
+      leftWall.position.z = centerZ;
+      trimLeft.scale.set(1, 1, scaleZ);
+      trimLeft.position.z = centerZ;
+      controls.maxDistance = Math.max(28, 26 + currentExtraRows * 5);
+      dirLight.shadow.camera.bottom = -13 - currentExtraRows * 4;
+      dirLight.shadow.camera.updateProjectionMatrix();
+    };
 
-        // Zemin, döşeme, sol duvar ve süpürgelik öne (+Z) doğru uzar
-        const nextDepth = BASE_DEPTH + currentExtraRows * POD_ROW_STEP;
-        const scaleZ = nextDepth / BASE_DEPTH;
-        const centerZ = BACK_WALL_Z + nextDepth / 2;
-
-        floorTop.scale.set(1, scaleZ, 1);
-        floorTop.position.z = centerZ;
-        if (floorMat.map) {
-          floorMat.map.repeat.set(5, 4 * scaleZ);
-          floorMat.map.needsUpdate = true;
+    /**
+     * Adaları ekiplere dağıtır: ekip t'nin işçi sayısı need[t] ise ceil(need/4) ada ayrılır (sırayla).
+     * Ekipsiz işçiler için de yer kalacak şekilde gerekirse yeni ada sırası açılır.
+     */
+    let lastPodSig = '';
+    const allocatePods = (need: number[], extra: number) => {
+      const podsPerTeam = need.map((n) => Math.ceil(n / 4));
+      const total = podsPerTeam.reduce((x, y) => x + y, 0) + Math.ceil(extra / 4);
+      while (podSlots.length < total) addPodRow();
+      let k = 0;
+      podSlots.forEach((p) => {
+        p.team = -1;
+        p.teamPodNo = 0;
+      });
+      podsPerTeam.forEach((cnt, t) => {
+        for (let j = 0; j < cnt; j++) {
+          podSlots[k].team = t;
+          podSlots[k].teamPodNo = j;
+          k++;
         }
-
-        slabBase.scale.set(1, 1, (nextDepth + 0.4) / (BASE_DEPTH + 0.4));
-        slabBase.position.z = centerZ;
-
-        leftWall.scale.set(1, 1, (nextDepth + 0.2) / (BASE_DEPTH + 0.2));
-        leftWall.position.z = centerZ;
-
-        trimLeft.scale.set(1, 1, scaleZ);
-        trimLeft.position.z = centerZ;
-
-        controls.maxDistance = Math.max(28, 26 + currentExtraRows * 5);
-        dirLight.shadow.camera.bottom = -13 - currentExtraRows * 4;
-        dirLight.shadow.camera.updateProjectionMatrix();
+      });
+      const sig =
+        podSlots.map((p) => `${p.team}:${p.teamPodNo}`).join(',') +
+        '|' +
+        [...managerNameByTeam.entries()].map(([t, n]) => `${t}=${n}`).join(',');
+      if (sig !== lastPodSig) {
+        lastPodSig = sig;
+        applyLayoutSettings();
       }
     };
+    applyLayoutSettings();
 
     // Store handles for live theme & settings reactivity
     handlesRef.current = {
@@ -1904,9 +1967,26 @@ export const Office3DScene: React.FC<Props> = ({
       const managers = ordered
         .filter((a) => a !== boss && a.roleTitle === 'manager' && typeof a.teamIndex === 'number')
         .sort((a, b) => (a.teamIndex ?? 0) - (b.teamIndex ?? 0));
-      const gm = ordered.find((a) => a !== boss && a.roleTitle === 'generalManager' && !managers.includes(a));
-      const ensurePods = (n: number) => ensureOfficeCapacity(n * 4);
-      ensurePods(Math.max(2, managers.length));
+      const teamCount = Math.max(0, ...managers.map((m) => (m.teamIndex ?? 0) + 1));
+      ensureManagerDesks(teamCount);
+
+      // Müdür adları (ada etiketleri ve müdür masası tabelası için)
+      managerNameByTeam.clear();
+      for (const m of managers) managerNameByTeam.set(m.teamIndex ?? 0, m.customName || m.name);
+
+      // İşçiler: ekibine göre grupla
+      const workers = ordered.filter((a) => a !== boss && !managers.includes(a));
+      const byTeam: AgentNode[][] = Array.from({ length: teamCount }, () => []);
+      const teamless: AgentNode[] = [];
+      for (const w of workers) {
+        const t = w.teamIndex;
+        if (typeof t === 'number' && t < teamCount) byTeam[t].push(w);
+        else teamless.push(w);
+      }
+      allocatePods(
+        byTeam.map((list) => list.length),
+        teamless.length
+      );
 
       const usedDesks = new Set<number>();
       const deskAssignment = new Map<string, number>();
@@ -1917,38 +1997,16 @@ export const Office3DScene: React.FC<Props> = ({
         return true;
       };
       if (boss) assign(boss, desks.findIndex((d) => d.zone === 'patron'));
-      if (gm) assign(gm, desks.findIndex((d) => d.zone === 'gm'));
-
-      const overflow: AgentNode[] = [];
-      managers.forEach((mgr, k) => {
-        const slot = podSlots[k];
-        assign(mgr, slot.deskIdxs[0]);
-        const members = ordered.filter(
-          (a) => a !== mgr && a !== boss && a !== gm && !managers.includes(a) && a.teamIndex === mgr.teamIndex
-        );
-        members.forEach((m, n) => {
-          if (n < 3) assign(m, slot.deskIdxs[n + 1]);
-          else overflow.push(m);
-        });
+      managers.forEach((m) => assign(m, mgrDeskIdxs[m.teamIndex ?? 0]));
+      byTeam.forEach((list, t) => {
+        const teamDesks = podSlots
+          .filter((ps) => ps.team === t)
+          .sort((x, y) => x.teamPodNo - y.teamPodNo)
+          .flatMap((ps) => ps.deskIdxs);
+        list.forEach((w, n) => assign(w, teamDesks[n] ?? -1));
       });
-      for (const a of ordered) {
-        if (!deskAssignment.has(a.id) && a !== boss && !overflow.includes(a)) overflow.push(a);
-      }
-      // Taşan / ekipsiz ajanlar: önce müdürü olmayan adalar, sonra kalan boş masalar
-      for (const a of overflow) {
-        const freeDesk = () =>
-          podSlots
-            .map((s, k) => ({ s, k }))
-            .sort((x, y) => Number(x.k < managers.length) - Number(y.k < managers.length))
-            .flatMap(({ s }) => s.deskIdxs)
-            .find((i) => !usedDesks.has(i)) ?? -1;
-        let idx = freeDesk();
-        if (idx < 0) {
-          ensurePods(podSlots.length + 1);
-          idx = freeDesk();
-        }
-        assign(a, idx);
-      }
+      const freeDesks = podSlots.filter((ps) => ps.team < 0).flatMap((ps) => ps.deskIdxs);
+      for (const w of teamless) assign(w, freeDesks.find((i) => !usedDesks.has(i)) ?? -1);
 
       for (const [id, rig] of rigs.entries()) {
         if (!activeIds.has(id)) {
@@ -1963,6 +2021,10 @@ export const Office3DScene: React.FC<Props> = ({
         if (!desk) return;
         let rig = rigs.get(agent.id);
 
+        // Masası yer değiştirdiyse (ör. yeni müdür geldi, sıra yeniden ortalandı) hedefi güncelle
+        if (rig && rig.deskIndex === deskIdx && rig.state === 'walking_to_desk') {
+          rig.target.copy(desk.seatPosition);
+        }
         // Rolü değişen ajan yeni masasına yürür
         if (rig && rig.deskIndex !== deskIdx) {
           rig.deskIndex = deskIdx;
