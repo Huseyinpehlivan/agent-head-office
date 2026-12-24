@@ -1266,165 +1266,118 @@ export default function App() {
                 </div>
 
                 {/* Karakter & Rol Atama (Character & Role Assignment) */}
-                <div
-                className={`rounded-xl border p-3.5 ${
-                  isLight ? 'border-slate-200 bg-slate-50' : 'border-slate-800 bg-slate-950/70'
-                }`}
-                >
-                <div className="mb-2.5 flex items-center gap-1.5 font-medium opacity-90">
-                  <User className="h-3.5 w-3.5 text-cyan-500" />
-                  {t(locale, 'charPanelTitle')}
-                </div>
-                <p className="mb-2 text-[10px] text-slate-400">{t(locale, 'charPanelDesc')}</p>
+                <div className={`rounded-xl border p-3 ${isLight ? 'border-slate-200 bg-slate-50' : 'border-slate-800 bg-slate-950/80'}`}>
+                  <div className="mb-2.5 flex items-center gap-1.5 font-medium opacity-90">
+                    <User className="h-3.5 w-3.5 text-cyan-500" />
+                    {t(locale, 'charPanelTitle')}
+                  </div>
+                  <p className="mb-3 text-[10px] text-slate-400">{t(locale, 'charPanelDesc')}</p>
 
-                {/* Existing assignments */}
-                <div className="space-y-2 mb-3">
-                  {charAssignments.map((ca, i) => (
-                    <div
-                      key={ca.agentId || i}
-                      className="flex flex-wrap sm:flex-row sm:items-center gap-2 rounded-lg border border-slate-700/50 bg-slate-900/40 p-2"
-                    >
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full sm:w-auto">
-                        <label className="text-[10px] font-medium text-slate-300 shrink-0">
-                          {t(locale, 'assignToAgent')}
-                        </label>
-                        {editingAgentIndex === i ? (
+                  {/* Existing assignments */}
+                  <div className="space-y-2 mb-3">
+                    {charAssignments.map((ca, i) => (
+                      <div
+                        key={ca.agentId || i}
+                        className={`flex flex-wrap sm:flex-row sm:items-center gap-2 rounded-lg border p-2.5 ${isLight ? 'border-slate-300 bg-white/60 hover:border-cyan-400' : 'border-slate-700/50 bg-slate-900/50 hover:border-cyan-500/30'} transition-colors`}
+                      >
+                        {/* Agent Name (click to edit) */}
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-1 w-full sm:w-auto min-w-[120px]">
+                          <label className="text-[10px] font-medium text-slate-400 shrink-0">{t(locale, 'assignToAgent')}</label>
+                          {editingAgentIndex === i ? (
+                            <input
+                              type="text"
+                              maxLength={24}
+                              value={nameDraft}
+                              onChange={(e) => setNameDraft(e.target.value)}
+                              onBlur={() => {
+                                if (nameDraft.trim()) {
+                                  setCharAssignments((prev) => {
+                                    const next = [...prev];
+                                    next[i] = { ...next[i], agentId: nameDraft.trim() };
+                                    return next;
+                                  });
+                                }
+                                setEditingAgentIndex(null);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  (e.target as HTMLInputElement).blur();
+                                } else if (e.key === 'Escape') {
+                                  setEditingAgentIndex(null);
+                                }
+                              }}
+                              autoFocus
+                              className="w-full sm:w-32 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-cyan-400 focus:border-cyan-400 focus:outline-none ring-1 ring-cyan-500"
+                            />
+                          ) : (
+                            <button
+                              onClick={() => {
+                                setNameDraft(ca.agentId);
+                                setEditingAgentIndex(i);
+                              }}
+                              className="flex items-center gap-1.5 w-full sm:w-auto rounded border px-2.5 py-1.5 font-mono text-xs font-semibold text-cyan-300 bg-slate-900/60 border-slate-600 hover:border-cyan-400 hover:bg-slate-800 transition-all"
+                              title="İsme tıklayarak düzenleyin"
+                            >
+                              <span className="truncate">{ca.agentId}</span>
+                              <span className="text-[9px] opacity-50">✎</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Custom Name */}
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-1 w-full sm:w-auto mt-1 sm:mt-0">
+                          <label className="text-[10px] font-medium text-slate-400 shrink-0">{t(locale, 'customNameLabel')}</label>
                           <input
                             type="text"
                             maxLength={24}
-                            value={nameDraft}
-                            onChange={(e) => setNameDraft(e.target.value)}
-                            onBlur={() => {
-                              if (nameDraft.trim()) {
-                                setCharAssignments((prev) => {
-                                  const next = [...prev];
-                                  next[i] = { ...next[i], agentId: nameDraft.trim() };
-                                  return next;
-                                });
-                              }
-                              setEditingAgentIndex(null);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                (e.target as HTMLInputElement).blur();
-                              } else if (e.key === 'Escape') {
-                                setEditingAgentIndex(null);
-                              }
-                            }}
-                            autoFocus
-                            className="w-full sm:w-28 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-cyan-400 focus:border-cyan-400 focus:outline-none"
+                            value={ca.customName ?? ''}
+                            onChange={(e) => updateCharAssignment(i, 'customName', e.target.value)}
+                            placeholder={t(locale, 'customNameLabel')}
+                            className="w-full sm:w-44 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none"
                           />
-                        ) : (
-                          <button
-                            onClick={() => {
-                              setNameDraft(ca.agentId);
-                              setEditingAgentIndex(i);
-                            }}
-                            className="flex items-center gap-1 w-full sm:w-28 rounded border px-2 py-1 font-mono text-xs text-cyan-300 bg-slate-900 border-slate-600 hover:border-cyan-400 hover:bg-slate-800 transition cursor-pointer"
-                            title="İsme tıklayarak düzenleyin"
-                          >
-                            <span className="truncate">{ca.agentId}</span>
-                            <span className="text-[8px] opacity-50">✎</span>
-                          </button>
-                        )}
+                        </div>
+
+                        {/* Character Gender */}
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-1 w-full sm:w-auto mt-1 sm:mt-0">
+                          <label className="text-[10px] font-medium text-slate-400 shrink-0">{t(locale, 'charLabel')}</label>
+                          <select value={ca.characterType} onChange={(e) => updateCharAssignment(i, 'characterType', e.target.value)} className="w-full sm:w-24 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none">
+                            <option value="male">{t(locale, 'charMale')}</option>
+                            <option value="female">{t(locale, 'charFemale')}</option>
+                            <option value="neutral">{t(locale, 'charNeutral')}</option>
+                          </select>
+                        </div>
+
+                        {/* Role (Yetki) - color coded */}
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-1 w-full sm:w-auto mt-1 sm:mt-0">
+                          <label className="text-[10px] font-medium text-slate-400 shrink-0">{t(locale, 'roleLabel')}</label>
+                          <select value={ca.roleTitle} onChange={(e) => updateCharAssignment(i, 'roleTitle', e.target.value)} className="w-full sm:w-32 rounded border px-2 py-1 font-mono text-xs font-bold text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none">
+                            <option value="director" className={ca.roleTitle === 'director' ? 'text-amber-400' : ''}>{t(locale, 'roleDirector')}</option>
+                            <option value="generalManager" className={ca.roleTitle === 'generalManager' ? 'text-cyan-400' : ''}>{t(locale, 'roleGeneralManager')}</option>
+                            <option value="manager" className={ca.roleTitle === 'manager' ? 'text-emerald-400' : ''}>{t(locale, 'roleManager')}</option>
+                            <option value="agent">{t(locale, 'roleAgent')}</option>
+                            <option value="subagent">{t(locale, 'roleSubagent')}</option>
+                          </select>
+                        </div>
+
+                        {/* Task */}
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-1 w-full sm:w-auto mt-1 sm:mt-0">
+                          <label className="text-[10px] font-medium text-slate-400 shrink-0">{t(locale, 'taskLabel')}</label>
+                          <input type="text" maxLength={48} value={ca.task ?? ''} onChange={(e) => updateCharAssignment(i, 'task', e.target.value)} placeholder={t(locale, 'taskPlaceholder')} className="w-full sm:w-48 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none" />
+                        </div>
+
+                        {/* Remove */}
+                        <button onClick={() => removeCharAssignment(i)} className="mt-1 sm:mt-0 self-start sm:self-center rounded border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-[10px] text-rose-300 hover:bg-rose-500/20 hover:border-rose-400 transition-all">🗑️</button>
                       </div>
+                    ))}
+                  </div>
 
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full sm:w-auto mt-1 sm:mt-0">
-                        <label className="text-[10px] font-medium text-slate-300 shrink-0">
-                          {t(locale, 'customNameLabel')}
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={24}
-                          value={ca.customName ?? ''}
-                          onChange={(e) => updateCharAssignment(i, 'customName', e.target.value)}
-                          placeholder={t(locale, 'customNameLabel')}
-                          className="w-full sm:w-40 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none"
-                        />
-                      </div>
+                  {/* Add new agent */}
+                  <div className="flex flex-col sm:flex-row gap-2 items-end mt-2">
+                    <input type="text" maxLength={24} value={draftChar.agentId} onChange={(e) => setDraftChar({ ...draftChar, agentId: e.target.value })} placeholder="yeni ajan kimliği (örn. claude-aws-2)" className="flex-1 rounded border border-slate-600 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-white focus:border-cyan-400 focus:outline-none" />
+                    <button onClick={addCharAssignment} disabled={!draftChar.agentId.trim()} className="rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-[10px] font-semibold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-40 transition-all cursor-pointer">Ajan Ekle</button>
+                  </div>
 
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full sm:w-auto mt-1 sm:mt-0">
-                        <label className="text-[10px] font-medium text-slate-300 shrink-0">
-                          {t(locale, 'charLabel')}
-                        </label>
-                        <select
-                          value={ca.characterType}
-                          onChange={(e) => updateCharAssignment(i, 'characterType', e.target.value)}
-                          className="w-full sm:w-24 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none"
-                        >
-                          <option value="male">{t(locale, 'charMale')}</option>
-                          <option value="female">{t(locale, 'charFemale')}</option>
-                          <option value="neutral">{t(locale, 'charNeutral')}</option>
-                        </select>
-                      </div>
-
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full sm:w-auto mt-1 sm:mt-0">
-                        <label className="text-[10px] font-medium text-slate-300 shrink-0">
-                          {t(locale, 'roleLabel')}
-                        </label>
-                        <select
-                          value={ca.roleTitle}
-                          onChange={(e) => updateCharAssignment(i, 'roleTitle', e.target.value)}
-                          className="w-full sm:w-28 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none"
-                        >
-                          <option value="director">{t(locale, 'roleDirector')}</option>
-                          <option value="generalManager">{t(locale, 'roleGeneralManager')}</option>
-                          <option value="manager">{t(locale, 'roleManager')}</option>
-                          <option value="agent">{t(locale, 'roleAgent')}</option>
-                          <option value="subagent">{t(locale, 'roleSubagent')}</option>
-                        </select>
-                      </div>
-
-                      {/* Görev / Task alanı */}
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full sm:w-auto mt-1 sm:mt-0">
-                        <label className="text-[10px] font-medium text-slate-300 shrink-0">
-                          {t(locale, 'taskLabel')}
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={48}
-                          value={ca.task ?? ''}
-                          onChange={(e) => updateCharAssignment(i, 'task', e.target.value)}
-                          placeholder={t(locale, 'taskPlaceholder')}
-                          className="w-full sm:w-44 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none"
-                        />
-                      </div>
-
-                      <button
-                        onClick={() => removeCharAssignment(i)}
-                        className="mt-1.5 sm:mt-0 self-start sm:self-center rounded-lg border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-[10px] text-rose-300 hover:bg-rose-500/20 transition cursor-pointer"
-                      >
-                        🗑️
-                      </button>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Add new agent */}
-                <div className="flex flex-col sm:flex-row gap-2 items-end">
-                  <input
-                    type="text"
-                    maxLength={24}
-                    value={draftChar.agentId}
-                    onChange={(e) => setDraftChar({ ...draftChar, agentId: e.target.value })}
-                    placeholder="yeni ajan kimliği (örn. claude-aws-2)"
-                    className="flex-1 rounded border border-slate-600 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-white focus:border-cyan-400 focus:outline-none"
-                  />
-                  <button
-                    onClick={addCharAssignment}
-                    disabled={!draftChar.agentId.trim()}
-                    className="rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-[10px] font-semibold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-40 transition cursor-pointer"
-                  >
-                    Ajan Ekle
-                  </button>
-                </div>
-
-                <button
-                  onClick={resetCharAssignments}
-                  className="mt-2 w-full rounded-lg border border-slate-600 bg-slate-900/50 px-3 py-1 text-[10px] font-medium text-slate-400 hover:bg-slate-800 transition cursor-pointer"
-                >
-                  {t(locale, 'resetChars')}
-                </button>
+                  <button onClick={resetCharAssignments} className="mt-2 w-full rounded border border-slate-600 bg-slate-900/50 px-3 py-1 text-[10px] font-medium text-slate-400 hover:bg-slate-800 hover:border-slate-400 transition-all cursor-pointer">{t(locale, 'resetChars')}</button>
                 </div>
 
                 {/* Theme Toggle inside modal too */}
