@@ -331,6 +331,63 @@ describe('Live CMD / OS AI Process Scanner', () => {
   });
 });
 
+describe('setAgentTask (store)', () => {
+  it('sets task text and completion flag on an existing agent', () => {
+    const store = new TelemetryStore();
+    store.ingest({
+      sessionId: 'sess-task',
+      eventName: 'SessionStart',
+      projectName: 'demo-repo',
+      timestamp: 1000,
+    });
+    store.ingest({
+      sessionId: 'sess-task',
+      eventName: 'SubagentStart',
+      agentId: 'sess-task:agent-1',
+      agentName: 'Explorer',
+      agentType: 'Explore',
+      timestamp: 1200,
+    });
+
+    const ok = store.setAgentTask('sess-task', 'sess-task:agent-1', 'kod incelemesi yap', true);
+    expect(ok).toBe(true);
+
+    const agent = store.getSession('sess-task')!.agents['sess-task:agent-1'];
+    expect(agent.task).toBe('kod incelemesi yap');
+    expect(agent.taskCompleted).toBe(true);
+  });
+
+  it('clears task when task is null and completed is false', () => {
+    const store = new TelemetryStore();
+    store.ingest({
+      sessionId: 'sess-task-2',
+      eventName: 'SessionStart',
+      projectName: 'demo-repo',
+      timestamp: 1000,
+    });
+
+    const ok = store.setAgentTask('sess-task-2', 'sess-task-2:main', null, false);
+    expect(ok).toBe(true);
+
+    const agent = store.getSession('sess-task-2')!.agents['sess-task-2:main'];
+    expect(agent.task).toBeNull();
+    expect(agent.taskCompleted).toBe(false);
+  });
+
+  it('returns false for unknown session or agent', () => {
+    const store = new TelemetryStore();
+    expect(store.setAgentTask('nope', 'agent-1', 'x', true)).toBe(false);
+
+    store.ingest({
+      sessionId: 'sess-task-3',
+      eventName: 'SessionStart',
+      projectName: 'demo-repo',
+      timestamp: 1000,
+    });
+    expect(store.setAgentTask('sess-task-3', 'no-agent', 'x', true)).toBe(false);
+  });
+});
+
 describe('Hook Installer', () => {
   it('safely installs and uninstalls hooks without clobbering existing user hooks', () => {
     const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-pulse-test-'));

@@ -41,6 +41,22 @@ export const InspectorPanel: React.FC<Props> = ({
 
   if (!agent && !tool) return null;
 
+  const toggleAgentTask = async (agentId: string, completed: boolean) => {
+    try {
+      const res = await fetch(`/api/sessions/${session.id}/agent-task`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ agentId, task: agent?.task ?? null, taskCompleted: completed }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        console.error('Task toggle failed:', err.error);
+      }
+    } catch {
+      // ignore network errors
+    }
+  };
+
   return (
     <aside className="flex w-80 shrink-0 flex-col border-l border-slate-800/90 bg-[#0b0e16] lg:w-96">
       <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-3">
@@ -130,6 +146,29 @@ export const InspectorPanel: React.FC<Props> = ({
                 </div>
                 <div className="rounded-xl border border-emerald-500/25 bg-emerald-950/20 p-3 text-xs leading-relaxed text-emerald-100/90">
                   {agent.lastMessage}
+                </div>
+              </div>
+            )}
+
+            {agent.task && (
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  {t(locale, 'taskLabel')}
+                </div>
+                <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/80 p-3 text-xs leading-relaxed text-slate-200">
+                  <button
+                    onClick={() => toggleAgentTask(agent.id, !agent.taskCompleted)}
+                    className={`rounded border px-1.5 py-1 text-[10px] font-semibold transition cursor-pointer ${
+                      agent.taskCompleted
+                        ? 'border-emerald-500 bg-emerald-500/10 text-emerald-300'
+                        : 'border-slate-600 bg-slate-900 text-slate-400 hover:border-emerald-500 hover:text-emerald-300'
+                    }`}
+                    title={t(locale, 'taskCompletedHint')}
+                  >
+                    {agent.taskCompleted ? '✅' : '⬜'}
+                    {t(locale, 'taskCompletedLabel')}
+                  </button>
+                  <span className="truncate">{agent.task}</span>
                 </div>
               </div>
             )}

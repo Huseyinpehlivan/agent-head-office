@@ -366,6 +366,24 @@ export class TelemetryStore {
     return this.sessions.delete(sessionId);
   }
 
+  /**
+   * Sets (or clears) an agent's task text and completion flag on a session.
+   * Returns true if the agent was found and updated.
+   */
+  setAgentTask(sessionId: string, agentId: string, task: string | null, taskCompleted: boolean): boolean {
+    const session = this.sessions.get(sessionId);
+    if (!session) return false;
+    const agent = session.agents[agentId];
+    if (!agent) return false;
+    agent.task = task;
+    agent.taskCompleted = taskCompleted;
+    session.updatedAt = Date.now();
+    for (const listener of this.listeners) {
+      listener(session, { id: crypto.randomUUID(), timestamp: session.updatedAt, sessionId, eventName: 'Notification', source: 'hook', provider: session.provider } as any);
+    }
+    return true;
+  }
+
   ingest(input: IncomingTelemetryEvent): { session: SessionState; event: TelemetryEvent } {
     const now = input.timestamp ?? Date.now();
     const provider: AgentProvider = input.provider ?? 'claude';

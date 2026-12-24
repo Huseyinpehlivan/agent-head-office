@@ -12,6 +12,52 @@ export interface CharacterAssignment {
   roleTitle: AgentRole;
   customName: string | null;
   task?: string | null;
+  taskCompleted?: boolean;
+}
+
+/** Görev odaklı ajan ekibi bölümü (3D ofiste 4 masalık birleşik ada) */
+export interface TeamSection {
+  id: string;
+  name: string;
+  color: string;
+}
+
+export const DEFAULT_TEAM_SECTIONS: TeamSection[] = [
+  { id: 'team-design', name: 'Ajan Ekibi: Tasarım', color: '#a78bfa' },
+  { id: 'team-dev', name: 'Ajan Ekibi: Geliştirme', color: '#34d399' },
+  { id: 'team-test', name: 'Ajan Ekibi: Test & Kalite', color: '#38bdf8' },
+  { id: 'team-research', name: 'Ajan Ekibi: Araştırma', color: '#f472b6' },
+];
+
+export const SECTION_COLOR_PALETTE = ['#a78bfa', '#34d399', '#38bdf8', '#f472b6', '#fb923c', '#facc15', '#22d3ee', '#f87171'];
+
+/** Sabit yönetim masalarının anahtarları */
+export const LEAD_DESK_KEYS = {
+  patron: 'desk-patron',
+  gm: 'desk-gm',
+} as const;
+
+/** Ekip masası anahtarı: "<bölümId>#<masaNo>" (masa adı bölümle birlikte taşınır) */
+export function teamDeskKey(sectionId: string, deskNo: number): string {
+  return `${sectionId}#${deskNo}`;
+}
+
+/**
+ * Masa için varsayılan ad. Ekip adalarında 1. koltuk ekip müdürüne aittir:
+ * "<bölüm>#1" → "N. Ekip Müdürü", "<bölüm>#2..4" → "Masa 1..3".
+ */
+export function getDefaultDeskName(key: string, slotIndex?: number): string {
+  if (key === LEAD_DESK_KEYS.patron) return 'Patron Masası';
+  if (key === LEAD_DESK_KEYS.gm) return 'Genel Müdür Masası';
+  const no = Number(key.split('#')[1]);
+  if (!no) return 'Masa';
+  if (no === 1) return slotIndex !== undefined ? `${slotIndex + 1}. Ekip Müdürü` : 'Ekip Müdürü';
+  return `Masa ${no - 1}`;
+}
+
+export function getDeskName(settings: Pick<OfficeSettings, 'deskNames'>, key: string, slotIndex?: number): string {
+  const v = settings.deskNames?.[key];
+  return v && v.trim() ? v.trim() : getDefaultDeskName(key, slotIndex);
 }
 
 export interface OfficeSettings {
@@ -27,6 +73,14 @@ export interface OfficeSettings {
   contextLimitTokens: number;
   /** Ajan bazlı karakter ve rol atamaları */
   characterAssignments: CharacterAssignment[];
+  /** Patron + Genel Müdür bölümünün adı */
+  mgmtSectionName: string;
+  /** Görev odaklı ekip bölümleri — dizideki sıra = 3D ofisteki yer */
+  teamSections: TeamSection[];
+  /** Masa adları (anahtar → ad) */
+  deskNames: Record<string, string>;
+  /** Ekip müdürü adları (CMD oturum kimliği → ad) */
+  managerNames: Record<string, string>;
 }
 
 export const DEFAULT_CHARACTER_ASSIGNMENTS: CharacterAssignment[] = [
@@ -35,12 +89,6 @@ export const DEFAULT_CHARACTER_ASSIGNMENTS: CharacterAssignment[] = [
     characterType: 'male',
     roleTitle: 'generalManager',
     customName: 'Hüseyin',
-  },
-  {
-    agentId: 'hermes-director',
-    characterType: 'female',
-    roleTitle: 'director',
-    customName: 'Hermes Büşra',
   },
 ];
 
@@ -56,6 +104,10 @@ export const DEFAULT_OFFICE_SETTINGS: OfficeSettings = {
   weeklyLimitUsd: 40,
   contextLimitTokens: 200_000,
   characterAssignments: [...DEFAULT_CHARACTER_ASSIGNMENTS],
+  mgmtSectionName: 'Yönetim',
+  teamSections: DEFAULT_TEAM_SECTIONS.map((s) => ({ ...s })),
+  deskNames: {},
+  managerNames: {},
 };
 
 export const COUNTRY_FLAG_OPTIONS: Array<{ code: CountryFlagCode; labelTr: string; labelEn: string }> = [
@@ -126,15 +178,42 @@ export function loadOfficeSettings(): OfficeSettings {
           ? parsed.contextLimitTokens
           : DEFAULT_OFFICE_SETTINGS.contextLimitTokens,
       characterAssignments: Array.isArray(parsed.characterAssignments)
-        ? parsed.characterAssignments.filter(
-            (a): a is CharacterAssignment =>
-              typeof a.agentId === 'string' &&
-              ['male', 'female', 'neutral'].includes(a.characterType) &&
-              ['director', 'generalManager', 'manager', 'agent', 'subagent'].includes(
-                a.roleTitle,
-              ),
-          )
+        ? parsed.characterAssignments
+            // Eski "director" rolü kaldırıldı → müdüre dönüştür
+            .map((a) => ((a as { roleTitle?: string }).roleTitle === 'director' ? { ...a, roleTitle: 'manager' as AgentRole } : a))
+            .filter(
+              (a): a is CharacterAssignment =>
+                typeof a.agentId === 'string' &&
+                a.agentId !== 'hermes-director' &&
+                ['male', 'female', 'neutral'].includes(a.characterType) &&
+                ['generalManager', 'manager', 'agent', 'subagent'].includes(a.roleTitle),
+            )
         : DEFAULT_OFFICE_SETTINGS.characterAssignments,
+      mgmtSectionName:
+        typeof parsed.mgmtSectionName === 'string' && parsed.mgmtSectionName.trim()
+          ? parsed.mgmtSectionName
+          : DEFAULT_OFFICE_SETTINGS.mgmtSectionName,
+      teamSections: (() => {
+        const list = Array.isArray(parsed.teamSections)
+          ? parsed.teamSections.filter(
+              (s): s is TeamSection =>
+                !!s && typeof s.id === 'string' && typeof s.name === 'string' && typeof s.color === 'string'
+            )
+          : [];
+        return list.length > 0 ? list : DEFAULT_TEAM_SECTIONS.map((s) => ({ ...s }));
+      })(),
+      deskNames:
+        parsed.deskNames && typeof parsed.deskNames === 'object'
+          ? Object.fromEntries(
+              Object.entries(parsed.deskNames).filter(([, v]) => typeof v === 'string')
+            ) as Record<string, string>
+          : {},
+      managerNames:
+        parsed.managerNames && typeof parsed.managerNames === 'object'
+          ? (Object.fromEntries(
+              Object.entries(parsed.managerNames).filter(([, v]) => typeof v === 'string')
+            ) as Record<string, string>)
+          : {},
     };
   } catch {
     return { ...DEFAULT_OFFICE_SETTINGS };

@@ -10,6 +10,8 @@ export interface RawProcessEntry {
   ppid?: number;
   name: string;
   commandLine: string;
+  /** Sürecin işletim sistemindeki gerçek başlangıç zamanı (ms) */
+  startedAt?: number;
 }
 
 interface AiSignature {
@@ -84,6 +86,7 @@ export function matchAiProcess(
         provider: sig.provider,
         label: sig.label,
         commandLine: entry.commandLine.trim().slice(0, 260) || entry.name,
+        ...(entry.startedAt ? { startedAt: entry.startedAt } : {}),
       };
     }
   }
@@ -97,12 +100,16 @@ export function matchAiProcess(
  * 2. When `includeScriptHosts` is true, runs a targeted CIM filter for `node/python/py/uv/bun`
  *    and deduplicates child processes whose parent is already a detected AI binary (e.g. `hermes.exe` -> `python.exe`).
  */
+export type ProcessTree = Map<number, { ppid: number; name: string }>;
+
 async function listWindowsProcesses(includeScriptHosts: boolean): Promise<{
   entries: RawProcessEntry[];
   allPids: Set<number>;
+  tree?: ProcessTree;
 }> {
   const entries: RawProcessEntry[] = [];
   const allPids = new Set<number>();
+  const tree: ProcessTree = new Map();
   let hasScriptHosts = false;
 
   try {
@@ -119,6 +126,7 @@ async function listWindowsProcesses(includeScriptHosts: boolean): Promise<{
 
       if (/^(?:claude|codex|hermes|gemini|aider|opencode|ollama)\.exe$/i.test(name)) {
         entries.push({ pid, name, commandLine: name });
+        hasScriptHosts = true; // CIM sorgusu komut satırı + başlangıç zamanı için de gerekli
       } else if (/^(?:node|python|python3|py|uv|uvx|bun|deno)\.exe$/i.test(name)) {
         hasScriptHosts = true;
       }
@@ -131,37 +139,44 @@ async function listWindowsProcesses(includeScriptHosts: boolean): Promise<{
     return { entries, allPids };
   }
 
+
   try {
+    // Tüm süreçlerin pid/ppid/ad ağacı (pencere tespiti için) + yalnızca AI/script süreçleri için komut satırı ve başlangıç zamanı
     const psScript =
-      "Get-CimInstance Win32_Process -Filter \"Name='claude.exe' OR Name='codex.exe' OR Name='hermes.exe' OR Name='gemini.exe' OR Name='node.exe' OR Name='python.exe' OR Name='python3.exe' OR Name='py.exe' OR Name='uv.exe' OR Name='bun.exe'\" | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress";
+      "$re='^(claude|codex|hermes|gemini|aider|opencode|ollama|node|python|python3|py|uv|uvx|bun|deno)\\.exe$'; " +
+      "Get-CimInstance Win32_Process | ForEach-Object { $ai = $_.Name -match $re; " +
+      "[pscustomobject]@{ p=[int]$_.ProcessId; pp=[int]$_.ParentProcessId; n=$_.Name; " +
+      "c=$(if($ai){$_.CommandLine}else{$null}); " +
+      "s=$(if($ai -and $_.CreationDate){[int64](($_.CreationDate.ToUniversalTime() - [datetime]'1970-01-01').TotalMilliseconds)}else{$null}) } } | ConvertTo-Json -Compress";
     const { stdout } = await execFileAsync(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-Command', psScript],
-      { timeout: 3500, maxBuffer: 4 * 1024 * 1024 }
+      { timeout: 7000, maxBuffer: 16 * 1024 * 1024 }
     );
     const trimmed = stdout.trim();
     if (trimmed) {
-      const parsed = JSON.parse(trimmed) as
-        | Array<{ ProcessId?: number; ParentProcessId?: number; Name?: string; CommandLine?: string }>
-        | { ProcessId?: number; ParentProcessId?: number; Name?: string; CommandLine?: string };
+      type Row = { p?: number; pp?: number; n?: string; c?: string | null; s?: number | null };
+      const parsed = JSON.parse(trimmed) as Row[] | Row;
       const rows = Array.isArray(parsed) ? parsed : [parsed];
-
-      // Replace tasklist stubs with richer CommandLine + ParentProcessId rows
       const byPid = new Map<number, RawProcessEntry>();
-      for (const e of entries) byPid.set(e.pid, e);
-
       for (const r of rows) {
-        if (typeof r.ProcessId === 'number') {
-          allPids.add(r.ProcessId);
-          byPid.set(r.ProcessId, {
-            pid: r.ProcessId,
-            ppid: typeof r.ParentProcessId === 'number' ? r.ParentProcessId : undefined,
-            name: String(r.Name ?? ''),
-            commandLine: String(r.CommandLine ?? ''),
+        if (typeof r.p !== 'number') continue;
+        allPids.add(r.p);
+        const name = String(r.n ?? '');
+        tree.set(r.p, { ppid: typeof r.pp === 'number' ? r.pp : 0, name });
+        if (r.c !== null && r.c !== undefined) {
+          byPid.set(r.p, {
+            pid: r.p,
+            ppid: typeof r.pp === 'number' ? r.pp : undefined,
+            name,
+            commandLine: String(r.c ?? ''),
+            startedAt: typeof r.s === 'number' && r.s > 0 ? r.s : undefined,
           });
         }
       }
-      return { entries: Array.from(byPid.values()), allPids };
+      // tasklist'te görülüp CIM'de komut satırı gelmeyen AI ikilileri de kalsın
+      for (const e of entries) if (!byPid.has(e.pid)) byPid.set(e.pid, { ...e, ppid: tree.get(e.pid)?.ppid });
+      return { entries: Array.from(byPid.values()), allPids, tree };
     }
   } catch {
     // fallback cleanly to tasklist results
@@ -173,37 +188,65 @@ async function listWindowsProcesses(includeScriptHosts: boolean): Promise<{
 async function listUnixProcesses(): Promise<{
   entries: RawProcessEntry[];
   allPids: Set<number>;
+  tree?: ProcessTree;
 }> {
   const entries: RawProcessEntry[] = [];
   const allPids = new Set<number>();
+  const tree: ProcessTree = new Map();
   try {
-    const { stdout } = await execFileAsync('ps', ['-eo', 'pid=,ppid=,comm=,args='], {
+    const { stdout } = await execFileAsync('ps', ['-eo', 'pid=,ppid=,etimes=,comm=,args='], {
       timeout: 2500,
       maxBuffer: 4 * 1024 * 1024,
     });
     for (const line of stdout.split(/\r?\n/)) {
-      const match = line.trim().match(/^(\d+)\s+(\d+)\s+(\S+)\s*(.*)$/);
+      const match = line.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s*(.*)$/);
       if (!match) continue;
       const pid = Number(match[1]);
       allPids.add(pid);
       entries.push({
         pid,
         ppid: Number(match[2]),
-        name: match[3],
-        commandLine: match[4] ?? '',
+        startedAt: Date.now() - Number(match[3]) * 1000,
+        name: match[4],
+        commandLine: match[5] ?? '',
       });
+      tree.set(pid, { ppid: Number(match[2]), name: match[4].split('/').pop() ?? match[4] });
     }
   } catch {
     // ignore
   }
-  return { entries, allPids };
+  return { entries, allPids, tree };
+}
+
+/** Terminal pencereleri ve kabuklar: bir AI CLI ancak bunlardan birinin altında çalışıyorsa "açık CMD penceresi" sayılır */
+const TERMINAL_HOSTS =
+  /^(cmd|powershell|pwsh|bash|zsh|fish|sh|dash|nu|wsl|wslhost|WindowsTerminal|wt|OpenConsole|conhost|alacritty|wezterm-gui|wezterm|Hyper|Tabby|ConEmu|ConEmu64|ConEmuC|ConEmuC64|mintty|Code|Cursor|Windsurf|tmux|screen|sshd|login|gnome-terminal-server|konsole|kitty|iTerm2|Terminal)(\.exe)?$/i;
+
+/** Pencere tespiti: süreç bir terminal/kabuk altında mı ve aynı sağlayıcının başka bir AI sürecinin çocuğu mu? */
+export function classifyByAncestry(
+  pid: number,
+  provider: AgentProvider,
+  tree: ProcessTree,
+  matchedProvider: Map<number, AgentProvider>
+): { terminal: string | null; childOfSameAi: boolean } {
+  let terminal: string | null = null;
+  let childOfSameAi = false;
+  let cur = tree.get(pid)?.ppid ?? 0;
+  for (let depth = 0; depth < 12 && cur > 4; depth++) {
+    if (matchedProvider.get(cur) === provider) childOfSameAi = true;
+    const node = tree.get(cur);
+    if (!node) break;
+    if (!terminal && TERMINAL_HOSTS.test(node.name)) terminal = node.name.replace(/\.exe$/i, '');
+    cur = node.ppid;
+  }
+  return { terminal, childOfSameAi };
 }
 
 export async function scanRunningAiProcesses(includeScriptHosts = true): Promise<{
   matches: Array<Omit<DetectedAiProcess, 'firstSeenAt' | 'lastSeenAt' | 'active'>>;
   allPids: Set<number>;
 }> {
-  const { entries, allPids } =
+  const { entries, allPids, tree } =
     process.platform === 'win32'
       ? await listWindowsProcesses(includeScriptHosts)
       : await listUnixProcesses();
@@ -219,8 +262,6 @@ export async function scanRunningAiProcesses(includeScriptHosts = true): Promise
     rawMatches.push({ matched, ppid: entry.ppid });
   }
 
-  // Deduplicate child helper processes spawned by an already-matched parent of the same provider
-  // (e.g. hermes.exe -> python.exe -I hermes.exe, or claude.exe -> node.exe hook)
   const matchedPidProvider = new Map<number, AgentProvider>();
   for (const item of rawMatches) {
     matchedPidProvider.set(item.matched.pid, item.matched.provider);
@@ -231,8 +272,17 @@ export async function scanRunningAiProcesses(includeScriptHosts = true): Promise
 
   for (const item of rawMatches) {
     if (seenPids.has(item.matched.pid)) continue;
-    if (item.ppid && matchedPidProvider.get(item.ppid) === item.matched.provider) {
-      // Skip child wrapper process of an already-tracked AI CLI parent
+    if (tree && tree.size > 0) {
+      const { terminal, childOfSameAi } = classifyByAncestry(
+        item.matched.pid,
+        item.matched.provider,
+        tree,
+        matchedPidProvider
+      );
+      // Aynı AI'nın alt süreci (ör. claude.exe -> claude.exe) ayrı pencere değildir
+      if (childOfSameAi) continue;
+      item.matched.terminal = terminal;
+    } else if (item.ppid && matchedPidProvider.get(item.ppid) === item.matched.provider) {
       continue;
     }
     seenPids.add(item.matched.pid);
@@ -318,6 +368,14 @@ export class LiveProcessScanner {
         });
       } else {
         existing.lastSeenAt = now;
+        if (item.startedAt && existing.startedAt !== item.startedAt) {
+          existing.startedAt = item.startedAt;
+          changed = true;
+        }
+        if (item.terminal !== undefined && existing.terminal !== item.terminal) {
+          existing.terminal = item.terminal;
+          changed = true;
+        }
         if (!existing.active) {
           existing.active = true;
           changed = true;

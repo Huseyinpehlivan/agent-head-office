@@ -4,7 +4,13 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Camera, Compass, Eye, Focus, Sparkles, Zap } from 'lucide-react';
 import type { AgentNode, AgentRole, CharacterType, LiveQuotaSnapshot, SessionState, ToolExecutionNode } from '@shared/types';
 import { describeToolAction, type Locale, t } from '../i18n';
-import type { OfficeSettings } from '../types/officeSettings';
+import {
+  getDeskName,
+  LEAD_DESK_KEYS,
+  SECTION_COLOR_PALETTE,
+  teamDeskKey,
+  type OfficeSettings,
+} from '../types/officeSettings';
 import { formatDuration, getProviderMeta, getToolAccent } from '../utils/format';
 import {
   createRugTexture,
@@ -29,6 +35,8 @@ interface Props {
   onSelect: (item: SelectedItem) => void;
   locale: Locale;
   settings: OfficeSettings;
+  /** Masa adı değiştirildiğinde (3D ofiste masaya tıklayınca) */
+  onRenameDesk?: (key: string, name: string) => void;
 }
 
 type CameraMode = 'isometric' | 'top' | 'focus';
@@ -45,7 +53,17 @@ interface DeskSlot {
   lampShadeMat: THREE.MeshStandardMaterial;
   lastPaintKey: string;
   roleTitle: AgentRole | null;
+  /** Masanın ait olduğu ofis bölümü: patron, direktör, genel müdür veya ajan ekibi */
+  zone: DeskZone;
+  /** Masa adı anahtarı (ayarlar.deskNames içinde) */
+  nameKey: string;
+  plateCanvas: HTMLCanvasElement;
+  plateTex: THREE.CanvasTexture;
+  /** Tıklanınca masa yeniden adlandırma açan nesneler */
+  pickables: THREE.Object3D[];
 }
+
+type DeskZone = 'patron' | 'gm' | 'pod';
 
 interface CharacterRig {
   root: THREE.Group;
@@ -123,6 +141,11 @@ const LOUNGE_SPOTS = [
   new THREE.Vector3(-4.2, 0, 4.8),
   new THREE.Vector3(-7.0, 0, 4.3),
 ];
+
+/** Patron ve Ekip Müdürleri (açık CMD ajanları) iş bitince de koltuklarında kalır */
+function staysSeated(agent: AgentNode): boolean {
+  return agent.role === 'main' || agent.roleTitle === 'manager';
+}
 
 function lerpAngle(current: number, target: number, alpha: number): number {
   let diff = ((target - current + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -202,19 +225,21 @@ function buildRealisticWorkstation(
   z: number,
   rotationY: number,
   roleTitle: AgentRole | null,
-  id: string
+  id: string,
+  zone: DeskZone = 'pod'
 ): { group: THREE.Group; slot: DeskSlot } {
   const group = new THREE.Group();
   group.position.set(x, 0, z);
   group.rotation.y = rotationY;
 
-  // Rol bazlı masa boyutu: Direktör > Genel Müdür > Müdür/Ajan/Alt Ajan
-  const isDirector = roleTitle === 'director';
-  const isGM = roleTitle === 'generalManager';
-  const isLead = isDirector || isGM;
+  // Rol bazlı masa boyutu: Patron = Direktör > Genel Müdür > Ajan adası masaları
+  const isBoss = zone === 'patron';
+  const isGM = zone === 'gm';
+  const isManagerSeat = roleTitle === 'manager';
+  const isLead = isBoss || isGM;
 
-  const deskW = isDirector ? 4.2 : isGM ? 3.4 : 2.35;
-  const deskD = isDirector ? 1.8 : isGM ? 1.5 : 1.15;
+  const deskW = isLead ? 3.6 : 2.3;
+  const deskD = isLead ? 1.6 : 1.1;
   const deskH = 0.78;
 
   const walnutMat = new THREE.MeshStandardMaterial({
@@ -334,7 +359,7 @@ function buildRealisticWorkstation(
   // Ceramic Coffee Mug + Notebook
   const mug = new THREE.Mesh(
     new THREE.CylinderGeometry(0.052, 0.048, 0.115, 16),
-    new THREE.MeshStandardMaterial({ color: isLead ? '#f59e0b' : '#f8fafc', roughness: 0.22 })
+    new THREE.MeshStandardMaterial({ color: isLead || isManagerSeat ? '#f59e0b' : '#f8fafc', roughness: 0.22 })
   );
   mug.position.set(-deskW / 2 + 0.3, deskH + 0.095, 0.15);
   mug.castShadow = true;
@@ -372,7 +397,7 @@ function buildRealisticWorkstation(
   chairGroup.position.set(0, 0, deskD / 2 + 0.46);
 
   const chairFabric = new THREE.MeshStandardMaterial({
-    color: isLead ? '#1e1b4b' : '#1e293b',
+    color: isLead || isManagerSeat ? '#1e1b4b' : '#1e293b',
     roughness: 0.78,
   });
   const seat = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.075, 0.52), chairFabric);
@@ -413,29 +438,30 @@ function buildRealisticWorkstation(
   }
   group.add(chairGroup);
 
-  // Rol tabelası (nameplate) — Direktör ve Genel Müdür masaları üzerinde görünür
-  if (isLead) {
-    const npCanvas = document.createElement('canvas');
-    npCanvas.width = 256;
-    npCanvas.height = 64;
-    const npCtx = npCanvas.getContext('2d')!;
-    npCtx.fillStyle = '#0f172a';
-    npCtx.fillRect(0, 0, 256, 64);
-    npCtx.fillStyle = isDirector ? '#f59e0b' : '#22d3ee';
-    npCtx.font = 'bold 22px "JetBrains Mono", monospace';
-    npCtx.textAlign = 'center';
-    npCtx.textBaseline = 'middle';
-    npCtx.fillText(isDirector ? 'DIREKTÖR' : 'GENEL MÜDÜR', 128, 32);
-    const npTex = new THREE.CanvasTexture(npCanvas);
-    const nameplate = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.7, 0.42),
-      new THREE.MeshStandardMaterial({ map: npTex, transparent: true })
-    );
-    nameplate.position.set(0, deskH + 0.35, -deskD / 2 - 0.015);
-    nameplate.rotation.y = Math.PI;
-    nameplate.castShadow = true;
-    group.add(nameplate);
-  }
+  // Masa adı tabelası — tüm masalarda iki yüzlü masaüstü tabela; yönetici masalarında ayrıca ön panel.
+  // İçerik applyLayoutSettings() ile ayarlardaki masa adından çizilir; tıklanınca yeniden adlandırılır.
+  const plateCanvas = document.createElement('canvas');
+  plateCanvas.width = 512;
+  plateCanvas.height = 112;
+  const plateTex = new THREE.CanvasTexture(plateCanvas);
+  plateTex.colorSpace = THREE.SRGBColorSpace;
+  plateTex.anisotropy = 4;
+  const plateMat = new THREE.MeshBasicMaterial({ map: plateTex, transparent: true, toneMapped: false });
+  const pickables: THREE.Object3D[] = [top];
+
+  const tent = new THREE.Group();
+  const tentW = isLead ? 1.15 : 0.98;
+  const tentH = tentW * (112 / 512);
+  const tentFront = new THREE.Mesh(new THREE.PlaneGeometry(tentW, tentH), plateMat);
+  const tentBack = new THREE.Mesh(new THREE.PlaneGeometry(tentW, tentH), plateMat);
+  tentBack.rotation.y = Math.PI;
+  tent.add(tentFront, tentBack);
+  tent.position.set(-deskW / 2 + tentW / 2 + 0.12, deskH + 0.04 + tentH / 2, deskD / 2 - 0.12);
+  tentFront.userData = { deskId: id };
+  tentBack.userData = { deskId: id };
+  group.add(tent);
+  pickables.push(tentFront, tentBack);
+
 
   // Subtle ambient floor status halo
   const statusRing = new THREE.Mesh(
@@ -468,8 +494,40 @@ function buildRealisticWorkstation(
       lampShadeMat,
       lastPaintKey: '',
       roleTitle,
+      zone,
+      nameKey: id,
+      plateCanvas,
+      plateTex,
+      pickables,
     },
   };
+}
+
+/** Masa adı tabelasını çizer */
+function paintDeskPlate(slot: DeskSlot, name: string, color: string): void {
+  const c = slot.plateCanvas;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, c.width, c.height);
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.92)';
+  ctx.beginPath();
+  ctx.roundRect(4, 4, c.width - 8, c.height - 8, 22);
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.fillRect(22, 26, 10, c.height - 52);
+  ctx.fillStyle = '#f8fafc';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  let size = 50;
+  ctx.font = `bold ${size}px "Segoe UI", sans-serif`;
+  while (ctx.measureText(name).width > c.width - 80 && size > 22) {
+    size -= 2;
+    ctx.font = `bold ${size}px "Segoe UI", sans-serif`;
+  }
+  ctx.fillText(name, 50, c.height / 2 + 2);
+  slot.plateTex.needsUpdate = true;
 }
 
 function buildRealisticHuman(
@@ -485,9 +543,9 @@ function buildRealisticHuman(
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  const isDirector = roleTitle === 'director';
+  const isManager = roleTitle === 'manager';
   const isGM = roleTitle === 'generalManager';
-  const isLead = isDirector || isGM;
+  const isLead = isManager || isGM;
   const isFemale = characterType === 'female';
 
   const shirtMat = new THREE.MeshStandardMaterial({ color: palette.shirt, roughness: 0.65 });
@@ -549,7 +607,7 @@ function buildRealisticHuman(
     head.add(eye);
   }
 
-  // Glasses for Director / GM, Studio Headphones for regular agents
+  // Ekip Müdürü / Genel Müdür gözlüklü, ajanlar kulaklıklı
   // Female characters get a hair accessory instead of headphones
   if (isLead) {
     const frameMat = new THREE.MeshStandardMaterial({ color: '#0f172a', metalness: 0.7, roughness: 0.25 });
@@ -561,8 +619,8 @@ function buildRealisticHuman(
     const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.01, 0.01), frameMat);
     bridge.position.set(0, 0.022, -0.178);
     head.add(bridge);
-    // Director pin on left lapel
-    if (isDirector) {
+    // Ekip Müdürü rozeti (sol yaka)
+    if (isManager) {
       const pin = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 10), new THREE.MeshStandardMaterial({ color: '#fbbf24', metalness: 0.8, roughness: 0.2 }));
       pin.position.set(-0.12, 1.16, 0.02);
       bodyGroup.add(pin);
@@ -786,6 +844,7 @@ export const Office3DScene: React.FC<Props> = ({
   onSelect,
   locale,
   settings,
+  onRenameDesk,
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const bubbleRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -797,6 +856,15 @@ export const Office3DScene: React.FC<Props> = ({
   const sessionRef = useRef<SessionState>(session);
   const settingsRef = useRef<OfficeSettings>(settings);
   const onSelectRef = useRef(onSelect);
+  const onRenameDeskRef = useRef(onRenameDesk);
+  onRenameDeskRef.current = onRenameDesk;
+  const layoutApplyRef = useRef<(() => void) | null>(null);
+  const [renameTarget, setRenameTarget] = useState<{ key: string; value: string; x: number; y: number } | null>(null);
+
+  // Bölüm / masa adı ayarları değişince 3D tabelaları yeniden çiz
+  useEffect(() => {
+    layoutApplyRef.current?.();
+  }, [settings.teamSections, settings.deskNames, settings.mgmtSectionName]);
   const knownAgentIdsRef = useRef<Set<string>>(new Set());
 
   sessionRef.current = session;
@@ -994,8 +1062,8 @@ export const Office3DScene: React.FC<Props> = ({
       map: createRugTexture(initLight),
       roughness: 0.94,
     });
-    const execRug = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.02, 3.8), rugMat);
-    execRug.position.set(0, 0.01, -3.5);
+    const execRug = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.02, 3.3), rugMat);
+    execRug.position.set(0, 0.01, -4.95);
     execRug.receiveShadow = true;
     scene.add(execRug);
 
@@ -1029,8 +1097,8 @@ export const Office3DScene: React.FC<Props> = ({
     trimLeft.position.set(-8.94, 0.07, 0);
     scene.add(trimLeft);
 
-    // Panoramic City-View Glass Window on Left Wall (front section)
-    const skyMat = new THREE.MeshBasicMaterial({ map: createSkylineWindowTexture(initLight) });
+    // Panoramik deniz + güneş manzaralı cam pencere (sol duvar, ön bölüm)
+    const skyMat = new THREE.MeshBasicMaterial({ map: createSkylineWindowTexture(initLight), toneMapped: false });
     const skyBackdrop = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 2.55), skyMat);
     skyBackdrop.rotation.y = Math.PI / 2;
     skyBackdrop.position.set(-8.92, 2.35, 2.4);
@@ -1071,10 +1139,11 @@ export const Office3DScene: React.FC<Props> = ({
     // Suspended Ceiling Linear LED Pendant Lights
     const pendantMats: THREE.MeshStandardMaterial[] = [];
     for (const [px, pz] of [
-      [0, -3.9],
-      [-2.0, -0.3],
-      [2.6, -0.3],
-      [1.8, 3.4],
+      [-1.9, -4.6],
+      [1.9, -4.6],
+      [6.3, -2.4],
+      [-0.9, 2.5],
+      [5.0, 2.5],
     ]) {
       const housing = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.07, 0.18), mullionMat);
       housing.position.set(px, 4.3, pz);
@@ -1280,18 +1349,11 @@ export const Office3DScene: React.FC<Props> = ({
     holoOrb.position.set(0, 2.3, -4.15);
     scene.add(holoOrb);
 
-    // Build Initial Workstations + Dynamic Auto-Expansion Engine for unlimited agents!
-    // Masa 0: Direktör (ön merkezi, en büyük), Masa 1: Genel Müdür (yanında), diğerleri normal ajanlar
-    const deskConfigs = [
-      { x: 0, z: -4.15, rot: 0, roleTitle: 'director' as AgentRole | null, id: 'desk-director' },
-      { x: -3.9, z: -0.5, rot: 0.1, roleTitle: 'generalManager' as AgentRole | null, id: 'desk-gm' },
-      { x: 0.3, z: -0.15, rot: 0, roleTitle: null, id: 'desk-2' },
-      { x: 4.5, z: -0.5, rot: -0.1, roleTitle: null, id: 'desk-3' },
-      { x: -0.2, z: 3.45, rot: 0, roleTitle: null, id: 'desk-4' },
-      { x: 4.2, z: 3.45, rot: -0.08, roleTitle: null, id: 'desk-5' },
-      { x: 7.3, z: 1.5, rot: -Math.PI / 2, roleTitle: null, id: 'desk-6' },
-    ];
-
+    // ─── Ofis Yerleşimi: 4 net bölüm ───
+    // Bölüm 1 · Yönetim      → Patron ve Direktör masaları YAN YANA (arka duvar önünde, odaya bakar)
+    // Bölüm 2 · Genel Müdürlük → sağ arka köşe
+    // Bölüm 3 / 4 · Ajan Adaları → 4'er masalık birleşik adalar (toplam 8 masa)
+    // Kapasite dolunca öne doğru yeni bir sıra (2 ada = 8 masa) otomatik açılır.
     const desks: DeskSlot[] = [];
     const lampShadeMats: THREE.MeshStandardMaterial[] = [];
     let currentExtraRows = 0;
@@ -1302,51 +1364,319 @@ export const Office3DScene: React.FC<Props> = ({
       rot: number;
       roleTitle: AgentRole | null;
       id: string;
+      zone: DeskZone;
     }) => {
-      const { group, slot } = buildRealisticWorkstation(cfg.x, cfg.z, cfg.rot, cfg.roleTitle, cfg.id);
+      const { group, slot } = buildRealisticWorkstation(cfg.x, cfg.z, cfg.rot, cfg.roleTitle, cfg.id, cfg.zone);
       slot.lampShadeMat.emissiveIntensity = settingsRef.current.theme === 'light' ? 0.25 : 0.85;
       scene.add(group);
       desks.push(slot);
       lampShadeMats.push(slot.lampShadeMat);
     };
 
-    deskConfigs.forEach(addWorkstationToScene);
+    // Zemin bölge çerçevesi (yarı saydam renkli alan + ince kenar çizgisi)
+    const addZoneFloor = (cx: number, cz: number, w: number, d: number, color: string) => {
+      const tileMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.06, depthWrite: false });
+      const tile = new THREE.Mesh(new THREE.PlaneGeometry(w, d), tileMat);
+      tile.rotation.x = -Math.PI / 2;
+      tile.position.set(cx, 0.024, cz);
+      scene.add(tile);
+      const edgeMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6, depthWrite: false });
+      const t = 0.05;
+      const edges: Array<[number, number, number, number]> = [
+        [cx, cz - d / 2, w, t],
+        [cx, cz + d / 2, w, t],
+        [cx - w / 2, cz, t, d],
+        [cx + w / 2, cz, t, d],
+      ];
+      for (const [ex, ez, ew, ed] of edges) {
+        const strip = new THREE.Mesh(new THREE.PlaneGeometry(ew, ed), edgeMat);
+        strip.rotation.x = -Math.PI / 2;
+        strip.position.set(ex, 0.028, ez);
+        scene.add(strip);
+      }
+      return { tileMat, edgeMat };
+    };
 
-    // Dynamically expand the 3D Office floor, left wall, lighting, and desk rows whenever agents exceed capacity!
-    const ensureOfficeCapacity = (agentCount: number) => {
-      while (desks.length < agentCount) {
+    // Zemine yatırılmış, ışıktan etkilenmeyen okunaklı bölüm etiketi
+    const paintFloorLabel = (
+      canvas: HTMLCanvasElement,
+      tex: THREE.CanvasTexture,
+      title: string,
+      sub: string,
+      color: string
+    ) => {
+      const ctx = canvas.getContext('2d')!;
+      ctx.clearRect(0, 0, 1024, 190);
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
+      ctx.beginPath();
+      ctx.roundRect(6, 6, 1012, 178, 36);
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(80, 95, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f8fafc';
+      let size = 64;
+      ctx.font = `bold ${size}px "Segoe UI", "JetBrains Mono", sans-serif`;
+      while (ctx.measureText(title).width > 860 && size > 30) {
+        size -= 2;
+        ctx.font = `bold ${size}px "Segoe UI", "JetBrains Mono", sans-serif`;
+      }
+      ctx.fillText(title, 130, 72);
+      ctx.fillStyle = color;
+      ctx.font = '600 38px "Segoe UI", "JetBrains Mono", sans-serif';
+      ctx.fillText(sub, 132, 138);
+      tex.needsUpdate = true;
+    };
+
+    const addFloorLabel = (x: number, z: number, title: string, sub: string, color: string, width = 3.8) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 190;
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      const label = new THREE.Mesh(
+        new THREE.PlaneGeometry(width, width * (190 / 1024)),
+        new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false })
+      );
+      label.rotation.x = -Math.PI / 2;
+      label.position.set(x, 0.035, z);
+      scene.add(label);
+      paintFloorLabel(canvas, tex, title, sub, color);
+      return { canvas, tex };
+    };
+
+    // Alçak cam bölme (bölümleri görsel olarak ayırır, görüşü kapatmaz)
+    const partitionGlassMat = new THREE.MeshStandardMaterial({
+      color: '#bae6fd',
+      transparent: true,
+      opacity: 0.14,
+      roughness: 0.05,
+      metalness: 0.2,
+      depthWrite: false,
+    });
+    const addGlassPartition = (x1: number, x2: number, z: number, accent: string, h = 1.05) => {
+      const len = x2 - x1;
+      const cx = (x1 + x2) / 2;
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(len, h, 0.04), partitionGlassMat);
+      glass.position.set(cx, h / 2, z);
+      scene.add(glass);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(len + 0.04, 0.05, 0.08), mullionMat);
+      rail.position.set(cx, h, z);
+      scene.add(rail);
+      const glow = new THREE.Mesh(
+        new THREE.BoxGeometry(len, 0.025, 0.05),
+        new THREE.MeshBasicMaterial({ color: accent, toneMapped: false })
+      );
+      glow.position.set(cx, 0.06, z);
+      scene.add(glow);
+    };
+
+    // Adalar arası bitkili saksı ayırıcı
+    const addPlanterDivider = (x: number, z: number, length = 3.6) => {
+      const box = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 0.46, length),
+        new THREE.MeshStandardMaterial({ color: '#6b462c', roughness: 0.6 })
+      );
+      box.position.set(x, 0.23, z);
+      box.castShadow = true;
+      scene.add(box);
+      const leafMat = new THREE.MeshStandardMaterial({ color: '#15803d', roughness: 0.8 });
+      const count = Math.max(3, Math.round(length / 0.75));
+      for (let i = 0; i < count; i++) {
+        const bush = new THREE.Mesh(new THREE.SphereGeometry(0.27, 10, 8), leafMat);
+        bush.position.set(x, 0.62, z - length / 2 + 0.4 + (i * (length - 0.8)) / Math.max(1, count - 1));
+        bush.castShadow = true;
+        scene.add(bush);
+      }
+    };
+
+    const addPendant = (px: number, pz: number, len = 2.6) => {
+      const housing = new THREE.Mesh(new THREE.BoxGeometry(len, 0.07, 0.18), mullionMat);
+      housing.position.set(px, 4.3, pz);
+      scene.add(housing);
+      const diffuserMat = new THREE.MeshStandardMaterial({
+        color: '#f8fafc',
+        emissive: '#fef9c3',
+        emissiveIntensity: settingsRef.current.theme === 'light' ? 0.45 : 1.2,
+      });
+      pendantMats.push(diffuserMat);
+      const diffuser = new THREE.Mesh(new THREE.BoxGeometry(len - 0.1, 0.03, 0.14), diffuserMat);
+      diffuser.position.set(px, 4.25, pz);
+      scene.add(diffuser);
+    };
+
+    // ── Bölüm 1 · Yönetim: Patron + Genel Müdür yan yana ──
+    addWorkstationToScene({ x: -1.9, z: -4.6, rot: Math.PI, roleTitle: null, id: LEAD_DESK_KEYS.patron, zone: 'patron' });
+    addWorkstationToScene({ x: 1.9, z: -4.6, rot: Math.PI, roleTitle: 'generalManager', id: LEAD_DESK_KEYS.gm, zone: 'gm' });
+    addZoneFloor(0, -4.95, 8.2, 3.6, '#f59e0b');
+    addGlassPartition(-4.1, -0.9, -2.95, '#f59e0b');
+    addGlassPartition(0.9, 4.1, -2.95, '#f59e0b');
+    const mgmtLabel = addFloorLabel(0, -2.35, 'Yönetim', 'Patron + Genel Müdür', '#f59e0b', 5.4);
+
+    // ── Toplantı Alanı (sağ arka köşe): yuvarlak masa + 5 sandalye ──
+    {
+      const meetX = 6.4;
+      const meetZ = -2.5;
+      const tableTop = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.05, 1.05, 0.07, 40),
+        new THREE.MeshStandardMaterial({ color: '#6b462c', roughness: 0.4, metalness: 0.08 })
+      );
+      tableTop.position.set(meetX, 0.76, meetZ);
+      tableTop.castShadow = true;
+      tableTop.receiveShadow = true;
+      scene.add(tableTop);
+      const pedestal = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.12, 0.38, 0.74, 20),
+        new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.7, roughness: 0.3 })
+      );
+      pedestal.position.set(meetX, 0.37, meetZ);
+      scene.add(pedestal);
+      const chairMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.8 });
+      for (let i = 0; i < 5; i++) {
+        const ang = (i / 5) * Math.PI * 2 + 0.3;
+        const cx = meetX + Math.cos(ang) * 1.45;
+        const cz = meetZ + Math.sin(ang) * 1.45;
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.07, 0.48), chairMat);
+        seat.position.set(cx, 0.46, cz);
+        seat.rotation.y = -ang + Math.PI / 2;
+        scene.add(seat);
+        const back = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.5, 0.06), chairMat);
+        back.position.set(meetX + Math.cos(ang) * 1.7, 0.74, meetZ + Math.sin(ang) * 1.7);
+        back.rotation.y = -ang + Math.PI / 2;
+        scene.add(back);
+        const leg = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.03, 0.03, 0.44, 8),
+          new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.8 })
+        );
+        leg.position.set(cx, 0.22, cz);
+        scene.add(leg);
+      }
+      // Masa üstü holografik görev panosu
+      const boardMat = new THREE.MeshBasicMaterial({ color: '#22d3ee', transparent: true, opacity: 0.18, side: THREE.DoubleSide });
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.6), boardMat);
+      board.position.set(meetX, 1.35, meetZ);
+      board.rotation.y = Math.PI / 4;
+      scene.add(board);
+      addZoneFloor(meetX, meetZ, 3.8, 3.4, '#22d3ee');
+      addFloorLabel(meetX, -0.45, locale === 'en' ? 'Meeting Area' : 'Toplantı Alanı', locale === 'en' ? 'Team syncs' : 'Ekip toplantıları', '#22d3ee', 4.0);
+    }
+
+    // ── Ajan Adaları: 4 masa birleşik (2 karşılıklı x 2 yan yana) ──
+    interface PodSlot {
+      label: { canvas: HTMLCanvasElement; tex: THREE.CanvasTexture };
+      tileMat: THREE.MeshBasicMaterial;
+      edgeMat: THREE.MeshBasicMaterial;
+      stripMat: THREE.MeshBasicMaterial;
+      deskIdxs: number[];
+    }
+    const podSlots: PodSlot[] = [];
+    let podCount = 0;
+    const addPod = (cx: number, cz: number) => {
+      const podNo = podCount++;
+      const color = SECTION_COLOR_PALETTE[podNo % SECTION_COLOR_PALETTE.length];
+      const firstDesk = desks.length;
+      const offsets: Array<[number, number, number]> = [
+        [-1.175, 0.55, 0],
+        [1.175, 0.55, 0],
+        [-1.175, -0.55, Math.PI],
+        [1.175, -0.55, Math.PI],
+      ];
+      offsets.forEach(([dx, dz, rot], i) =>
+        addWorkstationToScene({
+          x: cx + dx,
+          z: cz + dz,
+          rot,
+          roleTitle: i === 0 ? 'manager' : null,
+          id: `desk-pod${podNo}-${i}`,
+          zone: 'pod',
+        })
+      );
+      // Ada ortasında buzlu cam ara bölme + renkli üst şerit
+      const divider = new THREE.Mesh(new THREE.BoxGeometry(4.66, 0.46, 0.035), partitionGlassMat);
+      divider.position.set(cx, 1.05, cz);
+      scene.add(divider);
+      const stripMat = new THREE.MeshBasicMaterial({ color, toneMapped: false });
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(4.66, 0.03, 0.05), stripMat);
+      strip.position.set(cx, 1.29, cz);
+      scene.add(strip);
+      const { tileMat, edgeMat } = addZoneFloor(cx, cz, 5.3, 4.5, color);
+      const label = addFloorLabel(cx, cz + 2.6, `Ajan Ekibi ${podNo + 1}`, '4 masa', color, 4.4);
+      podSlots.push({
+        label,
+        tileMat,
+        edgeMat,
+        stripMat,
+        deskIdxs: [firstDesk, firstDesk + 1, firstDesk + 2, firstDesk + 3],
+      });
+    };
+
+    // Ayarlardaki bölüm adlarını / renklerini / sırasını ve masa adlarını sahneye uygular (WebGL yeniden kurulmadan)
+    const applyLayoutSettings = () => {
+      const st = settingsRef.current;
+      paintFloorLabel(mgmtLabel.canvas, mgmtLabel.tex, st.mgmtSectionName || 'Yönetim', 'Patron + Genel Müdür', '#f59e0b');
+      for (const d of desks) {
+        if (d.zone === 'patron' || d.zone === 'gm') {
+          d.nameKey = d.id;
+          paintDeskPlate(d, getDeskName(st, d.id), '#f59e0b');
+        }
+      }
+      podSlots.forEach((slot, k) => {
+        const sec = st.teamSections[k] ?? {
+          id: `team-extra-${k + 1}`,
+          name: `Ajan Ekibi ${k + 1}`,
+          color: SECTION_COLOR_PALETTE[k % SECTION_COLOR_PALETTE.length],
+        };
+        slot.tileMat.color.set(sec.color);
+        slot.edgeMat.color.set(sec.color);
+        slot.stripMat.color.set(sec.color);
+        const deskNamesList = slot.deskIdxs.map((di, n) => getDeskName(st, teamDeskKey(sec.id, n + 1), k));
+        paintFloorLabel(
+          slot.label.canvas,
+          slot.label.tex,
+          sec.name,
+          `${deskNamesList[0]} · ${deskNamesList.length - 1} masa`,
+          sec.color
+        );
+        slot.deskIdxs.forEach((di, n) => {
+          const d = desks[di];
+          if (!d) return;
+          d.nameKey = teamDeskKey(sec.id, n + 1);
+          paintDeskPlate(d, deskNamesList[n], sec.color);
+        });
+      });
+    };
+    layoutApplyRef.current = applyLayoutSettings;
+
+    const POD_ROW_STEP = 5.4;
+    const POD_COLUMNS = [-0.9, 5.0];
+    POD_COLUMNS.forEach((cx) => addPod(cx, 2.5));
+    addPlanterDivider(2.05, 2.5);
+    applyLayoutSettings();
+
+    const podDeskCount = () => desks.filter((d) => d.zone === 'pod').length;
+
+    // Ajan sayısı ada kapasitesini aşınca öne doğru yeni bir sıra (2 ada = 8 masa) aç
+    const ensureOfficeCapacity = (podNeeded: number) => {
+      while (podDeskCount() < podNeeded) {
         currentExtraRows += 1;
-        const rowZ = 3.45 + currentExtraRows * 3.85;
-        const rowCols = [-3.9, 0.3, 4.5];
-        rowCols.forEach((colX, cIdx) => {
-          addWorkstationToScene({
-            x: colX,
-            z: rowZ,
-            rot: cIdx === 0 ? 0.08 : cIdx === 2 ? -0.08 : 0,
-            roleTitle: null,
-            id: `desk-exp-${currentExtraRows}-${cIdx}`,
-          });
+        const rowZ = 2.5 + currentExtraRows * POD_ROW_STEP;
+        POD_COLUMNS.forEach((cx) => {
+          addPod(cx, rowZ);
+          addPendant(cx, rowZ);
         });
-
-        // Add overhead ceiling LED pendant light bar for the newly expanded bay
-        const housing = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.07, 0.18), mullionMat);
-        housing.position.set(0.3, 4.3, rowZ);
-        scene.add(housing);
-        const diffuserMat = new THREE.MeshStandardMaterial({
-          color: '#f8fafc',
-          emissive: '#fef9c3',
-          emissiveIntensity: settingsRef.current.theme === 'light' ? 0.45 : 1.2,
-        });
-        pendantMats.push(diffuserMat);
-        const diffuser = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.03, 0.14), diffuserMat);
-        diffuser.position.set(0.3, 4.25, rowZ);
-        scene.add(diffuser);
-
-        // Add an extra corner ficus plant along the new wing
+        addPlanterDivider(2.05, rowZ);
         scene.add(buildFicusTree(8.1, rowZ + 1.2));
+        applyLayoutSettings();
 
-        // Expand floor, slab, left wall, and baseboard seamlessly forward (+Z)
-        const nextDepth = BASE_DEPTH + currentExtraRows * 3.85;
+        // Zemin, döşeme, sol duvar ve süpürgelik öne (+Z) doğru uzar
+        const nextDepth = BASE_DEPTH + currentExtraRows * POD_ROW_STEP;
         const scaleZ = nextDepth / BASE_DEPTH;
         const centerZ = BACK_WALL_Z + nextDepth / 2;
 
@@ -1398,6 +1728,64 @@ export const Office3DScene: React.FC<Props> = ({
     };
 
     const rigs = new Map<string, CharacterRig>();
+    const bubbleQueue: Array<{ el: HTMLButtonElement; sx: number; sy: number; prio: number; depth: number }> = [];
+
+    // Müdür → ekip üyesi bağlantı çizgileri (kavisli, ekip renginde)
+    const LINK_SEGMENTS = 24;
+    const teamLinks = new Map<string, { line: THREE.Line; mat: THREE.LineBasicMaterial }>();
+    const linkFrom = new THREE.Vector3();
+    const linkTo = new THREE.Vector3();
+    const updateTeamLinks = (agentsById: Record<string, AgentNode>, elapsed: number) => {
+      const alive = new Set<string>();
+      for (const [memberId, rig] of rigs.entries()) {
+        const member = agentsById[memberId];
+        if (!member?.managerId) continue;
+        const mgrRig = rigs.get(member.managerId);
+        if (!mgrRig) continue;
+        alive.add(memberId);
+        let link = teamLinks.get(memberId);
+        if (!link) {
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((LINK_SEGMENTS + 1) * 3), 3));
+          const mat = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.75, depthWrite: false, toneMapped: false });
+          const line = new THREE.Line(geo, mat);
+          line.frustumCulled = false;
+          scene.add(line);
+          link = { line, mat };
+          teamLinks.set(memberId, link);
+        }
+        link.mat.color.set(member.teamColor ?? '#34d399');
+        const working = member.status === 'running';
+        const onBreak = rig.state === 'resting' || rig.state === 'walking_to_lounge';
+        link.mat.opacity = working
+          ? 0.6 + Math.sin(elapsed * 4 + member.startedAt) * 0.3
+          : onBreak
+            ? 0.08
+            : 0.3;
+        linkFrom.set(mgrRig.position.x, 1.75, mgrRig.position.z);
+        linkTo.set(rig.position.x, 1.75, rig.position.z);
+        const lift = 0.5 + linkFrom.distanceTo(linkTo) * 0.12;
+        const pos = link.line.geometry.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i <= LINK_SEGMENTS; i++) {
+          const tt = i / LINK_SEGMENTS;
+          pos.setXYZ(
+            i,
+            linkFrom.x + (linkTo.x - linkFrom.x) * tt,
+            linkFrom.y + (linkTo.y - linkFrom.y) * tt + Math.sin(tt * Math.PI) * lift,
+            linkFrom.z + (linkTo.z - linkFrom.z) * tt
+          );
+        }
+        pos.needsUpdate = true;
+      }
+      for (const [id, link] of teamLinks.entries()) {
+        if (!alive.has(id)) {
+          scene.remove(link.line);
+          link.line.geometry.dispose();
+          link.mat.dispose();
+          teamLinks.delete(id);
+        }
+      }
+    };
     const packets: EnergyPacket[] = [];
     const packetGeo = new THREE.SphereGeometry(0.1, 10, 10);
 
@@ -1438,6 +1826,24 @@ export const Office3DScene: React.FC<Props> = ({
           obj = obj.parent;
         }
       }
+
+      // Masaya / masa tabelasına tıklandı → masa adı düzenleme penceresi
+      const deskHits = raycaster.intersectObjects(desks.flatMap((d) => d.pickables), false);
+      if (deskHits.length > 0) {
+        const deskId = deskHits[0].object.userData?.deskId as string | undefined;
+        const desk = desks.find((d) => d.id === deskId);
+        if (desk && onRenameDeskRef.current) {
+          const cRect = container.getBoundingClientRect();
+          setRenameTarget({
+            key: desk.nameKey,
+            value: getDeskName(settingsRef.current, desk.nameKey),
+            x: Math.min(e.clientX - cRect.left, cRect.width - 290),
+            y: Math.min(e.clientY - cRect.top, cRect.height - 140),
+          });
+        }
+      } else {
+        setRenameTarget(null);
+      }
     };
 
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
@@ -1477,14 +1883,72 @@ export const Office3DScene: React.FC<Props> = ({
     const syncAgentsToRigs = (elapsed: number) => {
       const curSession = sessionRef.current;
       const ordered = Object.values(curSession.agents).sort((a, b) => {
-        const roleOrder: Record<string, number> = { director: 0, generalManager: 1, manager: 2, agent: 3, subagent: 4 };
+        // Patron (unified:main) her zaman ilk sırada
+        if (a.id === 'unified:main' && b.id !== 'unified:main') return -1;
+        if (b.id === 'unified:main' && a.id !== 'unified:main') return 1;
+        const roleOrder: Record<string, number> = { generalManager: 1, manager: 2, agent: 3, subagent: 4 };
         const ra = roleOrder[a.roleTitle ?? 'agent'] ?? 3;
         const rb = roleOrder[b.roleTitle ?? 'agent'] ?? 3;
         if (ra !== rb) return ra - rb;
         return a.startedAt - b.startedAt;
       });
       const activeIds = new Set(ordered.map((a) => a.id));
-      ensureOfficeCapacity(ordered.length);
+
+      // Masa ataması (Patron → Müdür → Ajan):
+      //  • Patron → patron masası, Genel Müdür rolü → yanındaki masa
+      //  • Her CMD ajanı (Ekip Müdürü) → k. ekip adasının 1. koltuğu
+      //  • Müdürün alt ajanları → aynı adanın diğer 3 masası; taşanlar boş masalara
+      const isBossAgent = (a: AgentNode) =>
+        a.id === 'unified:main' || (a.role === 'main' && !a.parentAgentId);
+      const boss = ordered.find(isBossAgent);
+      const managers = ordered
+        .filter((a) => a !== boss && a.roleTitle === 'manager' && typeof a.teamIndex === 'number')
+        .sort((a, b) => (a.teamIndex ?? 0) - (b.teamIndex ?? 0));
+      const gm = ordered.find((a) => a !== boss && a.roleTitle === 'generalManager' && !managers.includes(a));
+      const ensurePods = (n: number) => ensureOfficeCapacity(n * 4);
+      ensurePods(Math.max(2, managers.length));
+
+      const usedDesks = new Set<number>();
+      const deskAssignment = new Map<string, number>();
+      const assign = (a: AgentNode, idx: number) => {
+        if (idx < 0 || usedDesks.has(idx)) return false;
+        usedDesks.add(idx);
+        deskAssignment.set(a.id, idx);
+        return true;
+      };
+      if (boss) assign(boss, desks.findIndex((d) => d.zone === 'patron'));
+      if (gm) assign(gm, desks.findIndex((d) => d.zone === 'gm'));
+
+      const overflow: AgentNode[] = [];
+      managers.forEach((mgr, k) => {
+        const slot = podSlots[k];
+        assign(mgr, slot.deskIdxs[0]);
+        const members = ordered.filter(
+          (a) => a !== mgr && a !== boss && a !== gm && !managers.includes(a) && a.teamIndex === mgr.teamIndex
+        );
+        members.forEach((m, n) => {
+          if (n < 3) assign(m, slot.deskIdxs[n + 1]);
+          else overflow.push(m);
+        });
+      });
+      for (const a of ordered) {
+        if (!deskAssignment.has(a.id) && a !== boss && !overflow.includes(a)) overflow.push(a);
+      }
+      // Taşan / ekipsiz ajanlar: önce müdürü olmayan adalar, sonra kalan boş masalar
+      for (const a of overflow) {
+        const freeDesk = () =>
+          podSlots
+            .map((s, k) => ({ s, k }))
+            .sort((x, y) => Number(x.k < managers.length) - Number(y.k < managers.length))
+            .flatMap(({ s }) => s.deskIdxs)
+            .find((i) => !usedDesks.has(i)) ?? -1;
+        let idx = freeDesk();
+        if (idx < 0) {
+          ensurePods(podSlots.length + 1);
+          idx = freeDesk();
+        }
+        assign(a, idx);
+      }
 
       for (const [id, rig] of rigs.entries()) {
         if (!activeIds.has(id)) {
@@ -1494,15 +1958,24 @@ export const Office3DScene: React.FC<Props> = ({
       }
 
       ordered.forEach((agent, index) => {
-        const deskIdx = index;
+        const deskIdx = deskAssignment.get(agent.id) ?? -1;
         const desk = desks[deskIdx];
         if (!desk) return;
         let rig = rigs.get(agent.id);
 
+        // Rolü değişen ajan yeni masasına yürür
+        if (rig && rig.deskIndex !== deskIdx) {
+          rig.deskIndex = deskIdx;
+          if (rig.state !== 'resting' && rig.state !== 'walking_to_lounge') {
+            rig.state = 'walking_to_desk';
+            rig.target.copy(desk.seatPosition);
+          }
+        }
+
         if (!rig) {
           rig = buildRealisticHuman(agent.id, index, agent.roleTitle ?? null, agent.characterType ?? 'neutral');
           rig.deskIndex = deskIdx;
-          if (agent.role === 'main') {
+          if (staysSeated(agent)) {
             rig.position.copy(desk.seatPosition);
             rig.target.copy(desk.seatPosition);
             rig.state = 'working';
@@ -1538,12 +2011,20 @@ export const Office3DScene: React.FC<Props> = ({
           }
         } else if (agent.status === 'failed') {
           rig.state = 'error';
+        } else if (agent.status === 'idle' && staysSeated(agent)) {
+          // CMD açık, komut bekliyor → koltuğunda otursun
+          if (rig.state === 'walking_to_lounge' || rig.state === 'working' || rig.state === 'error') {
+            rig.state = 'walking_to_desk';
+            rig.target.copy(desk.seatPosition);
+          } else if (rig.state !== 'walking_to_desk' && rig.state !== 'celebrating') {
+            rig.state = 'resting';
+          }
         } else if (agent.status === 'completed') {
           if (rig.state === 'working' || rig.state === 'error' || rig.state === 'walking_to_desk') {
             rig.state = 'celebrating';
             rig.celebrateUntil = elapsed + 2.0;
           } else if (rig.state === 'celebrating' && elapsed > rig.celebrateUntil) {
-            if (agent.role === 'main') {
+            if (staysSeated(agent)) {
               rig.state = 'resting';
             } else {
               rig.state = 'walking_to_lounge';
@@ -1707,11 +2188,15 @@ export const Office3DScene: React.FC<Props> = ({
           rig.rightArm.rotation.z = 0.22;
           rig.head.rotation.y = Math.sin(elapsed * 5.5) * 0.18;
         } else if (rig.state === 'resting') {
+          if (staysSeated(agent) && desk) {
+            rig.position.lerp(desk.seatPosition, Math.min(1, dt * 8));
+            rig.root.rotation.y = lerpAngle(rig.root.rotation.y, desk.rotationY, Math.min(1, dt * 10));
+          }
           rig.bodyGroup.position.y =
-            agent.role === 'main' ? -0.22 : Math.sin(elapsed * 2 + rig.phaseOffset) * 0.018;
+            staysSeated(agent) ? -0.22 : Math.sin(elapsed * 2 + rig.phaseOffset) * 0.018;
           rig.bodyGroup.rotation.x = 0;
-          rig.leftLeg.rotation.x = agent.role === 'main' ? Math.PI / 2.2 : 0;
-          rig.rightLeg.rotation.x = agent.role === 'main' ? Math.PI / 2.2 : 0;
+          rig.leftLeg.rotation.x = staysSeated(agent) ? Math.PI / 2.2 : 0;
+          rig.rightLeg.rotation.x = staysSeated(agent) ? Math.PI / 2.2 : 0;
           rig.leftArm.rotation.x = 0.14;
           rig.rightArm.rotation.x = 0.52 + Math.sin(elapsed * 1.4 + rig.phaseOffset) * 0.1;
           rig.leftArm.rotation.z = 0;
@@ -1726,16 +2211,53 @@ export const Office3DScene: React.FC<Props> = ({
           projVec.set(rig.position.x, rig.position.y + 2.08, rig.position.z);
           projVec.project(camera);
           const visible = projVec.z < 1 && projVec.z > -1;
-          if (visible) {
-            const sx = (projVec.x * 0.5 + 0.5) * container.clientWidth;
-            const sy = (-projVec.y * 0.5 + 0.5) * container.clientHeight;
-            bubbleEl.style.opacity = '1';
-            bubbleEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+          if (visible && bubbleEl.dataset.hidden === '1') {
+            bubbleEl.style.opacity = '0';
+            bubbleEl.style.pointerEvents = 'none';
+          } else if (visible) {
+            bubbleQueue.push({
+              el: bubbleEl,
+              sx: (projVec.x * 0.5 + 0.5) * container.clientWidth,
+              sy: (-projVec.y * 0.5 + 0.5) * container.clientHeight,
+              prio: agent.role === 'main' ? 0 : agent.roleTitle === 'manager' ? 1 : 2,
+              depth: projVec.z,
+            });
           } else {
             bubbleEl.style.opacity = '0';
+            bubbleEl.style.pointerEvents = 'none';
           }
         }
       }
+
+      // Balon çakışma önleme: öncelik (Patron > Müdür > Üye), sonra kameraya yakınlık; çakışan balon yukarı kaydırılır
+      bubbleQueue.sort((x, y) => x.prio - y.prio || x.depth - y.depth);
+      const sizes = bubbleQueue.map((b) => ({ w: b.el.offsetWidth, h: b.el.offsetHeight }));
+      const placed: Array<{ l: number; r: number; t: number; b: number }> = [];
+      bubbleQueue.forEach((b, i) => {
+        const { w, h } = sizes[i];
+        const l = b.sx - w / 2;
+        const r = b.sx + w / 2;
+        let bottom = b.sy;
+        for (let guard = 0; guard < 12; guard++) {
+          const top = bottom - h;
+          const hit = placed.find((pp) => l < pp.r - 2 && r > pp.l + 2 && top < pp.b - 1 && bottom > pp.t + 1);
+          if (!hit) break;
+          bottom = hit.t - 3;
+        }
+        // Ekip üyesi etiketi kendi ajanından çok uzağa itiliyorsa gizle (sütun halinde yığılmayı önler)
+        if (b.prio === 2 && b.sy - bottom > 46) {
+          b.el.style.opacity = '0';
+          b.el.style.pointerEvents = 'none';
+          return;
+        }
+        placed.push({ l, r, t: bottom - h, b: bottom });
+        b.el.style.opacity = '1';
+        b.el.style.pointerEvents = 'auto';
+        b.el.style.transform = `translate3d(${b.sx.toFixed(1)}px, ${bottom.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      });
+      bubbleQueue.length = 0;
+
+      updateTeamLinks(curSession.agents, elapsed);
 
       // Repaint monitor textures ONLY when state changes or an active tool is running (~2.5 FPS max)
       if (screenPaintAccum > 0.4) {
@@ -1897,13 +2419,16 @@ export const Office3DScene: React.FC<Props> = ({
             actionLine = describeToolAction(latestTool.toolName, latestTool.summary, locale);
           } else if (latestTool?.status === 'failed' || agent.status === 'failed') {
             actionLine = t(locale, 'officeError');
+          } else if (agent.status === 'idle' && agent.roleTitle === 'manager') {
+            actionLine = locale === 'tr' ? 'Komut bekliyor (CMD açık)' : 'Waiting for a command (CMD open)';
           } else if (agent.status === 'completed') {
-            actionLine =
-              agent.role === 'main' ? t(locale, 'officeDone') : t(locale, 'officeBreak');
+            actionLine = staysSeated(agent) ? t(locale, 'officeDone') : t(locale, 'officeBreak');
           }
 
           const palette = AGENT_PALETTES[idx % AGENT_PALETTES.length];
           const prov = getProviderMeta(agent.provider);
+          // Ekip üyeleri: araç çalıştırmıyor ve seçili değilse yalnızca küçük ad etiketi (balon kalabalığını önler)
+          const compact = !staysSeated(agent) && !isSelected && !isRunningTool;
 
           return (
             <button
@@ -1912,8 +2437,11 @@ export const Office3DScene: React.FC<Props> = ({
                 bubbleRefs.current[agent.id] = el;
               }}
               onClick={() => onSelect({ kind: 'agent', id: agent.id })}
+              data-hidden={compact && agent.status === 'completed' ? '1' : '0'}
               style={{ opacity: 0, willChange: 'transform' }}
-              className={`pointer-events-auto absolute top-0 left-0 max-w-[255px] rounded-xl border px-2.5 py-1.5 text-left shadow-xl backdrop-blur-md transition-colors cursor-pointer ${
+              className={`pointer-events-auto absolute top-0 left-0 max-w-[255px] rounded-xl border text-left shadow-xl backdrop-blur-md transition-colors cursor-pointer ${
+                compact ? 'px-1.5 py-0.5 opacity-80' : 'px-2.5 py-1.5'
+              } ${
                 isLight
                   ? isSelected
                     ? 'border-sky-500 bg-white/95 ring-2 ring-sky-400/35 z-30'
@@ -1951,38 +2479,57 @@ export const Office3DScene: React.FC<Props> = ({
                       isLight ? 'text-slate-900' : 'text-white'
                     }`}
                   >
-                    {agent.name}
+                    {agent.customName || agent.name}
                   </span>
+                  {!compact && agent.roleTitle === 'manager' && typeof agent.teamIndex === 'number' && (
+                    <span className="shrink-0 rounded border border-amber-400/60 bg-amber-400/15 px-1 font-mono text-[8px] font-bold text-amber-300">
+                      {agent.teamIndex + 1}. {locale === 'tr' ? 'EKİP MÜDÜRÜ' : 'TEAM LEAD'}
+                    </span>
+                  )}
+                  {!compact && (
+                    <span
+                      className={`shrink-0 rounded border px-1 py-0.2 font-mono text-[8px] font-bold uppercase ${
+                        isLight ? prov.badgeLight : prov.badgeDark
+                      }`}
+                    >
+                      {prov.label}
+                    </span>
+                  )}
+                </div>
+                {!compact && (
                   <span
-                    className={`shrink-0 rounded border px-1 py-0.2 font-mono text-[8px] font-bold uppercase ${
-                      isLight ? prov.badgeLight : prov.badgeDark
+                    className={`shrink-0 font-mono text-[9px] ${
+                      isLight ? 'text-slate-500' : 'text-slate-400'
                     }`}
                   >
-                    {prov.label}
+                    {formatDuration(elapsed)}
                   </span>
+                )}
+              </div>
+              {!compact && agent.managerName && (
+                <div className="mt-0.5 truncate text-[9.5px] font-semibold" style={{ color: agent.teamColor ?? '#34d399' }}>
+                  ↳ {locale === 'tr' ? 'Müdür' : 'Manager'}: {agent.managerName}
+                  {agent.teamName ? ` · ${agent.teamName}` : ''}
                 </div>
-                <span
-                  className={`shrink-0 font-mono text-[9px] ${
-                    isLight ? 'text-slate-500' : 'text-slate-400'
+              )}
+              {/* Molada olan ajanlarda balon kompakt (üst üste binmeyi azaltır) */}
+              {!compact && (
+                <div
+                  className={`mt-0.5 truncate font-mono text-[10px] ${
+                    isLight ? 'text-slate-700' : 'text-slate-200'
                   }`}
                 >
-                  {formatDuration(elapsed)}
-                </span>
-              </div>
-              <div
-                className={`mt-0.5 truncate font-mono text-[10px] ${
-                  isLight ? 'text-slate-700' : 'text-slate-200'
-                }`}
-              >
-                {actionLine}
-              </div>
-              {agent.task && (
+                  {actionLine}
+                </div>
+              )}
+              {!compact && agent.task && (
                 <div
                   className={`mt-0.5 truncate font-mono text-[10px] italic ${
                     isLight ? 'text-cyan-400' : 'text-cyan-300'
                   }`}
                 >
                   ▸ {agent.task}
+                  {agent.taskCompleted && ' ✅'}
                 </div>
               )}
             </button>
@@ -2054,7 +2601,7 @@ export const Office3DScene: React.FC<Props> = ({
         <Sparkles className="h-3.5 w-3.5 text-sky-500" />
         <span className="font-mono font-semibold">
           {agentsList.length} {t(locale, 'agentsUnit')} ·{' '}
-          {Math.max(7, 7 + Math.ceil(Math.max(0, agentsList.length - 7) / 3) * 3)}{' '}
+          {3 + Math.max(8, Math.ceil(Math.max(0, agentsList.length - 1) / 8) * 8)}{' '}
           {locale === 'tr' ? 'masa' : 'desks'}
         </span>
         <span className="opacity-40">|</span>
@@ -2068,6 +2615,59 @@ export const Office3DScene: React.FC<Props> = ({
           ● Hermes
         </span>
       </div>
+
+      {/* Masa adı düzenleme penceresi (3D ofiste masaya tıklayınca açılır) */}
+      {renameTarget && (
+        <div
+          className={`absolute z-40 w-[280px] rounded-xl border p-3 shadow-2xl backdrop-blur-md ${
+            isLight ? 'border-slate-300 bg-white/95 text-slate-800' : 'border-cyan-500/40 bg-slate-950/95 text-slate-100'
+          }`}
+          style={{ left: renameTarget.x, top: renameTarget.y }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-xs font-semibold">{t(locale, 'renameDeskTitle')}</span>
+            <button
+              onClick={() => setRenameTarget(null)}
+              className="rounded px-1.5 text-xs text-slate-400 hover:text-rose-400 cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+          <input
+            autoFocus
+            maxLength={28}
+            value={renameTarget.value}
+            onChange={(e) => setRenameTarget({ ...renameTarget, value: e.target.value })}
+            onFocus={(e) => e.target.select()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                onRenameDesk?.(renameTarget.key, renameTarget.value.trim());
+                setRenameTarget(null);
+              } else if (e.key === 'Escape') {
+                setRenameTarget(null);
+              }
+            }}
+            className={`w-full rounded-lg border px-2.5 py-1.5 text-sm focus:outline-none ${
+              isLight
+                ? 'border-slate-300 bg-slate-50 text-slate-900 focus:border-sky-500'
+                : 'border-slate-700 bg-slate-900 text-white focus:border-cyan-400'
+            }`}
+          />
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <span className="text-[10px] text-slate-500">{t(locale, 'renameDeskHint')}</span>
+            <button
+              onClick={() => {
+                onRenameDesk?.(renameTarget.key, renameTarget.value.trim());
+                setRenameTarget(null);
+              }}
+              className="rounded-lg bg-cyan-500 px-3 py-1 text-xs font-semibold text-slate-950 hover:bg-cyan-400 cursor-pointer"
+            >
+              {t(locale, 'saveLabel')}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Bottom-Left Controls Hint */}
       <div

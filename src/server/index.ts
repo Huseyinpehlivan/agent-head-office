@@ -181,6 +181,30 @@ export function startServer(port = DEFAULT_PORT): {
       return;
     }
 
+    // Set/clear an agent's task and completion flag (body: { agentId, task, taskCompleted })
+    if (method === 'POST' && pathname.match(/^\/api\/sessions\/([^\/]+)\/agent-task$/)) {
+      const sessionId = pathname.split('/')[3];
+      try {
+        const body = await readJsonBody(req);
+        const agentId = typeof body.agentId === 'string' ? body.agentId : undefined;
+        const task = typeof body.task === 'string' ? body.task : null;
+        const taskCompleted = Boolean(body.taskCompleted);
+        if (!agentId) {
+          sendJson(res, 400, { ok: false, error: 'agentId is required' });
+          return;
+        }
+        const ok = store.setAgentTask(sessionId, agentId, task, taskCompleted);
+        if (!ok) {
+          sendJson(res, 404, { ok: false, error: 'Session or agent not found' });
+          return;
+        }
+        sendJson(res, 200, { ok: true, sessionId, agentId, task, taskCompleted });
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : 'Invalid request' });
+      }
+      return;
+    }
+
     // Start realistic multi-agent demo simulation
     if (method === 'POST' && pathname === '/api/simulate') {
       const sessionId = simulator.startDemoRun(store);

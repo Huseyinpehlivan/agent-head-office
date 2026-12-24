@@ -15,7 +15,6 @@ export type NodeStatus = 'running' | 'completed' | 'failed' | 'idle';
 export type CharacterType = 'male' | 'female' | 'neutral';
 
 export type AgentRole =
-  | 'director'
   | 'generalManager'
   | 'manager'
   | 'agent'
@@ -34,6 +33,13 @@ export interface DetectedAiProcess {
   firstSeenAt: number;
   lastSeenAt: number;
   active: boolean;
+  /** İşletim sistemine göre sürecin açıldığı an (açılış sırası = müdür numarası) */
+  startedAt?: number;
+  /**
+   * Sürecin çalıştığı terminal penceresi (cmd, powershell, WindowsTerminal, Code...).
+   * null = terminal penceresi yok (ör. masaüstü uygulamasının arka plan süreci); undefined = bilinmiyor.
+   */
+  terminal?: string | null;
 }
 
 export interface IncomingTelemetryEvent {
@@ -122,6 +128,16 @@ export interface AgentNode {
   customName?: string | null;
   /** Ajanın mevcut görevi / görevi (3D ofis balonu ve panelde gösterilir) */
   task?: string | null;
+  /** Görev tamamlandı işareti (kullanıcı tarafından manuel işaretlenebilir) */
+  taskCompleted?: boolean;
+  /** Ofis ekip numarası (0 tabanlı): CMD ajanı = o ekibin müdürü, alt ajanları ekip üyesi */
+  teamIndex?: number;
+  /** Ekip adı ve rengi (ayarlardaki bölümden) */
+  teamName?: string;
+  teamColor?: string;
+  /** Ekip üyeleri için: bağlı oldukları müdürün adı ve kimliği */
+  managerName?: string;
+  managerId?: string;
 }
 
 export interface SessionState {

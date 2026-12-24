@@ -126,98 +126,186 @@ export function createRugTexture(isLight: boolean): THREE.CanvasTexture {
 }
 
 export function createSkylineWindowTexture(isLight: boolean): THREE.CanvasTexture {
-  const w = 640;
-  const h = 320;
+  // Pencereden deniz + güneş manzarası (açık tema: öğle güneşi, koyu tema: gün batımı)
+  const w = 1024;
+  const h = 466;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
+  const horizon = Math.round(h * 0.55);
 
-  const sky = ctx.createLinearGradient(0, 0, 0, h);
+  // Gökyüzü
+  const sky = ctx.createLinearGradient(0, 0, 0, horizon);
   if (isLight) {
-    sky.addColorStop(0, '#38bdf8');
-    sky.addColorStop(0.55, '#bae6fd');
-    sky.addColorStop(1, '#fef3c7');
+    sky.addColorStop(0, '#0ea5e9');
+    sky.addColorStop(0.55, '#7dd3fc');
+    sky.addColorStop(1, '#fef9c3');
   } else {
-    sky.addColorStop(0, '#070b1a');
-    sky.addColorStop(0.6, '#111b36');
-    sky.addColorStop(1, '#1e2948');
+    sky.addColorStop(0, '#1e1b4b');
+    sky.addColorStop(0.45, '#9d174d');
+    sky.addColorStop(0.8, '#f97316');
+    sky.addColorStop(1, '#fde68a');
   }
   ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, w, h);
+  ctx.fillRect(0, 0, w, horizon);
 
-  if (isLight) {
-    // Warm sun glow & soft sunlit clouds
-    const sun = ctx.createRadialGradient(520, 66, 8, 520, 66, 95);
-    sun.addColorStop(0, 'rgba(255,251,235,0.95)');
-    sun.addColorStop(0.4, 'rgba(254,240,138,0.45)');
-    sun.addColorStop(1, 'rgba(254,240,138,0)');
-    ctx.fillStyle = sun;
-    ctx.fillRect(400, 0, 240, 180);
+  // Güneş + hale
+  const sunX = isLight ? 720 : 610;
+  const sunY = isLight ? 105 : horizon - 34;
+  const sunR = isLight ? 44 : 58;
+  const glow = ctx.createRadialGradient(sunX, sunY, sunR * 0.6, sunX, sunY, sunR * 4.2);
+  glow.addColorStop(0, isLight ? 'rgba(255,251,235,0.95)' : 'rgba(254,215,170,0.95)');
+  glow.addColorStop(0.35, isLight ? 'rgba(254,240,138,0.45)' : 'rgba(251,146,60,0.45)');
+  glow.addColorStop(1, 'rgba(254,240,138,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, w, horizon);
+  ctx.fillStyle = isLight ? '#fffbeb' : '#fed7aa';
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
+  ctx.fill();
 
-    ctx.fillStyle = 'rgba(255,255,255,0.72)';
-    const clouds = [
-      [110, 72, 48],
-      [148, 66, 36],
-      [82, 78, 30],
-      [320, 96, 56],
-      [365, 92, 38],
-      [285, 102, 32],
-    ];
-    for (const [cx, cy, r] of clouds) {
+  // Yumuşak bulutlar
+  ctx.fillStyle = isLight ? 'rgba(255,255,255,0.78)' : 'rgba(253,186,116,0.35)';
+  const cloudSets: Array<[number, number, number]> = [
+    [150, 82, 1], [390, 58, 0.8], [880, 92, 0.9], [560, 150, 0.6],
+  ];
+  for (const [cx, cy, s] of cloudSets) {
+    for (const [dx, dy, r] of [[-40, 6, 26], [-12, -8, 34], [22, -2, 30], [50, 8, 22]] as const) {
       ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.ellipse(cx + dx * s, cy + dy * s, r * s * 1.3, r * s * 0.8, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-  } else {
-    // Crisp stars & glowing moon
-    ctx.fillStyle = 'rgba(248,250,252,0.85)';
-    for (let i = 0; i < 42; i++) {
-      const sx = (i * 97) % w;
-      const sy = (i * 53) % 150;
-      ctx.fillRect(sx, sy, i % 3 === 0 ? 2.5 : 1.5, i % 3 === 0 ? 2.5 : 1.5);
-    }
-    ctx.fillStyle = '#fef9c3';
+  }
+
+  // Martılar
+  ctx.strokeStyle = isLight ? 'rgba(30,41,59,0.7)' : 'rgba(30,27,75,0.75)';
+  ctx.lineWidth = 2.2;
+  for (const [gx, gy, gs] of [[260, 130, 1], [300, 112, 0.8], [840, 150, 0.9]] as const) {
     ctx.beginPath();
-    ctx.arc(520, 64, 22, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(gx - 10 * gs, gy);
+    ctx.quadraticCurveTo(gx - 5 * gs, gy - 7 * gs, gx, gy);
+    ctx.quadraticCurveTo(gx + 5 * gs, gy - 7 * gs, gx + 10 * gs, gy);
+    ctx.stroke();
   }
 
-  // Modern City Skyline Silhouettes
-  const buildings = [
-    { x: 10, bw: 54, bh: 118 },
-    { x: 70, bw: 44, bh: 152 },
-    { x: 120, bw: 66, bh: 102 },
-    { x: 194, bw: 52, bh: 175 },
-    { x: 254, bw: 68, bh: 132 },
-    { x: 332, bw: 46, bh: 164 },
-    { x: 386, bw: 72, bh: 115 },
-    { x: 468, bw: 56, bh: 185 },
-    { x: 534, bw: 48, bh: 138 },
-    { x: 588, bw: 54, bh: 110 },
-  ];
+  // Uzak kıyı tepeleri + kubbe ve minare silueti
+  const shore = isLight ? 'rgba(71,85,105,0.55)' : 'rgba(46,16,101,0.85)';
+  ctx.fillStyle = shore;
+  ctx.beginPath();
+  ctx.moveTo(0, horizon);
+  for (let x = 0; x <= w; x += 16) {
+    const y = horizon - 14 - Math.sin(x * 0.006) * 10 - Math.sin(x * 0.019 + 1.3) * 5;
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(w, horizon);
+  ctx.closePath();
+  ctx.fill();
+  // Kubbe + minareler (sol kıyı)
+  ctx.beginPath();
+  ctx.arc(170, horizon - 22, 18, Math.PI, 0);
+  ctx.fill();
+  ctx.fillRect(140, horizon - 62, 4, 42);
+  ctx.fillRect(196, horizon - 62, 4, 42);
+  ctx.beginPath();
+  ctx.moveTo(138, horizon - 62); ctx.lineTo(142, horizon - 74); ctx.lineTo(146, horizon - 62);
+  ctx.moveTo(194, horizon - 62); ctx.lineTo(198, horizon - 74); ctx.lineTo(202, horizon - 62);
+  ctx.fill();
+  // Kule (sağ kıyı)
+  ctx.fillRect(905, horizon - 50, 10, 32);
+  ctx.beginPath();
+  ctx.moveTo(901, horizon - 50); ctx.lineTo(910, horizon - 66); ctx.lineTo(919, horizon - 50);
+  ctx.fill();
 
-  for (const b of buildings) {
-    const by = h - b.bh;
-    ctx.fillStyle = isLight ? '#64748b' : '#0b1224';
-    ctx.fillRect(b.x, by, b.bw, b.bh);
-    ctx.fillStyle = isLight ? 'rgba(255,255,255,0.22)' : 'rgba(56,189,248,0.12)';
-    ctx.fillRect(b.x, by, 6, b.bh);
+  // Uzaktaki asma köprü
+  const bridgeCol = isLight ? 'rgba(51,65,85,0.75)' : 'rgba(30,27,75,0.9)';
+  ctx.strokeStyle = bridgeCol;
+  ctx.fillStyle = bridgeCol;
+  const bL = 330, bR = 560, deckY = horizon - 16;
+  ctx.fillRect(bL, deckY - 46, 5, 48);
+  ctx.fillRect(bR, deckY - 46, 5, 48);
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(250, deckY); ctx.lineTo(650, deckY);
+  ctx.stroke();
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(250, deckY - 4);
+  ctx.quadraticCurveTo((bL + 250) / 2, deckY - 18, bL + 2, deckY - 46);
+  ctx.quadraticCurveTo((bL + bR) / 2, deckY - 2, bR + 2, deckY - 46);
+  ctx.quadraticCurveTo((bR + 650) / 2, deckY - 18, 650, deckY - 4);
+  ctx.stroke();
 
-    // Building windows
-    for (let wy = by + 12; wy < h - 12; wy += 16) {
-      for (let wx = b.x + 10; wx < b.x + b.bw - 10; wx += 14) {
-        const lit = ((wx * 7 + wy * 13) % 5) !== 0;
-        if (!lit) continue;
-        ctx.fillStyle = isLight
-          ? 'rgba(224,242,254,0.62)'
-          : (wx + wy) % 3 === 0
-            ? 'rgba(253,224,71,0.75)'
-            : 'rgba(125,211,252,0.55)';
-        ctx.fillRect(wx, wy, 7, 9);
-      }
+  // Deniz
+  const sea = ctx.createLinearGradient(0, horizon, 0, h);
+  if (isLight) {
+    sea.addColorStop(0, '#38bdf8');
+    sea.addColorStop(0.45, '#0284c7');
+    sea.addColorStop(1, '#075985');
+  } else {
+    sea.addColorStop(0, '#fb923c');
+    sea.addColorStop(0.3, '#7c2d12');
+    sea.addColorStop(1, '#172554');
+  }
+  ctx.fillStyle = sea;
+  ctx.fillRect(0, horizon, w, h - horizon);
+
+  // Güneşin denizdeki parıltı yolu
+  for (let y = horizon + 4; y < h; y += 7) {
+    const t = (y - horizon) / (h - horizon);
+    const spread = 18 + t * 120;
+    for (let i = 0; i < 3; i++) {
+      const len = 10 + ((y * 7 + i * 31) % 26);
+      const ox = ((y * 13 + i * 57) % (spread * 2)) - spread;
+      ctx.fillStyle = isLight
+        ? `rgba(255,255,255,${0.75 - t * 0.5})`
+        : `rgba(254,215,170,${0.85 - t * 0.55})`;
+      ctx.fillRect(sunX + ox - len / 2, y, len, 2);
     }
   }
+
+  // Dalga çizgileri
+  ctx.strokeStyle = isLight ? 'rgba(255,255,255,0.28)' : 'rgba(253,186,116,0.22)';
+  ctx.lineWidth = 1.6;
+  for (let y = horizon + 14; y < h; y += 16) {
+    const amp = 1.5 + ((y - horizon) / (h - horizon)) * 3;
+    for (let x0 = ((y * 3) % 40) - 40; x0 < w; x0 += 70) {
+      ctx.beginPath();
+      ctx.moveTo(x0, y);
+      ctx.quadraticCurveTo(x0 + 14, y - amp, x0 + 28, y);
+      ctx.stroke();
+    }
+  }
+
+  // Yelkenliler + vapur
+  const drawSail = (x: number, y: number, s: number) => {
+    ctx.fillStyle = isLight ? '#1e293b' : '#111827';
+    ctx.fillRect(x - 16 * s, y, 32 * s, 6 * s);
+    ctx.fillStyle = isLight ? '#ffffff' : '#fde68a';
+    ctx.beginPath();
+    ctx.moveTo(x, y - 2 * s); ctx.lineTo(x, y - 40 * s); ctx.lineTo(x + 18 * s, y - 2 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x - 2 * s, y - 2 * s); ctx.lineTo(x - 2 * s, y - 30 * s); ctx.lineTo(x - 14 * s, y - 2 * s);
+    ctx.closePath();
+    ctx.fill();
+  };
+  drawSail(120, horizon + 60, 1);
+  drawSail(860, horizon + 38, 0.7);
+  // Vapur
+  const fx = 420, fy = horizon + 92;
+  ctx.fillStyle = isLight ? '#f8fafc' : '#fde68a';
+  ctx.fillRect(fx, fy - 14, 96, 14);
+  ctx.fillStyle = isLight ? '#0f172a' : '#111827';
+  ctx.beginPath();
+  ctx.moveTo(fx - 12, fy); ctx.lineTo(fx + 108, fy); ctx.lineTo(fx + 96, fy + 12); ctx.lineTo(fx, fy + 12);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = isLight ? '#dc2626' : '#b91c1c';
+  ctx.fillRect(fx + 40, fy - 28, 12, 14);
+  ctx.fillStyle = isLight ? 'rgba(14,165,233,0.9)' : 'rgba(251,191,36,0.9)';
+  for (let i = 0; i < 7; i++) ctx.fillRect(fx + 6 + i * 13, fy - 10, 7, 5);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
