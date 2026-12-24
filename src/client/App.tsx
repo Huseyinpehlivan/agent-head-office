@@ -1222,7 +1222,7 @@ export default function App() {
                   {charAssignments.map((ca, i) => (
                     <div
                       key={ca.agentId || i}
-                      className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-lg border border-slate-700/50 bg-slate-900/40 p-2"
+                      className="flex flex-wrap sm:flex-row sm:items-center gap-2 rounded-lg border border-slate-700/50 bg-slate-900/40 p-2"
                     >
                       <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full sm:w-auto">
                         <label className="text-[10px] font-medium text-slate-300 shrink-0">
@@ -1234,11 +1234,11 @@ export default function App() {
                           value={ca.agentId}
                           onChange={(e) => updateCharAssignment(i, 'agentId', e.target.value)}
                           placeholder="agent-id"
-                          className="w-full sm:w-24 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none"
+                          className="w-full sm:w-28 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none"
                         />
                       </div>
 
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full sm:w-auto mt-1.5 sm:mt-0">
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full sm:w-auto mt-1 sm:mt-0">
                         <label className="text-[10px] font-medium text-slate-300 shrink-0">
                           {t(locale, 'customNameLabel')}
                         </label>
@@ -1248,18 +1248,18 @@ export default function App() {
                           value={ca.customName ?? ''}
                           onChange={(e) => updateCharAssignment(i, 'customName', e.target.value)}
                           placeholder={t(locale, 'customNameLabel')}
-                          className="w-full sm:w-32 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none"
+                          className="w-full sm:w-40 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none"
                         />
                       </div>
 
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full sm:w-auto mt-1.5 sm:mt-0">
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full sm:w-auto mt-1 sm:mt-0">
                         <label className="text-[10px] font-medium text-slate-300 shrink-0">
                           {t(locale, 'charLabel')}
                         </label>
                         <select
                           value={ca.characterType}
                           onChange={(e) => updateCharAssignment(i, 'characterType', e.target.value)}
-                          className="w-full sm:w-20 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none"
+                          className="w-full sm:w-24 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none"
                         >
                           <option value="male">{t(locale, 'charMale')}</option>
                           <option value="female">{t(locale, 'charFemale')}</option>
@@ -1267,14 +1267,14 @@ export default function App() {
                         </select>
                       </div>
 
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full sm:w-auto mt-1.5 sm:mt-0">
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full sm:w-auto mt-1 sm:mt-0">
                         <label className="text-[10px] font-medium text-slate-300 shrink-0">
                           {t(locale, 'roleLabel')}
                         </label>
                         <select
                           value={ca.roleTitle}
                           onChange={(e) => updateCharAssignment(i, 'roleTitle', e.target.value)}
-                          className="w-full sm:w-24 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none"
+                          className="w-full sm:w-28 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none"
                         >
                           <option value="director">{t(locale, 'roleDirector')}</option>
                           <option value="generalManager">{t(locale, 'roleGeneralManager')}</option>
