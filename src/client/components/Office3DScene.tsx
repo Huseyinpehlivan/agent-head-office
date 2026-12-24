@@ -1677,14 +1677,24 @@ export const Office3DScene: React.FC<Props> = ({
     };
 
     // Ekip adı/rengi (App'teki teamName/teamColor ile aynı kaynak: ayarlardaki bölümler)
-    const teamSection = (k: number) =>
-      settingsRef.current.teamSections[k] ?? {
-        id: `team-extra-${k + 1}`,
-        name: `Ajan Ekibi ${k + 1}`,
-        color: SECTION_COLOR_PALETTE[k % SECTION_COLOR_PALETTE.length],
-      };
+    // Müdür → bölüm sabit eşlemesi (settings.managerTeams[sessionId] = sectionId): bir pencereyi
+    // kapatıp yeniden açtığında diğer müdürlerin rengi/numarası değişmez.
+    const teamSection = (k: number) => {
+      const sessionId = managerSessionByTeam.get(k);
+      const sectionId = sessionId ? settingsRef.current.managerTeams?.[sessionId] : undefined;
+      const idx =
+        sectionId ? settingsRef.current.teamSections.findIndex((s) => s.id === sectionId) : -1;
+      return idx >= 0
+        ? settingsRef.current.teamSections[idx]
+        : {
+            id: `team-extra-${k + 1}`,
+            name: `Ajan Ekibi ${k + 1}`,
+            color: SECTION_COLOR_PALETTE[k % SECTION_COLOR_PALETTE.length],
+          };
+    };
     // Ada → müdür eşleşmesi değişince adı/rengi/masa adlarını yeniden çiz
     const managerNameByTeam = new Map<number, string>();
+    const managerSessionByTeam = new Map<number, string>();
     const applyLayoutSettings = () => {
       const st = settingsRef.current;
       paintFloorLabel(mgmtLabel.canvas, mgmtLabel.tex, st.mgmtSectionName?.trim() || 'Patron', '', PATRON_COLOR);
@@ -2056,7 +2066,10 @@ export const Office3DScene: React.FC<Props> = ({
 
       // Müdür adları (ada etiketleri ve müdür masası tabelası için)
       managerNameByTeam.clear();
-      for (const m of managers) managerNameByTeam.set(m.teamIndex ?? 0, m.customName || m.name);
+      for (const m of managers) {
+        managerNameByTeam.set(m.teamIndex ?? 0, m.customName || m.name);
+        managerSessionByTeam.set(m.teamIndex ?? 0, m.sessionId);
+      }
 
       // İşçiler: ekibine göre grupla
       const workers = ordered.filter((a) => a !== boss && !managers.includes(a));
@@ -2504,6 +2517,14 @@ export const Office3DScene: React.FC<Props> = ({
       }
 
       controls.update();
+      // Yakınlaştırmaya göre floor etiket boyutunu ayarla: kamera ne kadar yakınsa etiket o kadar küçük,
+      // böylece ekrandaki görünür boyut sabit kalır ve çok yakınlaşınca yazı ekranı kaplamaz.
+      const camPos = camera.position;
+      floorLabelMeshes.forEach((lm) => {
+        const d = Math.max(1, camPos.distanceTo(lm.position));
+        lm.scale.setScalar(Math.min(1.8, Math.max(0.45, d / 13)));
+      });
+
       renderer.render(scene, camera);
     };
 

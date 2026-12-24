@@ -87,6 +87,8 @@ export interface OfficeSettings {
   deskNames: Record<string, string>;
   /** Ekip müdürü adları (CMD oturum kimliği → ad) */
   managerNames: Record<string, string>;
+  /** Ekip müdürü (CMD oturum kimliği) → ekip bölümü sabit eşleme (pencere kapalıyaldı renk/numara değişmesin) */
+  managerTeams: Record<string, string>;
 }
 
 export const DEFAULT_CHARACTER_ASSIGNMENTS: CharacterAssignment[] = [
@@ -115,6 +117,7 @@ export const DEFAULT_OFFICE_SETTINGS: OfficeSettings = {
   teamSections: DEFAULT_TEAM_SECTIONS.map((s) => ({ ...s })),
   deskNames: {},
   managerNames: {},
+  managerTeams: {},
 };
 
 export const COUNTRY_FLAG_OPTIONS: Array<{ code: CountryFlagCode; labelTr: string; labelEn: string }> = [
@@ -223,6 +226,12 @@ export function loadOfficeSettings(): OfficeSettings {
         parsed.managerNames && typeof parsed.managerNames === 'object'
           ? (Object.fromEntries(
               Object.entries(parsed.managerNames).filter(([, v]) => typeof v === 'string')
+            ) as Record<string, string>)
+          : {},
+      managerTeams:
+        parsed.managerTeams && typeof parsed.managerTeams === 'object'
+          ? (Object.fromEntries(
+              Object.entries(parsed.managerTeams).filter(([, v]) => typeof v === 'string')
             ) as Record<string, string>)
           : {},
     };

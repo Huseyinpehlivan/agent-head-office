@@ -175,6 +175,14 @@ export default function App() {
       return { ...prev, managerNames: next };
     });
   };
+  const setManagerTeam = (sessionId: string, sectionId: string) => {
+    setSettings((prev) => {
+      const next = { ...prev.managerTeams };
+      if (sectionId) next[sessionId] = sectionId;
+      else delete next[sessionId];
+      return { ...prev, managerTeams: next };
+    });
+  };
   const updateTeamSection = (idx: number, patch: Partial<TeamSection>) => {
     setSettings((prev) => ({
       ...prev,
@@ -421,7 +429,13 @@ export default function App() {
         boss.tokens.cacheWrite += main.tokens.cacheWrite;
       }
 
-      const section = settings.teamSections[teamIndex];
+      const preferredSectionId = settings.managerTeams?.[key];
+      const preferredIdx =
+        preferredSectionId
+          ? settings.teamSections.findIndex((s) => s.id === preferredSectionId)
+          : -1;
+      const section =
+        preferredIdx >= 0 ? settings.teamSections[preferredIdx] : settings.teamSections[teamIndex];
       const teamName = section?.name ?? `${locale === 'tr' ? 'Ajan Ekibi' : 'Agent Team'} ${teamIndex + 1}`;
       const teamColor = section?.color ?? SECTION_COLOR_PALETTE[teamIndex % SECTION_COLOR_PALETTE.length];
       const custom = settings.managerNames[key]?.trim();
@@ -509,6 +523,7 @@ export default function App() {
     settings.bossName,
     settings.teamSections,
     settings.managerNames,
+    settings.managerTeams,
     detectedProcesses,
     locale,
     charAssignments,
@@ -1518,30 +1533,45 @@ export default function App() {
                       {managerList.length === 0 && (
                         <p className="text-[11px] italic text-slate-500">{t(locale, 'managersEmpty')}</p>
                       )}
-                      {managerList.map((m) => (
-                        <div
-                          key={m.id}
-                          className={`flex items-center gap-2 rounded-xl border p-2 ${isLight ? 'border-slate-200 bg-white' : 'border-slate-800 bg-slate-950/60'}`}
-                          style={{ borderLeft: `4px solid ${m.teamColor ?? '#34d399'}` }}
-                        >
-                          <span
-                            className="shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold"
-                            style={{ backgroundColor: `${m.teamColor ?? '#34d399'}26`, color: m.teamColor ?? '#34d399' }}
+                      {managerList.map((m) => {
+                        const selectedSectionId = settings.managerTeams[m.sessionId] ?? '';
+                        return (
+                          <div
+                            key={m.id}
+                            className={`flex items-center gap-2 rounded-xl border p-2 ${isLight ? 'border-slate-200 bg-white' : 'border-slate-800 bg-slate-950/60'}`}
+                            style={{ borderLeft: `4px solid ${m.teamColor ?? '#34d399'}` }}
                           >
-                            {(m.teamIndex ?? 0) + 1}. {t(locale, 'teamManagerLabel')}
-                          </span>
-                          <input
-                            value={settings.managerNames[m.sessionId] ?? ''}
-                            placeholder={sessions.find((s) => s.id === m.sessionId)?.projectName ?? m.name}
-                            maxLength={32}
-                            onChange={(e) => setManagerName(m.sessionId, e.target.value)}
-                            className={`min-w-0 flex-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold focus:outline-none ${
-                              isLight ? 'border-slate-300 bg-slate-50 text-slate-900 focus:border-sky-500' : 'border-slate-700 bg-slate-900 text-white focus:border-cyan-400'
-                            }`}
-                          />
-                          <span className="shrink-0 text-[10px] text-slate-500">{m.teamName}</span>
-                        </div>
-                      ))}
+                            <span
+                              className="shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold"
+                              style={{ backgroundColor: `${m.teamColor ?? '#34d399'}26`, color: m.teamColor ?? '#34d399' }}
+                            >
+                              {(m.teamIndex ?? 0) + 1}. {t(locale, 'teamManagerLabel')}
+                            </span>
+                            <input
+                              value={settings.managerNames[m.sessionId] ?? ''}
+                              placeholder={sessions.find((s) => s.id === m.sessionId)?.projectName ?? m.name}
+                              maxLength={32}
+                              onChange={(e) => setManagerName(m.sessionId, e.target.value)}
+                              className={`min-w-0 flex-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold focus:outline-none ${
+                                isLight ? 'border-slate-300 bg-slate-50 text-slate-900 focus:border-sky-500' : 'border-slate-700 bg-slate-900 text-white focus:border-cyan-400'
+                              }`}
+                            />
+                            <select
+                              value={selectedSectionId}
+                              onChange={(e) => setManagerTeam(m.sessionId, e.target.value)}
+                              className="rounded-lg border border-slate-600 px-2 py-1 text-[10px] text-slate-300 focus:border-cyan-400 focus:outline-none bg-slate-900/50"
+                            >
+                              <option value="">{t(locale, 'leaveInQueue')}</option>
+                              {settings.teamSections.map((sec) => (
+                                <option key={sec.id} value={sec.id}>
+                                  {sec.name}
+                                </option>
+                              ))}
+                            </select>
+                            <span className="shrink-0 text-[10px] text-slate-500">{m.teamName}</span>
+                          </div>
+                        );
+                      })}
                     </div>
 
                     {/* Ajan ekipleri */}

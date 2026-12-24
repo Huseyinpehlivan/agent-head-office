@@ -102,7 +102,7 @@ export function startServer(port = DEFAULT_PORT): {
   watcher.startPolling(3000);
   hermesWatcher.start(3000);
   quotaWatcher.start(2500);
-  processScanner.start(12000);
+  processScanner.start(5000);
 
   const server = http.createServer(async (req, res) => {
     const method = req.method ?? 'GET';
