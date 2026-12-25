@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableDelayedExpansion
 title Agent Head Office - 3D AI Agent Office
 
-cd /d "%~dp0"
+cd /d "%~dp0.."
 
 echo ========================================
 echo   Agent Head Office - 3D AI Agent Office

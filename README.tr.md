@@ -65,16 +65,26 @@ Sadece ham terminal loglarına bakarak şu sorulara anında yanıt bulmak zordur
 agent-head-office/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/             # Yapılandırılmış Hata ve Özellik İsteği formları
-│   ├── workflows/ci.yml            # Ubuntu + Windows CI (Node 20 & 22)
+│   ├── workflows/                  # CI (Ubuntu/Windows) + Otomatik Release & Packages
 │   ├── PULL_REQUEST_TEMPLATE.md    # PR doğrulama listesi
 │   └── dependabot.yml              # Otomatik bağımlılık & Actions güncellemeleri
+├── assets/
+│   └── headoffice.ico              # Masaüstü kısayolu ve pencere simgesi
 ├── bin/
 │   └── agent-head-office.mjs       # CLI (`init`, `status`, `uninstall`, `start`)
 ├── docs/
 │   ├── ARCHITECTURE.md             # Sistem tasarımı, veri akışı ve güvenlik modeli
 │   ├── DEVELOPMENT.md              # Geliştirici rehberi ve kod haritası
 │   └── INSTALLATION.md             # Kurulum ve sağlayıcı kanca rehberi
+├── launchers/
+│   ├── Agent-Head-Office.vbs       # Windows Start / Stop kontrol penceresi
+│   ├── Agent-Head-Office-Start.vbs # Windows penceresiz arka plan başlatıcı
+│   ├── Agent-Head-Office-Stop.vbs  # Windows arka plan durdurucu
+│   ├── Create-Desktop-Shortcut.bat # Tek tıkla masaüstü kısayolu oluşturucu
+│   └── start.bat                   # Windows etkileşimli başlatıcı
 ├── scripts/
+│   ├── control-panel.ps1           # Windows Start / Stop GUI
+│   ├── install-shortcut.mjs        # Çapraz platform masaüstü kısayol kurucu
 │   └── security-check.mjs          # Otomatik sır ve dosya hijyeni tarayıcısı
 ├── src/
 │   ├── shared/types.ts             # Ortak TypeScript tipleri
@@ -82,9 +92,7 @@ agent-head-office/
 │   └── client/                     # React 19 + Three.js 3D ofis, DAG, Gantt, Terminal
 ├── tests/                          # Vitest birim, düzen, süreç ve güvenlik testleri
 ├── .env.example                    # İsteğe bağlı ortam değişkeni şablonu
-├── start.bat                       # Windows tek tıkla başlatıcı
-├── Agent-Head-Office-Start.vbs     # Windows penceresiz arka plan başlatıcı
-├── Agent-Head-Office-Stop.vbs      # Windows arka plan durdurucu
+├── CHANGELOG.md                    # Sürüm geçmişi
 ├── CODE_OF_CONDUCT.md
 ├── CONTRIBUTING.md
 ├── LICENSE                         # MIT Lisansı
@@ -148,11 +156,11 @@ Tarayıcıda **http://localhost:1453** adresini açın.
 - **Kurulumsuz hemen dene:** Üst çubuktaki **Office Simulation** butonuna tıklayarak 9 ajanın (Claude + Codex + Hermes) 3D ofiste birlikte çalışmasını izleyin.
 - **Geliştirme modu (Hot Reload):** `npm run dev` çalıştırıp **http://localhost:5173** adresini açın.
 - **Dil geçişi:** Üst çubuktaki **`🇬🇧 EN | 🇹🇷 TR`** düğmesiyle dilediğiniz zaman Türkçe ve İngilizce arasında geçiş yapın.
-- **Masaüstü Başlat / Durdur Kısayolu (`HeadOffice`):** `npm run shortcut:install` çalıştırın (veya `Create-Desktop-Shortcut.bat` dosyasına çift tıklayın / **Hook Kurulumu** içinden **Kısayol Oluştur**’a basın); masaüstünüzde **Start / Stop / Panel Aç** butonlu pencereyi açan **HeadOffice** kısayolu oluşur.
-- **Windows başlatıcıları:**
-  - `Agent-Head-Office.vbs` — Doğrudan Start / Stop kontrol penceresini (`HeadOffice Control`) açar.
-  - `start.bat` — Eksikse bağımlılık/derleme yapar, eski `1453` sürecini temizler, sunucuyu başlatır ve tarayıcıyı açar.
-  - `Agent-Head-Office-Start.vbs` / `Agent-Head-Office-Stop.vbs` — CMD penceresi açmadan arka planda başlatır/durdurur (`npm run start:bg` / `npm run stop:bg`).
+- **Masaüstü Başlat / Durdur Kısayolu (`HeadOffice`):** `npm run shortcut:install` çalıştırın (veya `launchers/Create-Desktop-Shortcut.bat` dosyasına çift tıklayın / **Hook Kurulumu** içinden **Kısayol Oluştur**’a basın); masaüstünüzde **Start / Stop / Panel Aç** butonlu pencereyi açan **HeadOffice** kısayolu oluşur.
+- **Windows başlatıcıları (`launchers/`):**
+  - `launchers/Agent-Head-Office.vbs` — Doğrudan Start / Stop kontrol penceresini (`HeadOffice Control`) açar.
+  - `launchers/start.bat` — Eksikse bağımlılık/derleme yapar, eski `1453` sürecini temizler, sunucuyu başlatır ve tarayıcıyı açar.
+  - `launchers/Agent-Head-Office-Start.vbs` / `launchers/Agent-Head-Office-Stop.vbs` — CMD penceresi açmadan arka planda başlatır/durdurur (`npm run start:bg` / `npm run stop:bg`).
 
 ### 3. Yerel AI Araçlarını Bağla
 

@@ -8,13 +8,23 @@ Welcome to the **Agent Head Office** (`agent-head-office`) codebase! This docume
 
 ```text
 agent-head-office/
+├── assets/
+│   └── headoffice.ico            # Desktop shortcut & control window icon
 ├── bin/
 │   └── agent-head-office.mjs     # Standalone CLI (`init`, `status`, `uninstall`, `start`)
 ├── docs/
 │   ├── ARCHITECTURE.md           # System design, telemetry flow, security model
 │   ├── DEVELOPMENT.md            # This guide
 │   └── INSTALLATION.md           # Cross-platform installation & provider setup
+├── launchers/
+│   ├── Agent-Head-Office.vbs     # Windows Start / Stop control window launcher
+│   ├── Agent-Head-Office-Start.vbs # Silent background starter
+│   ├── Agent-Head-Office-Stop.vbs  # Clean background stopper
+│   ├── Create-Desktop-Shortcut.bat # One-click Desktop shortcut installer
+│   └── start.bat                 # Interactive Windows launcher
 ├── scripts/
+│   ├── control-panel.ps1         # Native Windows Start / Stop GUI
+│   ├── install-shortcut.mjs      # Cross-platform Desktop shortcut installer
 │   └── security-check.mjs        # Automated secret & tracked-file hygiene checker
 ├── src/
 │   ├── shared/

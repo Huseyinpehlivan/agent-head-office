@@ -110,12 +110,8 @@ jobs:
             dist \
             bin \
             assets \
+            launchers \
             scripts \
-            Agent-Head-Office.vbs \
-            Agent-Head-Office-Start.vbs \
-            Agent-Head-Office-Stop.vbs \
-            Create-Desktop-Shortcut.bat \
-            start.bat \
             package.json \
             package-lock.json \
             README.md \

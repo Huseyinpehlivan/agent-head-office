@@ -65,16 +65,26 @@ Plain terminal logs make it hard to answer simple questions at a glance:
 agent-head-office/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/             # Structured Bug Report & Feature Request forms
-│   ├── workflows/ci.yml            # Ubuntu + Windows CI (Node 20 & 22)
+│   ├── workflows/                  # CI (Ubuntu/Windows) + Auto Release & Packages
 │   ├── PULL_REQUEST_TEMPLATE.md    # PR verification checklist
 │   └── dependabot.yml              # Automated dependency & Actions updates
+├── assets/
+│   └── headoffice.ico              # Desktop shortcut & window icon
 ├── bin/
 │   └── agent-head-office.mjs       # CLI (`init`, `status`, `uninstall`, `start`)
 ├── docs/
 │   ├── ARCHITECTURE.md             # System design, telemetry flow, security model
 │   ├── DEVELOPMENT.md              # Contributor guide & codebase map
 │   └── INSTALLATION.md             # Cross-platform setup & provider hooks
+├── launchers/
+│   ├── Agent-Head-Office.vbs       # Windows Start / Stop native control panel
+│   ├── Agent-Head-Office-Start.vbs # Windows silent background starter
+│   ├── Agent-Head-Office-Stop.vbs  # Windows clean background stopper
+│   ├── Create-Desktop-Shortcut.bat # One-click Desktop shortcut creator
+│   └── start.bat                   # Windows interactive launcher
 ├── scripts/
+│   ├── control-panel.ps1           # Native Windows Start / Stop GUI
+│   ├── install-shortcut.mjs        # Cross-platform Desktop shortcut installer
 │   └── security-check.mjs          # Automated secret & tracked-file hygiene check
 ├── src/
 │   ├── shared/types.ts             # Shared TypeScript contracts
@@ -82,9 +92,7 @@ agent-head-office/
 │   └── client/                     # React 19 + Three.js 3D office, DAG, Gantt, Terminal
 ├── tests/                          # Vitest unit, layout, process & security tests
 ├── .env.example                    # Optional runtime configuration template
-├── start.bat                       # Windows one-click interactive launcher
-├── Agent-Head-Office-Start.vbs     # Windows windowless background launcher
-├── Agent-Head-Office-Stop.vbs      # Windows clean background stopper
+├── CHANGELOG.md                    # Release history
 ├── CODE_OF_CONDUCT.md
 ├── CONTRIBUTING.md
 ├── LICENSE                         # MIT License
@@ -148,11 +156,11 @@ Open **http://localhost:1453** in your browser.
 - **Try immediately (no CLI required):** Click **Office Simulation** in the top bar to watch 9 Claude, Codex, and Hermes agents collaborate live in 3D.
 - **Development mode (Hot Reload):** Run `npm run dev` and open **http://localhost:5173**.
 - **Language switch:** Click **`🇬🇧 EN | 🇹🇷 TR`** in the header anytime.
-- **Desktop Start / Stop Shortcut (`HeadOffice`):** Run `npm run shortcut:install` (or double-click `Create-Desktop-Shortcut.bat`, or click **Create Shortcut** in **Hooks Setup**) to place a **HeadOffice** shortcut on your Desktop that opens a clean Start / Stop / Open Dashboard control window.
-- **Windows launchers:**
-  - `Agent-Head-Office.vbs` — Opens the native Start / Stop control window (`HeadOffice Control`).
-  - `start.bat` — Installs/builds if needed, restarts any stale port `1453` instance, and opens the browser.
-  - `Agent-Head-Office-Start.vbs` / `Agent-Head-Office-Stop.vbs` — Silent background start/stop (`npm run start:bg` / `npm run stop:bg`).
+- **Desktop Start / Stop Shortcut (`HeadOffice`):** Run `npm run shortcut:install` (or double-click `launchers/Create-Desktop-Shortcut.bat`, or click **Create Shortcut** in **Hooks Setup**) to place a **HeadOffice** shortcut on your Desktop that opens a clean Start / Stop / Open Dashboard control window.
+- **Windows launchers (`launchers/`):**
+  - `launchers/Agent-Head-Office.vbs` — Opens the native Start / Stop control window (`HeadOffice Control`).
+  - `launchers/start.bat` — Installs/builds if needed, restarts any stale port `1453` instance, and opens the browser.
+  - `launchers/Agent-Head-Office-Start.vbs` / `launchers/Agent-Head-Office-Stop.vbs` — Silent background start/stop (`npm run start:bg` / `npm run stop:bg`).
 
 ### 3. Connect Your AI CLIs
 

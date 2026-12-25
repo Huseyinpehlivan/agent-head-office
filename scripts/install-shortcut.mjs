@@ -39,7 +39,7 @@ export function installDesktopShortcut(options = {}) {
 
   if (process.platform === 'win32') {
     const shortcutPath = path.join(desktopDir, 'HeadOffice.lnk');
-    const vbsPath = path.join(rootDir, 'Agent-Head-Office.vbs');
+    const vbsPath = path.join(rootDir, 'launchers', 'Agent-Head-Office.vbs');
     const iconPath = path.join(rootDir, 'assets', 'headoffice.ico');
     const wscriptExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'wscript.exe');
 

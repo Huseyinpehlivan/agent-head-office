@@ -3,18 +3,19 @@
 
 Option Explicit
 
-Dim shell, fso, scriptDir, psScript, cmd
+Dim shell, fso, scriptDir, projectRoot, psScript, cmd
 Set shell = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 
 scriptDir = fso.GetParentFolderName(WScript.ScriptFullName)
-psScript = scriptDir & "\scripts\control-panel.ps1"
+projectRoot = fso.GetParentFolderName(scriptDir)
+psScript = projectRoot & "\scripts\control-panel.ps1"
 
 If Not fso.FileExists(psScript) Then
   MsgBox "Control panel script not found: " & psScript, vbExclamation, "Agent Head Office"
   WScript.Quit 1
 End If
 
-shell.CurrentDirectory = scriptDir
+shell.CurrentDirectory = projectRoot
 cmd = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File """ & psScript & """"
 shell.Run cmd, 0, False

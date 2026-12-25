@@ -3,12 +3,13 @@
 
 Option Explicit
 
-Dim shell, fso, scriptDir, serverEntry, url, http, isRunning
+Dim shell, fso, scriptDir, projectRoot, serverEntry, url, http, isRunning
 Set shell = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 
 scriptDir = fso.GetParentFolderName(WScript.ScriptFullName)
-serverEntry = scriptDir & "\dist\server\server\index.js"
+projectRoot = fso.GetParentFolderName(scriptDir)
+serverEntry = projectRoot & "\dist\server\server\index.js"
 url = "http://localhost:1453"
 
 If Not fso.FileExists(serverEntry) Then
@@ -28,7 +29,7 @@ End If
 On Error GoTo 0
 
 If Not isRunning Then
-  shell.CurrentDirectory = scriptDir
+  shell.CurrentDirectory = projectRoot
   shell.Environment("Process")("PORT") = "1453"
   shell.Run "node """ & serverEntry & """", 0, False
   WScript.Sleep 1500
