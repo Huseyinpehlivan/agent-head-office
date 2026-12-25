@@ -1,6 +1,6 @@
 {
   "name": "@huseyinpehlivan/agent-head-office",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Agent Head Office — Local-first 3D Virtual Office & real-time multi-agent observability hub for Claude Code, OpenAI Codex CLI, Hermes Agent, and local AI CLIs.",
   "type": "module",
   "author": "Huseyinpehlivan",
