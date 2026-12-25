@@ -1,12 +1,12 @@
 @echo off
 chcp 65001 >nul
 setlocal EnableDelayedExpansion
-title PehlivanCore-Office - 3D AI Agent Office
+title Agent Head Office - 3D AI Agent Office
 
 cd /d "%~dp0"
 
 echo ========================================
-echo   PehlivanCore-Office - 3D Agent Office
+echo   Agent Head Office - 3D AI Agent Office
 echo ========================================
 echo.
 

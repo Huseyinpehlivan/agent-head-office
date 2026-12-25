@@ -60,7 +60,7 @@ export function getHookPaths(homeDir = os.homedir()): HookPaths {
 
 export function buildRelayScript(port = 1453): string {
   return `#!/usr/bin/env node
-// ${RELAY_MARKER} — Lightweight, non-blocking telemetry relay for PehlivanCore-Office
+// ${RELAY_MARKER} — Lightweight, non-blocking telemetry relay for Agent Head Office
 const endpoint = process.env.CLAUDE_PULSE_URL || 'http://127.0.0.1:${port}/api/events?provider=claude';
 const eventArg = process.argv[2] || '';
 
@@ -137,7 +137,7 @@ setTimeout(() => process.exit(0), 1800).unref();
 
 export function buildStatusLineRelayScript(port = 1453): string {
   return `#!/usr/bin/env node
-// ${STATUSLINE_MARKER} — Transparent statusLine tee for PehlivanCore-Office live quota & balance!
+// ${STATUSLINE_MARKER} — Transparent statusLine tee for Agent Head Office live quota & balance!
 // Captures Claude Code's exact rate_limits (5h/7d), context_window %, and total_cost_usd,
 // saves to ~/.claude-pulse/statusline-live.json, posts to local server, AND forwards stdin/stdout
 // verbatim to the user's existing statusLine command (e.g. statusline.ps1).
@@ -338,7 +338,7 @@ export function installHooks(options?: { port?: number; homeDir?: string }): {
   }
 
   // Transparently wrap existing statusLine so user keeps their exact terminal statusLine
-  // while PehlivanCore-Office gets real live 5h/7d rate limits, context %, and exact $ cost!
+  // while Agent Head Office gets real live 5h/7d rate limits, context %, and exact $ cost!
   const currentStatusCmd = settings.statusLine?.command;
   if (currentStatusCmd && !currentStatusCmd.includes(STATUSLINE_MARKER)) {
     fs.writeFileSync(

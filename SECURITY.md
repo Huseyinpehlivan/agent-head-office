@@ -9,7 +9,7 @@
 
 ## Local-First Security Architecture
 
-**PehlivanCore-Office** is designed to run **100% locally** on your machine (`127.0.0.1`):
+**Agent Head Office** (`agent-head-office`) is designed to run **100% locally** on your machine (`127.0.0.1`):
 
 - **Zero External Telemetry:** No prompts, source code, session logs, tokens, or usage metrics are ever transmitted to any external server.
 - **No Cloud API Keys Required:** The dashboard reads local hook events, local transcript/SQLite files, and OS process lists — it never requires Anthropic, OpenAI, or other API keys.

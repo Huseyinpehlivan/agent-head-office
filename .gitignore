@@ -30,6 +30,7 @@ credentials*.json
 .impeccable/
 claude-pulse-export-*.json
 pehlivancore-office-export-*.json
+agent-head-office-export-*.json
 statusline-live.json
 statusline-last.json
 original-statusline.json

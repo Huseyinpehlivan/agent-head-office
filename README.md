@@ -1,13 +1,13 @@
 <div align="center">
 
-# ⚡ PehlivanCore-Office
+# ⚡ Agent Head Office (`agent-head-office`)
 
 **Local-First 3D Virtual Office & Real-Time Multi-Agent Observability Hub for AI Coding Agents**
 
 [🇬🇧 **English**](README.md) · [🇹🇷 **Türkçe**](README.tr.md) · [Installation Guide](docs/INSTALLATION.md) · [Architecture](docs/ARCHITECTURE.md) · [Developer Guide](docs/DEVELOPMENT.md) · [Contributing](CONTRIBUTING.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-06b6d4.svg)](LICENSE)
-[![CI](https://github.com/HuseyinPehlivanDev/PehlivanCore-Office/actions/workflows/ci.yml/badge.svg)](https://github.com/HuseyinPehlivanDev/PehlivanCore-Office/actions/workflows/ci.yml)
+[![CI](https://github.com/HuseyinPehlivanDev/agent-head-office/actions/workflows/ci.yml/badge.svg)](https://github.com/HuseyinPehlivanDev/agent-head-office/actions/workflows/ci.yml)
 [![Node.js >= 20](https://img.shields.io/badge/Node.js-%3E%3D20.0.0-10b981.svg)](https://nodejs.org)
 [![Three.js WebGL](https://img.shields.io/badge/3D-Three.js%20WebGL-6366f1.svg)](https://threejs.org)
 [![100% Local](https://img.shields.io/badge/Privacy-100%25%20Localhost-14b8a6.svg)](SECURITY.md)
@@ -16,7 +16,7 @@
 
 ---
 
-## 🎯 Purpose — Why Does PehlivanCore-Office Exist?
+## 🎯 Purpose — Why Does Agent Head Office Exist?
 
 Modern AI coding workflows rarely involve a single prompt anymore. Developers run **Claude Code**, **OpenAI Codex CLI**, **Hermes Agent**, and parallel **subagents** across multiple terminal windows simultaneously — reading files, editing code, running shell commands, and consuming rate limits in the background.
 
@@ -25,7 +25,7 @@ Plain terminal logs make it hard to answer simple questions at a glance:
 - *What tool or file is each subagent working on right now, and did anything fail?*
 - *How much of my 5-hour quota, 7-day quota, context window, and `$` budget has been used?*
 
-**PehlivanCore-Office** solves this by turning invisible background AI CLI activity into an intuitive, **100% local 3D engineering office** paired with real-time observability graphs, timelines, analytics, and an embedded terminal.
+**Agent Head Office** solves this by turning invisible background AI CLI activity into an intuitive, **100% local 3D engineering office** paired with real-time observability graphs, timelines, analytics, and an embedded terminal — with **zero Docker overhead and zero cloud backend**.
 
 ---
 
@@ -34,19 +34,62 @@ Plain terminal logs make it hard to answer simple questions at a glance:
 1. **Visualizes AI Agents as a Living 3D Engineering Team:**
    - **Boss** leads from the executive desk, each active terminal/CLI agent sits at its **Team Manager** desk, and on-demand **task subagents** walk to team pods, type on live code monitors, show floating status bubbles, and take a coffee break ☕ once their task finishes.
    - Monitors react live to tool activity (`Read/Grep` cyan, `Edit/Write` violet, `Bash` amber, failure red alert) while the office **Server Rack LEDs** accelerate during terminal execution.
-2. **Auto-Detects & Connects Multiple AI Providers:**
-   - **Claude Code:** Non-blocking lifecycle hooks (`~/.claude/settings.json`), JSONL transcript watcher (`~/.claude/projects/`), and transparent `statusLine` tee for exact 5h/7d rate limits, context %, and session `$` cost.
-   - **OpenAI Codex CLI:** `notify` hook (`~/.codex/config.toml`) + live rollout JSONL watcher (`~/.codex/sessions/`).
-   - **Hermes Agent:** Read-only SQLite watcher (`state.db` via Node's built-in `node:sqlite`), session file watcher (`~/.hermes/sessions/`), and webhook endpoint (`POST /api/events?provider=hermes`).
-   - **Zero-Config OS Process Radar:** Automatically detects active terminal instances of Claude Code, Codex CLI, Hermes Agent, Gemini CLI, Aider, OpenCode, and Ollama.
-3. **Provides Deep Multi-View Observability:**
-   - **3D Agent Office (Three.js WebGL):** Light & Dark themes, customizable office name, Boss & Team Manager profiles, LEGO-inspired digital character styles (`Classic`, `Matrix`, `Jedi`, `Trooper`), country flag & 2-color HEX banner, and 4 camera modes.
+2. **Provides Deep Multi-View Observability:**
+   - **3D Agent Office (Three.js WebGL):** Light & Dark themes, customizable office signboard (default `PehlivanCore HeadOffice`), Boss & Team Manager profiles, LEGO-inspired digital character styles (`Classic`, `Matrix`, `Jedi`, `Trooper`), country flag & 2-color HEX banner, and 4 camera modes.
    - **Agent Flow Graph (DAG):** Live topology linking Boss → Team Managers → Subagents → Tool Calls.
    - **Parallel Swimlane Timeline (Gantt):** Concurrent execution lanes with latency and error markers.
    - **Analytics, Quota Bar & Task History:** Tool breakdown, success rate, token/cost estimates, live 5h/7d/context gauges, and completed task history.
    - **Embedded PTY Terminal:** Multi-tab `xterm.js` + `node-pty` shell right inside the dashboard (optional; can be disabled via `ENABLE_TERMINAL=false`).
-4. **Runs 100% Locally & Privately:**
+3. **Runs 100% Locally & Privately:**
    - Listens only on `127.0.0.1` — zero cloud backend, zero external telemetry, and **no AI API keys required**.
+
+---
+
+## 🔌 Supported AI CLIs, `.exe` Binaries & Hook Matrix
+
+| AI Provider / Binary | Lifecycle Hooks | Live Log / DB Watcher | Live Quota (`5h`/`7d`/`$`) | OS Process Radar (`.exe` / CLI) |
+| :--- | :---: | :---: | :---: | :---: |
+| **Claude Code** (`claude.exe` / `claude`) | ✅ `~/.claude/settings.json` (10 events) | ✅ `~/.claude/projects/**/*.jsonl` | ✅ `statusLine` tee | ✅ Auto-detected |
+| **OpenAI Codex CLI** (`codex.exe` / `codex`) | ✅ `~/.codex/config.toml` (`notify`) | ✅ `~/.codex/sessions/**/*.jsonl` | — | ✅ Auto-detected |
+| **Hermes Agent** (`hermes.exe` / Python) | ⚡ Webhook (`POST /api/events?provider=hermes`) | ✅ Read-only SQLite `state.db` + `~/.hermes/sessions/` | — | ✅ Auto-detected |
+| **Gemini CLI** (`gemini.exe` / `gemini`) | 🔜 Planned | 🔜 Planned | — | ✅ Auto-detected |
+| **Aider / OpenCode / Ollama** (`.exe` / CLI) | 🔜 Planned | 🔜 Planned | — | ✅ Auto-detected |
+
+---
+
+## 📁 Project Structure
+
+```text
+agent-head-office/
+├── .github/
+│   ├── ISSUE_TEMPLATE/             # Structured Bug Report & Feature Request forms
+│   ├── workflows/ci.yml            # Ubuntu + Windows CI (Node 20 & 22)
+│   ├── PULL_REQUEST_TEMPLATE.md    # PR verification checklist
+│   └── dependabot.yml              # Automated dependency & Actions updates
+├── bin/
+│   └── agent-head-office.mjs       # CLI (`init`, `status`, `uninstall`, `start`)
+├── docs/
+│   ├── ARCHITECTURE.md             # System design, telemetry flow, security model
+│   ├── DEVELOPMENT.md              # Contributor guide & codebase map
+│   └── INSTALLATION.md             # Cross-platform setup & provider hooks
+├── scripts/
+│   └── security-check.mjs          # Automated secret & tracked-file hygiene check
+├── src/
+│   ├── shared/types.ts             # Shared TypeScript contracts
+│   ├── server/                     # Local HTTP/WS server, watchers, process radar, PTY
+│   └── client/                     # React 19 + Three.js 3D office, DAG, Gantt, Terminal
+├── tests/                          # Vitest unit, layout, process & security tests
+├── .env.example                    # Optional runtime configuration template
+├── start.bat                       # Windows one-click interactive launcher
+├── Agent-Head-Office-Start.vbs     # Windows windowless background launcher
+├── Agent-Head-Office-Stop.vbs      # Windows clean background stopper
+├── CODE_OF_CONDUCT.md
+├── CONTRIBUTING.md
+├── LICENSE                         # MIT License
+├── README.md                       # English documentation
+├── README.tr.md                    # Turkish documentation
+└── SECURITY.md                     # Local-first security & disclosure policy
+```
 
 ---
 
@@ -54,7 +97,7 @@ Plain terminal logs make it hard to answer simple questions at a glance:
 
 ```mermaid
 flowchart LR
-    CLI["AI CLIs<br/>Claude · Codex · Hermes"] -->|"Non-blocking Hooks"| Relay["~/.claude-pulse/*-relay.mjs"]
+    CLI["AI CLIs & .exe Binaries<br/>Claude · Codex · Hermes · Gemini"] -->|"Non-blocking Hooks"| Relay["~/.claude-pulse/*-relay.mjs"]
     CLI -->|"JSONL / SQLite Logs"| Watchers["Transcript, SQLite & Quota Watchers"]
     OS["OS Process Tree"] -->|"tasklist / CIM / ps"| Radar["LiveProcessScanner"]
     Relay -->|"HTTP POST /api/events"| Server["Local Server (127.0.0.1:1453)"]
@@ -80,8 +123,8 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the complete system design,
 ### 1. Clone & Install
 
 ```bash
-git clone https://github.com/HuseyinPehlivanDev/PehlivanCore-Office.git
-cd PehlivanCore-Office
+git clone https://github.com/HuseyinPehlivanDev/agent-head-office.git
+cd agent-head-office
 npm install
 ```
 
@@ -99,7 +142,7 @@ Open **http://localhost:1453** in your browser.
 - **Language switch:** Click **`🇬🇧 EN | 🇹🇷 TR`** in the header anytime.
 - **Windows launchers:**
   - `start.bat` — Installs/builds if needed, restarts any stale port `1453` instance, and opens the browser.
-  - `PehlivanCore-Office-Start.vbs` / `PehlivanCore-Office-Stop.vbs` — Silent background start/stop (`npm run start:bg` / `npm run stop:bg`).
+  - `Agent-Head-Office-Start.vbs` / `Agent-Head-Office-Stop.vbs` — Silent background start/stop (`npm run start:bg` / `npm run stop:bg`).
 
 ### 3. Connect Your AI CLIs
 
@@ -108,7 +151,7 @@ Open **Hooks Setup** in the dashboard header, or run via CLI:
 ```bash
 npm run hooks:install   # Safely installs Claude Code hooks (creates .bak backup first)
 npm run hooks:status    # Verifies active hook configuration
-npm run hooks:uninstall # Cleanly removes only PehlivanCore-Office hooks
+npm run hooks:uninstall # Cleanly removes only Agent Head Office hooks
 ```
 
 For full Windows/macOS/Linux setup, Codex CLI hooks, Hermes Agent webhooks, and troubleshooting, see **[docs/INSTALLATION.md](docs/INSTALLATION.md)**.

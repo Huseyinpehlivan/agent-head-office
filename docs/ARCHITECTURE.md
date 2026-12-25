@@ -1,6 +1,6 @@
 # System Architecture / Sistem Mimarisi
 
-**PehlivanCore-Office** is a local-first, event-driven observability server paired with a React 19 + Three.js WebGL frontend.
+**Agent Head Office** (`agent-head-office`) is a local-first, event-driven observability server paired with a React 19 + Three.js WebGL frontend.
 
 ---
 

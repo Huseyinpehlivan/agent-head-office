@@ -1,15 +1,15 @@
 # Developer Guide / Geliştirici Rehberi
 
-Welcome to the **PehlivanCore-Office** codebase! This document explains the project layout, development workflow, testing strategy, and how to extend the application cleanly.
+Welcome to the **Agent Head Office** (`agent-head-office`) codebase! This document explains the project layout, development workflow, testing strategy, and how to extend the application cleanly.
 
 ---
 
 ## 1. Repository Structure
 
 ```text
-PehlivanCore-Office/
+agent-head-office/
 ├── bin/
-│   └── pehlivancore-office.mjs   # Standalone CLI (`init`, `status`, `uninstall`, `start`)
+│   └── agent-head-office.mjs     # Standalone CLI (`init`, `status`, `uninstall`, `start`)
 ├── docs/
 │   ├── ARCHITECTURE.md           # System design, telemetry flow, security model
 │   ├── DEVELOPMENT.md            # This guide

@@ -1,6 +1,6 @@
-# Contributing to PehlivanCore-Office
+# Contributing to Agent Head Office
 
-Thank you for your interest in contributing to **PehlivanCore-Office**! We welcome developers, designers, and AI tooling enthusiasts from around the world.
+Thank you for your interest in contributing to **Agent Head Office** (`agent-head-office`)! We welcome developers, designers, and AI tooling enthusiasts from around the world.
 
 Please read our [Code of Conduct](CODE_OF_CONDUCT.md) and [Security Policy](SECURITY.md) before participating.
 
@@ -19,8 +19,8 @@ Please read our [Code of Conduct](CODE_OF_CONDUCT.md) and [Security Policy](SECU
 
 1. Fork the repository and clone your fork:
    ```bash
-   git clone https://github.com/<your-username>/PehlivanCore-Office.git
-   cd PehlivanCore-Office
+   git clone https://github.com/<your-username>/agent-head-office.git
+   cd agent-head-office
    ```
 2. Install dependencies:
    ```bash

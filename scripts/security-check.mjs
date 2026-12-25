@@ -12,7 +12,7 @@ const FORBIDDEN_FILE_PATTERNS = [
   /^\.env($|\.(?!example$))/i,
   /\.(pem|key|p12|pfx|crt|secret|bak|db|db-wal|db-shm|sqlite|sqlite3|jsonl)$/i,
   /(^|\/)\.(claude|claude-pulse|codex|hermes|impeccable)\//i,
-  /(^|\/)(?:claude-pulse|pehlivancore-office)-export-.*\.json$/i,
+  /(^|\/)(?:claude-pulse|pehlivancore-office|agent-head-office)-export-.*\.json$/i,
   /(^|\/)(statusline-live|statusline-last|original-statusline|aws-billing-.*)\.json$/i,
   /(^|\/)server\.pid$/i,
 ];

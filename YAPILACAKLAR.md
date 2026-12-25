@@ -1,6 +1,6 @@
-# PehlivanCore-Office — Yapılacaklar
+# Agent Head Office (`agent-head-office`) — Yapılacaklar
 
-Son durum (25.12.2026): Proje adı **PehlivanCore-Office** olarak evrensel açık kaynak standardına güncellendi (varsayılan roller: `Boss` & `Team Managers`, varsayılan dil `EN` + `TR` geçişi, `README.md` / `README.tr.md` amaç ve özellik anlatımı eklendi). tsc temiz, 41/41 test (8 dosya), `npm run security:check` temiz (0 sızıntı), vite+server build yeşil, sunucu `node dist/server/server/index.js` (port 1453, ~80-90 MB bellek). GitHub push kullanıcı onayı bekliyor.
+Son durum (25.12.2026): Proje/repo adı **`agent-head-office`** (Agent Head Office), varsayılan 3D ofis tabelası **`PehlivanCore HeadOffice`** olarak güncellendi (varsayılan roller: `Boss` & `Team Managers`, varsayılan dil `EN` + `TR` geçişi, `README.md` / `README.tr.md` amaç, özellik, klasör yapısı ve `.exe`/kanca matrisi eklendi). tsc temiz, 41/41 test (8 dosya), `npm run security:check` temiz (0 sızıntı), vite+server build yeşil, sunucu `node dist/server/server/index.js` (port 1453, ~80-90 MB bellek). GitHub push kullanıcı onayı bekliyor.
 Yapı: Patron (tek masa, arka) → Ekip Müdürleri (açık terminal pencereleri, önde; 5'ten fazlaysa 2. sıra) → işçi adaları (müdür renginde, arkada). Patron, Müdürler ve terminal/CMD ile açık tüm ajanlar daima koltuklarında oturur; yalnızca görev alt ajanları işi bitince kahve köşesine gidebilir.
 
 ## Kaldığımız yer (son oturum özeti — 25.12.2026)

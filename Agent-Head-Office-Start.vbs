@@ -1,4 +1,4 @@
-' PehlivanCore-Office - Windowless Background Windows Launcher
+' Agent Head Office - Windowless Background Windows Launcher
 ' Double-click to start the local server silently and open the dashboard in your default browser.
 
 Option Explicit
@@ -12,7 +12,7 @@ serverEntry = scriptDir & "\dist\server\server\index.js"
 url = "http://localhost:1453"
 
 If Not fso.FileExists(serverEntry) Then
-  MsgBox "Build not found! Please run 'npm run build' in the project directory first.", vbExclamation, "PehlivanCore-Office"
+  MsgBox "Build not found! Please run 'npm run build' in the project directory first.", vbExclamation, "Agent Head Office"
   WScript.Quit 1
 End If
 

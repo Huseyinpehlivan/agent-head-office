@@ -1,4 +1,4 @@
-' PehlivanCore-Office - Background Server Clean Stopper
+' Agent Head Office - Background Server Clean Stopper
 
 Option Explicit
 
@@ -16,7 +16,7 @@ If fso.FileExists(pidPath) Then
   On Error Resume Next
   fso.DeleteFile pidPath, True
   On Error GoTo 0
-  MsgBox "PehlivanCore-Office background server stopped.", vbInformation, "PehlivanCore-Office"
+  MsgBox "Agent Head Office background server stopped.", vbInformation, "Agent Head Office"
 Else
-  MsgBox "No running PehlivanCore-Office background server was found.", vbInformation, "PehlivanCore-Office"
+  MsgBox "No running Agent Head Office background server was found.", vbInformation, "Agent Head Office"
 End If
