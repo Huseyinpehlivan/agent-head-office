@@ -1,5 +1,5 @@
-import type { AgentRole, CharacterType } from '@shared/types';
-export type { AgentRole, CharacterType };
+import type { AgentRole, CharacterStyle, CharacterType } from '@shared/types';
+export type { AgentRole, CharacterStyle, CharacterType };
 import type { Locale } from '../i18n';
 
 export type ThemeMode = 'dark' | 'light';
@@ -13,6 +13,8 @@ export interface CharacterAssignment {
   customName: string | null;
   task?: string | null;
   taskCompleted?: boolean;
+  /** Görünüm stili: classic (varsayılan) / matrix / jedi / trooper */
+  characterStyle?: CharacterStyle;
 }
 
 /** Görev odaklı ajan ekibi bölümü (3D ofiste 4 masalık birleşik ada) */
@@ -68,6 +70,10 @@ export function getDeskName(settings: Pick<OfficeSettings, 'deskNames'>, key: st
 export interface ManagerProfile {
   name: string;
   sectionId?: string;
+  /** Müdür karakter cinsiyeti (erkek / kadın) */
+  gender?: CharacterType;
+  /** Müdür karakter stili (klasik / matrix / jedi / trooper) */
+  style?: CharacterStyle;
 }
 
 export interface OfficeSettings {
@@ -274,6 +280,12 @@ export function loadOfficeSettings(): OfficeSettings {
             .map((p) => ({
               name: p.name,
               ...(typeof p.sectionId === 'string' && p.sectionId ? { sectionId: p.sectionId } : {}),
+              ...(p.gender === 'male' || p.gender === 'female' || p.gender === 'neutral'
+                ? { gender: p.gender }
+                : {}),
+              ...(p.style === 'classic' || p.style === 'matrix' || p.style === 'jedi' || p.style === 'trooper'
+                ? { style: p.style }
+                : {}),
             })) as ManagerProfile[])
         : [],
     };

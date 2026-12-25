@@ -14,6 +14,9 @@ export type NodeStatus = 'running' | 'completed' | 'failed' | 'idle';
 
 export type CharacterType = 'male' | 'female' | 'neutral';
 
+/** Karakter görünüm stili: klasik LEGO minifig veya özel temalar */
+export type CharacterStyle = 'classic' | 'matrix' | 'jedi' | 'trooper';
+
 export type AgentRole =
   | 'generalManager'
   | 'manager'
@@ -122,6 +125,8 @@ export interface AgentNode {
   };
   /** Karakter cinsiyeti: erkek/kadın/nötr — 3D model seçimi için */
   characterType?: CharacterType;
+  /** Görünüm stili (klasik LEGO / Matrix ajanı / Jedi / Trooper) */
+  characterStyle?: CharacterStyle;
   /** Yetki rolü: direktör, genel müdür, müdür, ajan, alt ajan */
   roleTitle?: AgentRole;
   /** Özel isim (boşsa varsayılan ad kullanılır) */

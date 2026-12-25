@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Camera, Compass, Eye, Focus, Sparkles, Zap } from 'lucide-react';
-import type { AgentNode, AgentRole, CharacterType, LiveQuotaSnapshot, SessionState, ToolExecutionNode } from '@shared/types';
+import type { AgentNode, AgentRole, CharacterStyle, CharacterType, LiveQuotaSnapshot, SessionState, ToolExecutionNode } from '@shared/types';
 import { describeToolAction, type Locale, t } from '../i18n';
 import {
   getDeskName,
@@ -94,6 +94,8 @@ interface CharacterRig {
   phaseOffset: number;
   accentHex: string;
   characterType: CharacterType;
+  /** Sandalyeye otururken gövdeyi indirme miktarı (klasik insan -0.22, LEGO -0.11 → kalça tam oturakta) */
+  sitOffsetY: number;
 }
 
 interface EnergyPacket {
@@ -573,9 +575,42 @@ function buildRealisticHuman(
   agentId: string,
   paletteIndex: number,
   roleTitle: AgentRole | null,
-  characterType: CharacterType
+  characterType: CharacterType,
+  style: CharacterStyle = 'classic'
 ): CharacterRig {
   const palette = AGENT_PALETTES[paletteIndex % AGENT_PALETTES.length];
+
+  // Özel stil: Matrix ajanı / Jedi / Trooper (misafir karakterlerle aynı minifig modeli)
+  if (style !== 'classic') {
+    const built = buildAmbientActor(style);
+    built.root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh) {
+        mesh.castShadow = true;
+        mesh.userData = { ...(mesh.userData ?? {}), agentId };
+      }
+    });
+    return {
+      root: built.root,
+      bodyGroup: built.parts.bodyGroup,
+      head: (built.parts.head ?? built.parts.bodyGroup) as THREE.Group,
+      leftArm: (built.parts.leftArm ?? new THREE.Group()) as THREE.Group,
+      rightArm: (built.parts.rightArm ?? new THREE.Group()) as THREE.Group,
+      leftLeg: (built.parts.leftLeg ?? new THREE.Group()) as THREE.Group,
+      rightLeg: (built.parts.rightLeg ?? new THREE.Group()) as THREE.Group,
+      position: new THREE.Vector3(),
+      target: new THREE.Vector3(),
+      state: 'walking_to_desk',
+      deskIndex: 0,
+      loungeSpot: LOUNGE_SPOTS[paletteIndex % LOUNGE_SPOTS.length].clone(),
+      celebrateUntil: 0,
+      phaseOffset: paletteIndex * 1.7,
+      accentHex: palette.accent,
+      characterType,
+      sitOffsetY: -0.11,
+    };
+  }
+
   const root = new THREE.Group();
   root.userData = { agentId };
 
@@ -837,6 +872,7 @@ function buildRealisticHuman(
     phaseOffset: paletteIndex * 1.7,
     accentHex: palette.accent,
     characterType,
+    sitOffsetY: -0.11,
   };
 }
 
@@ -2241,6 +2277,7 @@ export const Office3DScene: React.FC<Props> = ({
     };
 
     const rigs = new Map<string, CharacterRig>();
+    const rigAppearance = new Map<string, string>();
     const bubbleQueue: Array<{ el: HTMLButtonElement; sx: number; sy: number; prio: number; depth: number; scale: number }> = [];
 
     // Müdür → ekip üyesi bağlantı çizgileri (kavisli, ekip renginde)
@@ -2510,8 +2547,24 @@ export const Office3DScene: React.FC<Props> = ({
           }
         }
 
+        // Görünüm (stil / cinsiyet) değişince karakteri yeniden inşa et
+        const appearanceSig = `${agent.roleTitle ?? ''}|${agent.characterType ?? 'neutral'}|${agent.characterStyle ?? 'classic'}|${index}`;
+        if (rig && rigAppearance.get(agent.id) !== appearanceSig) {
+          scene.remove(rig.root);
+          disposeAmbient(rig.root);
+          rigs.delete(agent.id);
+          rig = undefined;
+        }
+
         if (!rig) {
-          rig = buildRealisticHuman(agent.id, index, agent.roleTitle ?? null, agent.characterType ?? 'neutral');
+          rig = buildRealisticHuman(
+            agent.id,
+            index,
+            agent.roleTitle ?? null,
+            agent.characterType ?? 'neutral',
+            agent.characterStyle ?? 'classic'
+          );
+          rigAppearance.set(agent.id, appearanceSig);
           rig.deskIndex = deskIdx;
           if (staysSeated(agent)) {
             rig.position.copy(desk.seatPosition);
@@ -2790,7 +2843,7 @@ export const Office3DScene: React.FC<Props> = ({
         } else if (rig.state === 'working') {
           rig.position.lerp(desk.seatPosition, Math.min(1, dt * 8));
           rig.root.rotation.y = lerpAngle(rig.root.rotation.y, desk.rotationY, Math.min(1, dt * 10));
-          rig.bodyGroup.position.y = -0.22;
+          rig.bodyGroup.position.y = rig.sitOffsetY;
           rig.leftLeg.rotation.x = Math.PI / 2.2;
           rig.rightLeg.rotation.x = Math.PI / 2.2;
 
@@ -2813,7 +2866,7 @@ export const Office3DScene: React.FC<Props> = ({
         } else if (rig.state === 'error') {
           rig.position.lerp(desk.seatPosition, Math.min(1, dt * 8));
           rig.root.rotation.y = lerpAngle(rig.root.rotation.y, desk.rotationY, Math.min(1, dt * 10));
-          rig.bodyGroup.position.y = -0.2;
+          rig.bodyGroup.position.y = rig.sitOffsetY;
           rig.bodyGroup.rotation.x = 0;
           rig.leftLeg.rotation.x = Math.PI / 2.2;
           rig.rightLeg.rotation.x = Math.PI / 2.2;
@@ -2833,8 +2886,9 @@ export const Office3DScene: React.FC<Props> = ({
             rig.position.lerp(desk.seatPosition, Math.min(1, dt * 8));
             rig.root.rotation.y = lerpAngle(rig.root.rotation.y, desk.rotationY, Math.min(1, dt * 10));
           }
-          rig.bodyGroup.position.y =
-            staysSeated(agent) ? -0.22 : Math.sin(elapsed * 2 + rig.phaseOffset) * 0.018;
+          rig.bodyGroup.position.y = staysSeated(agent)
+            ? rig.sitOffsetY
+            : Math.sin(elapsed * 2 + rig.phaseOffset) * 0.018;
           rig.bodyGroup.rotation.x = 0;
           rig.leftLeg.rotation.x = staysSeated(agent) ? Math.PI / 2.2 : 0;
           rig.rightLeg.rotation.x = staysSeated(agent) ? Math.PI / 2.2 : 0;

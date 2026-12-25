@@ -54,6 +54,12 @@ Yapı: Patron (tek masa, arka) → Ekip Müdürleri (açık terminal pencereleri
 23. [x] İsim/metin düzenlenebilir: `officeSubtitle` (üst başlık alt yazısı) ve `signboardSubtitle` (3D duvar tabelası alt yazısı) ayarları + Ofis Ayarları > Genel alanları eklendi. Boşsa dile göre varsayılan kullanılır; `document.title` de ofis adı + alt başlıkla güncellenir. `paintWallSign(..., subtitle)` uzun yazıda fontu küçültür.
 24. [x] LEGO karakterler "dijital tip" oldu: `paletteIndex % 4` varyantı (0 klasik yüz, 1 parlayan AR vizör, 2 kulaklık bandı + anten, 3 parlak camgöbeği göz), parlayan neon kravat, göğüste devre şeritleri, sağ kolda neon bileklik (`glowMat`, `cyanGlowMat`).
 25. [x] Ara sıra geçen misafir karakterler (easter egg): `buildAmbientActor` → Matrix ajanı (siyah takım + güneş gözlüğü), R2 tarzı droid (beyaz/mavi silindir, kubbe, kırmızı led), Jedi (kahverengi kapüşon + parlayan yeşil ışık kılıcı), trooper (beyaz kask + siyah vizör). 7 sn sonra ilk, sonra 13-29 sn arayla (en fazla 2) yatay/dikey koridor rotalarında yürüyüp gözden kaybolurlar; droid ve trooper'ın parçaları `AmbientParts` ile animasyona bağlanır.
+26. [x] Oturma hatası düzeltildi: LEGO gövdesi eski `-0.22` ofsetle sandalyenin içine gömülüyordu. `CharacterRig.sitOffsetY` eklendi (LEGO -0.11 → kalça tam oturakta); `working`, `error`, `resting` (oturan) durumları bu değeri kullanıyor. Klasik insan gövde ofseti gerekirse -0.22.
+27. [x] Karakter cinsiyet/stil seçimi: `CharacterStyle = 'classic' | 'matrix' | 'jedi' | 'trooper'` (shared/types `AgentNode.characterStyle`).
+       → Patron: Ofis Ayarları > Genel'de iki açılır liste (Patron Karakteri — Cinsiyet / Stil), `unified:main` atamasını günceller (`updateBossChar`).
+       → Müdürler: Bölümler sekmesindeki müdür satırında Cinsiyet + Stil listeleri, `ManagerProfile.gender/style` kalıcı slotta (`setManagerGender` / `setManagerStyle`).
+       → Karakterler sekmesinde her ajan satırına Stil listesi eklendi (`CharacterAssignment.characterStyle`, `applyCharAssignments` uygular).
+       → `buildRealisticHuman(..., style)` artık matrix/jedi/trooper için `buildAmbientActor` modelini kullanır; görünüm değişince `rigAppearance` imzası sayesinde rig yeniden kurulur (`scene.remove` + `disposeAmbient`).
 
 ## Notlar
 - Görsel doğrulama zorunlu: tsc/test/build yeşil olsa da tarayıcıda ekran görüntüsü al (`Page.bringToFront`, aksi halde 3D canvas çizilmez).

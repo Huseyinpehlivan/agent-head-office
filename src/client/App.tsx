@@ -57,6 +57,7 @@ import {
   DEFAULT_OFFICE_SETTINGS,
   type CharacterAssignment,
   type CharacterType,
+  type CharacterStyle,
   type AgentRole,
   isValidHexColor,
   loadOfficeSettings,
@@ -243,6 +244,49 @@ const processedManagerRef = useRef<Set<string>>(new Set());
       return { ...prev, managerTeams: next, managerProfiles: profiles };
     });
   };
+  /** Müdürün karakter cinsiyeti (kalıcı slotta saklanır) */
+  const setManagerGender = (sessionId: string, gender: CharacterType) => {
+    const slot = managerKeys.indexOf(sessionId);
+    setSettings((prev) => {
+      const profiles = [...(prev.managerProfiles ?? [])];
+      if (slot < 0) return prev;
+      while (profiles.length <= slot) profiles.push({ name: '' });
+      profiles[slot] = { ...profiles[slot], gender };
+      return { ...prev, managerProfiles: profiles };
+    });
+  };
+  /** Müdürün karakter stili (klasik LEGO / Matrix / Jedi / Trooper) */
+  const setManagerStyle = (sessionId: string, style: CharacterStyle) => {
+    const slot = managerKeys.indexOf(sessionId);
+    setSettings((prev) => {
+      const profiles = [...(prev.managerProfiles ?? [])];
+      if (slot < 0) return prev;
+      while (profiles.length <= slot) profiles.push({ name: '' });
+      profiles[slot] = { ...profiles[slot], style };
+      return { ...prev, managerProfiles: profiles };
+    });
+  };
+  /** Patron karakteri: cinsiyet ve stil — characterAssignments['unified:main'] üzerinden */
+  const updateBossChar = (field: 'characterType' | 'characterStyle', value: string) => {
+    setCharAssignments((prev) => {
+      const idx = prev.findIndex((a) => a.agentId === 'unified:main');
+      if (idx === -1) {
+        return [
+          ...prev,
+          {
+            agentId: 'unified:main',
+            characterType: field === 'characterType' ? (value as CharacterType) : 'male',
+            roleTitle: 'generalManager',
+            customName: 'Hüseyin',
+            ...(field === 'characterStyle' ? { characterStyle: value as CharacterStyle } : {}),
+          },
+        ];
+      }
+      const next = [...prev];
+      next[idx] = { ...next[idx], [field]: value } as CharacterAssignment;
+      return next;
+    });
+  };
   const updateTeamSection = (idx: number, patch: Partial<TeamSection>) => {
     setSettings((prev) => ({
       ...prev,
@@ -293,6 +337,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
         ...(assignment?.task ? { task: assignment.task } : {}),
         ...(assignment?.roleTitle ? { roleTitle: assignment.roleTitle } : {}),
         ...(assignment?.characterType ? { characterType: assignment.characterType } : {}),
+        ...(assignment?.characterStyle ? { characterStyle: assignment.characterStyle } : {}),
       };
     }
     return result;
@@ -533,6 +578,8 @@ const processedManagerRef = useRef<Set<string>>(new Set());
         endedAt: status === 'running' || status === 'idle' ? undefined : main?.endedAt,
         name: managerName,
         customName: custom || null,
+        ...(profile?.gender ? { characterType: profile.gender } : {}),
+        ...(profile?.style ? { characterStyle: profile.style } : {}),
         teamIndex,
         teamName,
         teamColor,
@@ -1497,6 +1544,43 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                         placeholder: t(locale, 'signboardSubtitlePlaceholder'),
                         maxLength: 48,
                       })}
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-medium text-slate-400 uppercase tracking-wider">
+                          {t(locale, 'bossCharLabel')} — {t(locale, 'genderLabel')}
+                        </label>
+                        <select
+                          value={charAssignments.find((a) => a.agentId === 'unified:main')?.characterType ?? 'male'}
+                          onChange={(e) => updateBossChar('characterType', e.target.value)}
+                          className={`w-full rounded-xl border px-3 py-2 font-mono text-xs focus:outline-none ${
+                            isLight
+                              ? 'border-slate-300 bg-slate-50 text-slate-900 focus:border-sky-500'
+                              : 'border-slate-700 bg-slate-950 text-white focus:border-cyan-400'
+                          }`}
+                        >
+                          <option value="male">{t(locale, 'charMale')}</option>
+                          <option value="female">{t(locale, 'charFemale')}</option>
+                          <option value="neutral">{t(locale, 'charNeutral')}</option>
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-medium text-slate-400 uppercase tracking-wider">
+                          {t(locale, 'bossCharLabel')} — {t(locale, 'charStyleLabel')}
+                        </label>
+                        <select
+                          value={charAssignments.find((a) => a.agentId === 'unified:main')?.characterStyle ?? 'classic'}
+                          onChange={(e) => updateBossChar('characterStyle', e.target.value)}
+                          className={`w-full rounded-xl border px-3 py-2 font-mono text-xs focus:outline-none ${
+                            isLight
+                              ? 'border-slate-300 bg-slate-50 text-slate-900 focus:border-sky-500'
+                              : 'border-slate-700 bg-slate-950 text-white focus:border-cyan-400'
+                          }`}
+                        >
+                          <option value="classic">{t(locale, 'styleClassic')}</option>
+                          <option value="matrix">{t(locale, 'styleMatrix')}</option>
+                          <option value="jedi">{t(locale, 'styleJedi')}</option>
+                          <option value="trooper">{t(locale, 'styleTrooper')}</option>
+                        </select>
+                      </div>
                     </div>
                     <p className="mt-2 text-[10px] text-slate-500">
                       {locale === 'tr'
@@ -1746,7 +1830,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                         return (
                           <div
                             key={m.id}
-                            className={`flex items-center gap-2 rounded-xl border p-2 ${isLight ? 'border-slate-200 bg-white' : 'border-slate-800 bg-slate-950/60'}`}
+                            className={`flex flex-wrap items-center gap-2 rounded-xl border p-2 ${isLight ? 'border-slate-200 bg-white' : 'border-slate-800 bg-slate-950/60'}`}
                             style={{ borderLeft: `4px solid ${m.teamColor ?? '#34d399'}` }}
                           >
                             <span
@@ -1775,6 +1859,29 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                                   {sec.name}
                                 </option>
                               ))}
+                            </select>
+                            {/* Müdür cinsiyeti: erkek / kadın / nötr */}
+                            <select
+                              value={settings.managerProfiles?.[m.teamIndex ?? 0]?.gender ?? 'neutral'}
+                              onChange={(e) => setManagerGender(m.sessionId, e.target.value as CharacterType)}
+                              title={t(locale, 'genderLabel')}
+                              className="rounded-lg border border-slate-600 px-2 py-1 text-[10px] text-slate-300 focus:border-cyan-400 focus:outline-none bg-slate-900/50"
+                            >
+                              <option value="neutral">{t(locale, 'charNeutral')}</option>
+                              <option value="male">{t(locale, 'charMale')}</option>
+                              <option value="female">{t(locale, 'charFemale')}</option>
+                            </select>
+                            {/* Müdür karakter stili: klasik / Matrix / Jedi / Trooper */}
+                            <select
+                              value={settings.managerProfiles?.[m.teamIndex ?? 0]?.style ?? 'classic'}
+                              onChange={(e) => setManagerStyle(m.sessionId, e.target.value as CharacterStyle)}
+                              title={t(locale, 'charStyleLabel')}
+                              className="rounded-lg border border-slate-600 px-2 py-1 text-[10px] text-slate-300 focus:border-cyan-400 focus:outline-none bg-slate-900/50"
+                            >
+                              <option value="classic">{t(locale, 'styleClassic')}</option>
+                              <option value="matrix">{t(locale, 'styleMatrix')}</option>
+                              <option value="jedi">{t(locale, 'styleJedi')}</option>
+                              <option value="trooper">{t(locale, 'styleTrooper')}</option>
                             </select>
                             <span className="shrink-0 text-[10px] text-slate-500">{m.teamName}</span>
                           </div>
@@ -1963,6 +2070,23 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                               <option value="male">{t(locale, 'charMale')}</option>
                               <option value="female">{t(locale, 'charFemale')}</option>
                               <option value="neutral">{t(locale, 'charNeutral')}</option>
+                            </select>
+                          </div>
+
+                          {/* Görünüm stili: klasik LEGO / Matrix / Jedi / Trooper */}
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-1 w-full sm:w-auto mt-1 sm:mt-0">
+                            <label className="text-[10px] font-medium text-slate-400 shrink-0">
+                              {t(locale, 'charStyleLabel')}
+                            </label>
+                            <select
+                              value={ca.characterStyle ?? 'classic'}
+                              onChange={(e) => updateCharAssignment(i, 'characterStyle', e.target.value)}
+                              className={isLight ? 'w-full sm:w-32 rounded border px-2 py-1 font-mono text-xs text-slate-900 bg-white border-slate-300 focus:border-cyan-400 focus:outline-none' : 'w-full sm:w-32 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none'}
+                            >
+                              <option value="classic">{t(locale, 'styleClassic')}</option>
+                              <option value="matrix">{t(locale, 'styleMatrix')}</option>
+                              <option value="jedi">{t(locale, 'styleJedi')}</option>
+                              <option value="trooper">{t(locale, 'styleTrooper')}</option>
                             </select>
                           </div>
 
