@@ -322,7 +322,7 @@ export function paintWallSign(
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const title = (officeName.trim() || 'PehlivanCore').toUpperCase();
+  const title = (officeName.trim() || 'Arıtk Sanal Ofis').toUpperCase();
 
   ctx.fillStyle = isLight ? '#f8fafc' : '#0a101e';
   ctx.fillRect(0, 0, canvas.width, canvas.height);

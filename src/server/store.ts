@@ -12,8 +12,53 @@ import type {
   ToolStat,
 } from '../shared/types.js';
 
-const MAX_EVENTS_PER_SESSION = 1500;
+const MAX_EVENTS_PER_SESSION = 300;
 const MAX_SESSIONS = 30;
+const MAX_PROMPTS_PER_SESSION = 100;
+const MAX_TOOLS_PER_SESSION = 400;
+
+/** Ağır alanları kırpar — oturum bellekte şişmesin (WS yayınları da küçük kalsın) */
+function clampString(value: string | undefined, max: number): string | undefined {
+  if (!value) return value;
+  return value.length > max ? `${value.slice(0, max)}…` : value;
+}
+
+function compactToolInput(
+  input: Record<string, unknown> | string | undefined
+): Record<string, unknown> | string | undefined {
+  if (input === undefined) return undefined;
+  if (typeof input === 'string') return clampString(input, 1200);
+  try {
+    const serialized = JSON.stringify(input);
+    if (serialized.length <= 1500) return input;
+    const compact: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(input)) {
+      if (typeof value === 'string') {
+        compact[key] = clampString(value, 400);
+      } else if (value === null || typeof value === 'number' || typeof value === 'boolean') {
+        compact[key] = value;
+      } else {
+        compact[key] = clampString(JSON.stringify(value), 400);
+      }
+    }
+    return compact;
+  } catch {
+    return undefined;
+  }
+}
+
+function compactEvent(event: TelemetryEvent): TelemetryEvent {
+  const copy: TelemetryEvent = { ...event };
+  delete (copy as { raw?: unknown }).raw;
+  copy.toolOutput = clampString(copy.toolOutput, 1200);
+  copy.error = clampString(copy.error, 500);
+  copy.prompt = clampString(copy.prompt, 600);
+  copy.message = clampString(copy.message, 600);
+  if (copy.toolInput !== undefined) {
+    copy.toolInput = compactToolInput(copy.toolInput);
+  }
+  return copy;
+}
 
 export function summarizeToolInput(toolName: string, input: Record<string, unknown> | string | undefined): string {
   if (!input) return toolName;
@@ -493,7 +538,10 @@ export class TelemetryStore {
         session.status = 'running';
         mainAgent.status = 'running';
         if (event.prompt) {
-          session.prompts.push({ id: event.id, text: event.prompt, timestamp: now });
+          session.prompts.push({ id: event.id, text: event.prompt.slice(0, 600), timestamp: now });
+          if (session.prompts.length > MAX_PROMPTS_PER_SESSION) {
+            session.prompts.splice(0, session.prompts.length - MAX_PROMPTS_PER_SESSION);
+          }
           mainAgent.prompt = event.prompt;
         }
         break;
@@ -537,10 +585,13 @@ export class TelemetryStore {
             status: 'running',
             startedAt: now,
             summary: summarizeToolInput(toolName, event.toolInput),
-            input: event.toolInput,
+            input: compactToolInput(event.toolInput),
           };
           session.tools[toolId] = toolNode;
           targetAgent.toolIds.push(toolId);
+          if (Object.keys(session.tools).length > MAX_TOOLS_PER_SESSION) {
+            this.pruneTools(session);
+          }
         }
         break;
       }
@@ -552,8 +603,8 @@ export class TelemetryStore {
         tool.status = failed ? 'failed' : 'completed';
         tool.endedAt = now;
         tool.durationMs = event.durationMs ?? Math.max(0, now - tool.startedAt);
-        if (event.toolOutput) tool.output = event.toolOutput;
-        if (event.error) tool.error = event.error;
+        if (event.toolOutput) tool.output = clampString(event.toolOutput, 1200);
+        if (event.error) tool.error = clampString(event.error, 500);
         break;
       }
       case 'Notification': {
@@ -589,7 +640,7 @@ export class TelemetryStore {
       }
     }
 
-    session.events.push(event);
+    session.events.push(compactEvent(event));
     if (session.events.length > MAX_EVENTS_PER_SESSION) {
       session.events.splice(0, session.events.length - MAX_EVENTS_PER_SESSION);
     }
@@ -654,11 +705,27 @@ export class TelemetryStore {
       status: 'running',
       startedAt: Math.max(agent.startedAt, now - (event.durationMs ?? 50)),
       summary: summarizeToolInput(toolName, event.toolInput),
-      input: event.toolInput,
+      input: compactToolInput(event.toolInput),
     };
     session.tools[toolId] = created;
     agent.toolIds.push(toolId);
     return created;
+  }
+
+  /** En eski tamamlanmış araç kayıtlarını siler (bellek sınırı) */
+  private pruneTools(session: SessionState): void {
+    const completed = Object.values(session.tools)
+      .filter((tool) => tool.status !== 'running')
+      .sort((a, b) => a.startedAt - b.startedAt);
+    const targetRemovals = Math.max(1, completed.length - Math.floor(MAX_TOOLS_PER_SESSION * 0.7));
+    for (let i = 0; i < targetRemovals && i < completed.length; i++) {
+      const toolId = completed[i].id;
+      delete session.tools[toolId];
+      for (const agent of Object.values(session.agents)) {
+        const index = agent.toolIds.indexOf(toolId);
+        if (index >= 0) agent.toolIds.splice(index, 1);
+      }
+    }
   }
 
   private pruneOldSessions(): void {

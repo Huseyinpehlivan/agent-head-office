@@ -55,6 +55,10 @@ export const OfficeQuotaBar: React.FC<Props> = ({
   const [collapsed, setCollapsed] = useState(false);
   const isLight = settings.theme === 'light';
 
+  // Claude-specific limits only apply to Claude Code sessions
+  const isClaude =
+    activeSession.provider === 'claude' || /claude/i.test(activeSession.model ?? '');
+
   const summary = useMemo(() => {
     const now = Date.now();
     const hourWindowMs = 5 * 60 * 60 * 1000;
@@ -64,6 +68,7 @@ export const OfficeQuotaBar: React.FC<Props> = ({
     let weeklyCost = 0;
 
     for (const sess of allSessions) {
+      if (sess.provider !== 'claude') continue;
       const m = computeClientMetrics(sess);
       const age = now - sess.updatedAt;
       if (age <= hourWindowMs) hourlyCost += m.estimatedCostUsd;
@@ -72,7 +77,7 @@ export const OfficeQuotaBar: React.FC<Props> = ({
 
     const activeMetrics = computeClientMetrics(activeSession);
     const isSimulated = activeSession.source === 'simulator';
-    const useLiveClaude = Boolean(liveQuota && !isSimulated);
+    const useLiveClaude = isClaude && Boolean(liveQuota && !isSimulated);
 
     // Exact 5-hour & 7-day percentages directly from Claude Code statusLine when available!
     const hasExact5h = useLiveClaude && typeof liveQuota?.fiveHourPct === 'number';
@@ -107,7 +112,8 @@ export const OfficeQuotaBar: React.FC<Props> = ({
     const sessionCost = hasExactCost ? liveQuota!.sessionCostUsd! : activeMetrics.estimatedCostUsd;
 
     return {
-      isLiveClaude: hasExact5h || hasExact7d || hasExactCtx,
+      isClaude,
+      isLiveClaude: isClaude && (hasExact5h || hasExact7d || hasExactCtx),
       modelLabel: useLiveClaude ? liveQuota?.modelName : activeSession.model,
       sessionCost,
       hourlyCost,
@@ -163,16 +169,25 @@ export const OfficeQuotaBar: React.FC<Props> = ({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <span
-            className={`inline-flex items-center gap-0.5 rounded-lg border px-2 py-0.5 font-mono text-[11px] font-bold ${
-              isLight
-                ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-            }`}
-          >
-            <DollarSign className="h-3 w-3" />
-            {summary.sessionCost.toFixed(2)}
-          </span>
+          {summary.isClaude && (
+            <>
+              <span
+                className={`inline-flex items-center gap-0.5 rounded-lg border px-2 py-0.5 font-mono text-[11px] font-bold ${
+                  isLight
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                    : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                }`}
+              >
+                <DollarSign className="h-3 w-3" />
+                {summary.sessionCost.toFixed(2)}
+              </span>
+            </>
+          )}
+          {!summary.isClaude && (
+            <span className="text-[11px] text-slate-400 dark:text-slate-500 font-mono">
+              {locale === 'tr' ? 'Kota Claude için özeldir' : 'Quota is Claude-only'}
+            </span>
+          )}
           {collapsed ? (
             <ChevronUp className="h-4 w-4 opacity-60" />
           ) : (
@@ -185,69 +200,73 @@ export const OfficeQuotaBar: React.FC<Props> = ({
       {!collapsed && (
         <div className="space-y-3 p-3.5 text-[11px]">
           {/* 1. 5 Saatlik Kota */}
-          <div className="space-y-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 font-medium opacity-90">
-                <Clock className="h-3.5 w-3.5 text-cyan-500" />
-                {t(locale, 'hourlyQuota')} (5s)
-              </span>
-              <div className="flex items-center gap-2 font-mono text-[10px]">
-                <span className="opacity-65">
-                  {summary.hasExact5h && summary.fiveHourReset
-                    ? summary.fiveHourReset
-                    : `$${summary.hourlyCost.toFixed(2)} / $${settings.hourlyLimitUsd}`}
+          {summary.isClaude && (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 font-medium opacity-90">
+                  <Clock className="h-3.5 w-3.5 text-cyan-500" />
+                  {t(locale, 'hourlyQuota')} (5s)
                 </span>
-                <span className={`font-bold ${pctTextColor(summary.hourlyPct, isLight)}`}>
-                  %{Math.round(summary.hourlyPct)}
-                </span>
+                <div className="flex items-center gap-2 font-mono text-[10px]">
+                  <span className="opacity-65">
+                    {summary.hasExact5h && summary.fiveHourReset
+                      ? summary.fiveHourReset
+                      : `$${summary.hourlyCost.toFixed(2)} / $${settings.hourlyLimitUsd}`}
+                  </span>
+                  <span className={`font-bold ${pctTextColor(summary.hourlyPct, isLight)}`}>
+                    %{Math.round(summary.hourlyPct)}
+                  </span>
+                </div>
+              </div>
+              <div
+                className={`h-2 w-full overflow-hidden rounded-full ${
+                  isLight ? 'bg-slate-200' : 'bg-slate-800'
+                }`}
+              >
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${barColor(
+                    summary.hourlyPct
+                  )}`}
+                  style={{ width: `${Math.max(2, Math.min(100, summary.hourlyPct))}%` }}
+                />
               </div>
             </div>
-            <div
-              className={`h-2 w-full overflow-hidden rounded-full ${
-                isLight ? 'bg-slate-200' : 'bg-slate-800'
-              }`}
-            >
-              <div
-                className={`h-full rounded-full transition-all duration-500 ${barColor(
-                  summary.hourlyPct
-                )}`}
-                style={{ width: `${Math.max(2, Math.min(100, summary.hourlyPct))}%` }}
-              />
-            </div>
-          </div>
+          )}
 
           {/* 2. Haftalık Kota (7g) */}
-          <div className="space-y-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 font-medium opacity-90">
-                <CalendarDays className="h-3.5 w-3.5 text-indigo-500" />
-                {t(locale, 'weeklyQuota')} (7g)
-              </span>
-              <div className="flex items-center gap-2 font-mono text-[10px]">
-                <span className="opacity-65">
-                  {summary.hasExact7d && summary.sevenDayReset
-                    ? summary.sevenDayReset
-                    : `$${summary.weeklyCost.toFixed(2)} / $${settings.weeklyLimitUsd}`}
+          {summary.isClaude && (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 font-medium opacity-90">
+                  <CalendarDays className="h-3.5 w-3.5 text-indigo-500" />
+                  {t(locale, 'weeklyQuota')} (7g)
                 </span>
-                <span className={`font-bold ${pctTextColor(summary.weeklyPct, isLight)}`}>
-                  %{Math.round(summary.weeklyPct)}
-                </span>
+                <div className="flex items-center gap-2 font-mono text-[10px]">
+                  <span className="opacity-65">
+                    {summary.hasExact7d && summary.sevenDayReset
+                      ? summary.sevenDayReset
+                      : `$${summary.weeklyCost.toFixed(2)} / $${settings.weeklyLimitUsd}`}
+                  </span>
+                  <span className={`font-bold ${pctTextColor(summary.weeklyPct, isLight)}`}>
+                    %{Math.round(summary.weeklyPct)}
+                  </span>
+                </div>
+              </div>
+              <div
+                className={`h-2 w-full overflow-hidden rounded-full ${
+                  isLight ? 'bg-slate-200' : 'bg-slate-800'
+                }`}
+              >
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${barColor(
+                    summary.weeklyPct
+                  )}`}
+                  style={{ width: `${Math.max(2, Math.min(100, summary.weeklyPct))}%` }}
+                />
               </div>
             </div>
-            <div
-              className={`h-2 w-full overflow-hidden rounded-full ${
-                isLight ? 'bg-slate-200' : 'bg-slate-800'
-              }`}
-            >
-              <div
-                className={`h-full rounded-full transition-all duration-500 ${barColor(
-                  summary.weeklyPct
-                )}`}
-                style={{ width: `${Math.max(2, Math.min(100, summary.weeklyPct))}%` }}
-              />
-            </div>
-          </div>
-
+          )}
+          
           {/* 3. İş Operasyon Bağlamı */}
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-2">
@@ -325,7 +344,11 @@ export const OfficeQuotaBar: React.FC<Props> = ({
                   ? locale === 'tr'
                     ? 'Claude Canlı'
                     : 'Claude Live'
-                  : `7g: ~$${summary.weeklyCost.toFixed(2)}`}
+                  : summary.isClaude
+                    ? `7g: ~$${summary.weeklyCost.toFixed(2)}`
+                    : locale === 'tr'
+                      ? 'Kota Claude için özeldir'
+                      : 'Quota is Claude-only'}
               </div>
             </div>
           </div>

@@ -106,6 +106,29 @@ html.light-theme .theme-surface [class*='bg-slate-800/80'] {
   animation: node-glow 1.8s ease-in-out infinite;
 }
 
+/* Terminal (xterm) — ofisin karanlık cam görünümü */
+.office-term .xterm {
+  height: 100%;
+  padding: 10px 14px 6px;
+}
+
+.office-term .xterm-viewport {
+  background-color: transparent !important;
+}
+
+.office-term .xterm-viewport::-webkit-scrollbar {
+  width: 8px;
+}
+
+.office-term .xterm-viewport::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.45);
+  border-radius: 9999px;
+}
+
+.office-term .xterm-viewport::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.7);
+}
+
 /* Custom sleek scrollbars */
 ::-webkit-scrollbar {
   width: 7px;

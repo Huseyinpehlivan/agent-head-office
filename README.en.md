@@ -1,4 +1,4 @@
-# ⚡ Claude Pulse — 3D Live Agent Office
+# ⚡ Arıtk Sanal Ofis — 3D Live Agent Office
 
 **Real-Time 3D Office Visualizer & Multi-Agent Telemetry Dashboard for Claude Code**
 
@@ -10,7 +10,7 @@
 
 ---
 
-**Claude Pulse** turns your local **Claude Code** sessions and parallel **subagents** into a living **3D interactive software office** — watch articulated humanoid agents walk to their desks, type on glowing monitors, transfer task energy packets, flash server rack LEDs during terminal commands, and walk to the coffee corner once their job is done.
+**Arıtk Sanal Ofis** turns your local **Claude Code** sessions and parallel **subagents** into a living **3D interactive software office** — watch articulated humanoid agents walk to their desks, type on glowing monitors, transfer task energy packets, flash server rack LEDs during terminal commands, and walk to the coffee corner once their job is done.
 
 Also includes a full **Agent Flow Graph (DAG)**, **Parallel Swimlane Gantt Timeline**, **Analytics Charts**, and **Live Event Stream**.
 
@@ -26,12 +26,12 @@ npm run build
 npm start
 ```
 
-Open **http://localhost:4318**, click **Office Simulation** to preview immediately, or run `npm run hooks:install` to connect your local Claude Code CLI.
+Open **http://localhost:1453**, click **Office Simulation** to preview immediately, or run `npm run hooks:install` to connect your local Claude Code CLI.
 
 ## 🛠️ CLI Commands
 
-- `npm run dev` — Run collector (`:4318`) + Vite dev server (`:5173`)
-- `npm run build && npm start` — Run single local server on `http://localhost:4318`
+- `npm run dev` — Run collector (`:1453`) + Vite dev server (`:5173`)
+- `npm run build && npm start` — Run single local server on `http://localhost:1453`
 - `npm run hooks:install` / `hooks:status` / `hooks:uninstall` — Manage `~/.claude/settings.json` hooks safely
 - `npm test` — Run unit tests
 

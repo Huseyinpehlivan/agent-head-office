@@ -1,4 +1,4 @@
-' Claude Pulse — Arka Plan Sunucusunu Temiz Durdurucu
+' Arıtk Sanal Ofis — Arka Plan Sunucusunu Temiz Durdurucu
 
 Option Explicit
 
@@ -16,7 +16,7 @@ If fso.FileExists(pidPath) Then
   On Error Resume Next
   fso.DeleteFile pidPath, True
   On Error GoTo 0
-  MsgBox "Claude Pulse arka plan sunucusu durduruldu.", vbInformation, "Claude Pulse"
+  MsgBox "Aritk Sanal Ofis arka plan sunucusu durduruldu.", vbInformation, "Aritk Sanal Ofis"
 Else
-  MsgBox "Calisan bir Claude Pulse arka plan sunucusu bulunamadi.", vbInformation, "Claude Pulse"
+  MsgBox "Calisan bir Aritk Sanal Ofis arka plan sunucusu bulunamadi.", vbInformation, "Aritk Sanal Ofis"
 End If

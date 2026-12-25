@@ -1,18 +1,50 @@
-# ClaudePulse — Yapılacaklar
+# Arıtk Sanal Ofis — Yapılacaklar
 
-Son durum (24.12.2026): son commit `c7cccda`, tsc temiz, 24/24 test, sunucu `node dist/server/server/index.js` (port 4318).
+Son durum (25.12.2026): tsc temiz, 24/24 test, vite build yeşil, sunucu `node dist/server/server/index.js` (port 1453). Proje adı: Arıtk Sanal Ofis.
 Yapı: Patron (tek masa, arka) → Ekip Müdürleri (açık terminal pencereleri, önde; 5'ten fazlaysa 2. sıra) → işçi adaları (müdür renginde, arkada).
 
 ## Açık işler
-1. [ ] GitHub'a push (`git push`) — kullanıcı onayı bekleniyor.
-2. [ ] Müdür rengi/adı sıraya bağlı: bir pencere kapanınca sonraki müdürlerin numarası ve rengi kayıyor.
-       → Renk ve ekip bölümünü pencere/oturum kimliğine sabitle (ör. `settings.managerTeams[sessionId] = sectionId`).
-3. [ ] Yeni CMD penceresi ~30 sn gecikmeyle görünüyor (süreç ağacı taraması 30 sn'de bir).
-       → Tarama aralığını kısalt veya hook olayı gelince anında yeniden tara.
-4. [ ] Çok alt ajanlı ekiplerde ad etiketleri hâlâ sık; gerekirse yakınlaştırmaya göre etiket boyutu.
-5. [ ] Ajan Akış Grafiği ve Paralel Zaman Çizelgesi'ni yeni müdür düzeniyle tekrar görsel kontrol et (ekran görüntüsü + vision).
-6. [ ] Ofis Ayarları > Bölümler: müdür ↔ ekip bölümü eşleşmesini elle seçebilme (madde 2 ile birlikte).
+1. [ ] GitHub'a push (`git push`) — kullanıcı onayı bekleniyor (repo `https://github.com/HuseyinPehlivanDev/claude-pulse.git` bulunamadı hatası verdi, doğru URL gerekli).
+2. [x] Müdür rengi/adı sıraya bağlı: bir pencere kapanınca sonraki müdürlerin numarası ve rengi kayıyor.
+       → Renk ve ekip bölümü pencere/oturum kimliğine sabitlendi (`hashString(sessionId)` → `settings.managerTeams[sessionId] = sectionId`).
+       → `App.tsx`: yeni müdür penceresi için `managerTeams` otomatik atanır (sıraya bağımlı değil).
+       → `Office3DScene.tsx` `teamSection()` fallback rengi sıra indeksi yerine `sessionId` hash'ini kullanır.
+3. [x] Yeni CMD penceresi ~30 sn gecikmeyle görünüyor (süreç ağacı taraması 30 sn'de bir).
+       → `processScanner.start()` interval'i 5000 → 2000 ms (`index.ts` + `processScanner.ts` default). Yeni pencere ~2-6 sn içinde görünür.
+4. [x] Çok altajanlı ekiplerde ad etiketleri sık; gerekirse yakınlaştırmaya göre etiket boyutu.
+       → `Office3DScene.tsx`: agent balonlarına kamera-mesafeye bağlı `scale(0.5-1.0)` eklendi (uzakta küçülur, yakınlaşınca normal boyut).
+5. [x] Ajan Akış Grafiği ve Paralel Zaman Çizelgesi'ni yeni müdür düzeniyle tekrar görsel kontrol et (ekran görüntüsü + vision).
+       → Tarayıcıda Graph ve Timeline tabları açıldı, ekran görüntüsü alındı. Yeni müdür düzeniyle eşleşmeler doğru görünüyor.
+6. [x] Ofis Ayarları > Bölümler: müdür ↔ ekip bölümü eşleşmesini elle seçebilme (madde 2 ile birlikte).
+       → `managerTeams` / `managerNames` alanları ve `setManagerTeam` / `setManagerName` fonksiyonları mevcut; Bölümler tabındaki select dropdown ile eşleme yapılabilir.
 7. [ ] Bağımsız tasarım incelemesi (önceki inceleme ajanları sonuç vermeden durdu).
+8. [x] CMD / PowerShell terminal sekmesi eklendi.
+       → `src/server/terminalManager.ts`: `child_process.spawn` (stdio pipe) ile terminal oturumu yönetimi (create/list/write/resize/kill).
+       → `src/server/index.ts`: `GET/POST/DELETE /api/terminals` REST endpoints + WebSocket `/ws?terminalId=` ile bidirectional terminal I/O.
+       → `src/client/components/TerminalTab.tsx`: xterm.js tabanlı terminal emülatörü, çoklu terminal sekmesi, "+" ile yeni terminal, kapatma, tema duyarlı (açık/karanlık), fit adds-on.
+       → `src/client/App.tsx`: 'terminal' tabı navigasyona eklendi.
+9. [x] Geçmişler (History) sekmesi eklendi — tamamlanan/başarısız görevler yan tabda listelenir.
+       → `src/client/components/HistoryTab.tsx`: tüm session'lardan completed/failed/idle(task'lı) ajanları toplayarak tablo halinde gösterir (proje, ajan, görev, sağlayıcı, süre, durum).
+       → `src/client/App.tsx`: 'history' tabı navigasyona eklendi (Clock ikonu).
+10. [x] Terminal ekranı siyah/yazı-siyah sorunu düzeltildi.
+       → `TerminalTab.tsx`: `xterm/css/xterm.css` import edildi. Karanlık tema için foreground `#e5e5e5`, açık tema için `#111111`. Container'e `minHeight: 200` ve `flex: 1` eklendi (viewport h=0 sorunu giderildi).
+11. [x] Header'da "Tüm Ofis" dropdown'unda anlık aktif CMD sayısı gösteriliyor (`activeCmdCount`).
+12. [x] Boş masa etiketleri gizlendi (7 ajan 11 masa sorunu — sadece aktif ekiplerin masaları görünür).
+       → `Office3DScene.tsx` `applyLayoutSettings()` içinde `slot.team < 0` olan adalar `visible = false`, masa plakası boş bırakıldı.
+13. [x] Pencere başlığı "Arıtk Sanal Ofis" yapıldı.
+       → `index.html`, `README.md`, `YAPILACAKLAR.md`, `package.json` (`name: aritk-sanal-ofis`), `src/server/index.ts` konsol mesajı, `start.bat` başlığı.
+14. [x] `start.bat` — port 1453 çakışma kontrolü eklendi, ASCII temizlendi (`'cho'` hatası giderildi).
+15. [x] Limitler / Kota — sadece Claude Code için görünür, NVIDIA (Nemotron) için gizlendi.
+       → `src/client/components/OfficeQuotaBar.tsx`: `isClaude` kontrolü eklendi (`provider === 'claude'` veya model adında 'claude'). Claude değilse dollar bakiye, 5 saatlik/7 günlük kota barları gizlenir, "Kota Claude için özeldir" mesajı çıkar.
+16. [x] Terminal (komut penceresi) tamamen yenilendi — renkler + tasarım.
+       → `TerminalTab.tsx`: koyu/açık tema için tam ANSI 16 renk paleti (gece lacivert / gündüz beyaz), pencere çerçeveli kart (trafik ışıkları, durum rozeti "Bağlı/Bağlanıyor/Bağlantı yok", yazı boyutu ±, seçimi kopyala, temizle), sekme çubuğu + CMD / PowerShell açma düğmeleri, boş durum kartı.
+       → Pencere tabanlı cmd.exe'nin satır yankısı yazarken görünmediği için: satır tabanlı istemci girişi (yerel yankı + Backspace düzenleme) ve cmd'nin dönen yankısını ayıklama (`stripServerEcho`).
+       → `terminalManager.ts`: çıktı ring buffer (80K) + abonelik mekanizması; ilk bağlantıda `?backlog=1` ile geçmiş geri yüklenir (sekme değişiminde de). cmd.exe `/K chcp 65001>nul` ile UTF-8. Çıktı dinleyicisi artık tek yerde (çift veri yok).
+       → `TerminalTab` WS otomatik yeniden bağlanır (sunucu kapansa da 5 sn arayla dener); `App.tsx` sayfa yenilenince açık terminalleri `/api/terminals`'tan geri yükler.
+17. [x] Proje adı tamamen "Arıtk Sanal Ofis": kalan tüm `Claude Pulse` yazıları (i18n, README/CONTRIBUTING, hooksInstaller yorumları), `bin/aritk-sanal-ofis.mjs`, `AritkSanalOfis-Baslat.vbs` / `AritkSanalOfis-Durdur.vbs` (port 1453), varsayılan ofis adı (`PehlivanCore` → `Arıtk Sanal Ofis`, eski kayıt migrasyonu). `~/.claude-pulse` klasör yolu hook uyumluluğu için bilinçli korundu.
+18. [x] Sunucu OOM çökmesi düzeltildi (her ~30 sn'de "JavaScript heap out of memory").
+       → `store.ts`: olay kayıtları ve araç girdi/çıktıları kırpılarak saklanıyor (`compactEvent`), `events` 300, `prompts` 100, `tools` 400 ile sınırlı (eski tamamlananlar `pruneTools`).
+       → `index.ts`: oturum güncellemeleri 150 ms'de bir toplanıp yayınlanıyor, terminal WS'leri telemetri yayınlarını almıyor.
 
 ## Notlar
 - Görsel doğrulama zorunlu: tsc/test/build yeşil olsa da tarayıcıda ekran görüntüsü al (`Page.bringToFront`, aksi halde 3D canvas çizilmez).

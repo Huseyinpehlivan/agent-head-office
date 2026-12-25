@@ -1,4 +1,4 @@
-' Claude Pulse — Penceresiz (Arka Plan) Windows Baslatici
+' Arıtk Sanal Ofis — Penceresiz (Arka Plan) Windows Baslatici
 ' Cift tiklandiginda CMD penceresi acmadan sunucuyu arka planda baslatir ve tarayiciyi acar.
 
 Option Explicit
@@ -9,10 +9,10 @@ Set fso = CreateObject("Scripting.FileSystemObject")
 
 scriptDir = fso.GetParentFolderName(WScript.ScriptFullName)
 serverEntry = scriptDir & "\dist\server\server\index.js"
-url = "http://localhost:4318"
+url = "http://localhost:1453"
 
 If Not fso.FileExists(serverEntry) Then
-  MsgBox "Derleme bulunamadi! Lutfen once proje klasorunde 'npm run build' calistirin.", vbExclamation, "Claude Pulse"
+  MsgBox "Derleme bulunamadi! Lutfen once proje klasorunde 'npm run build' calistirin.", vbExclamation, "Aritk Sanal Ofis"
   WScript.Quit 1
 End If
 
@@ -20,7 +20,7 @@ End If
 isRunning = False
 On Error Resume Next
 Set http = CreateObject("MSXML2.XMLHTTP")
-http.Open "GET", "http://127.0.0.1:4318/api/health", False
+http.Open "GET", "http://127.0.0.1:1453/api/health", False
 http.Send
 If Err.Number = 0 And http.Status = 200 Then
   isRunning = True

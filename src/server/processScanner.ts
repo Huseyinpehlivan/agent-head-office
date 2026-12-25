@@ -312,7 +312,7 @@ export class LiveProcessScanner {
       .sort((a, b) => a.provider.localeCompare(b.provider));
   }
 
-  start(intervalMs = 10_000): void {
+  start(intervalMs = 2_000): void {
     if (this.timer) return;
     setTimeout(() => {
       void this.scanNow(true);

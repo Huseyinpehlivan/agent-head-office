@@ -1,4 +1,4 @@
-# ⚡ Claude Pulse — 3D Canlı Ajan Ofisi
+# ⚡ Arıtk Sanal Ofis — 3D Canlı Ajan Ofisi
 
 **Claude Code ve Çoklu-Ajan Çalışmaları İçin Gerçek Zamanlı 3D Ofis ve Gözlem Paneli**
 
@@ -11,7 +11,7 @@
 
 ---
 
-**Claude Pulse**, bilgisayarınızda yerel olarak çalışan **Claude Code** ve paralel **alt ajanlarının (subagents)** yaptığı işleri sanki gerçek bir yazılım ofisindeki geliştiriciler çalışıyormuş gibi **canlı 3D ofis ortamında** görselleştirir.
+**Arıtk Sanal Ofis**, bilgisayarınızda yerel olarak çalışan **Claude Code** ve paralel **alt ajanlarının (subagents)** yaptığı işleri sanki gerçek bir yazılım ofisindeki geliştiriciler çalışıyormuş gibi **canlı 3D ofis ortamında** görselleştirir.
 
 Masalar, parlayan bilgisayar monitörleri, klavyede kod yazan hareketli 3D karakterler, sunucu rafı, mimari yazı tahtası ve kahve köşesi ile ajanların anlık çalışmalarını izleyin — üstelik yanında tam kapsamlı **Ajan Akış Grafı (DAG)**, **Paralel Zaman Çizelgesi (Gantt)** ve **Analiz Grafikleri** ile birlikte!
 
@@ -47,7 +47,7 @@ Masalar, parlayan bilgisayar monitörleri, klavyede kod yazan hareketli 3D karak
 flowchart LR
     CC["Claude Code CLI"] -->|"Yaşam Döngüsü Hookları"| Relay["~/.claude-pulse/hook-relay.mjs"]
     CC -->|"Oturum Kayıtları"| JSONL["~/.claude/projects/*.jsonl"]
-    Relay -->|"HTTP POST /api/events"| Server["Claude Pulse Yerel Sunucu (127.0.0.1:4318)"]
+    Relay -->|"HTTP POST /api/events"| Server["Arıtk Sanal Ofis Yerel Sunucu (127.0.0.1:1453)"]
     JSONL -->|"Canlı Dosya İzleyici"| Server
     Server -->|"WebSocket /ws"| UI["React + Three.js 3D Dashboard"]
     UI --> Office["3D Ajan Ofisi (WebGL)"]
@@ -70,15 +70,15 @@ npm install
 ### 2. Bilgisayarında Başlat
 
 **Windows’ta CMD penceresi olmadan (arka planda gizli) başlatma:**
-- Klasördeki **`ClaudePulse-Baslat.vbs`** dosyasına çift tıklayın (veya `npm run start:bg` çalıştırın) — hiçbir CMD penceresi açılmadan sunucu arka planda başlar ve tarayıcı otomatik açılır!
-- Durdurmak için **`ClaudePulse-Durdur.vbs`** dosyasına çift tıklayın (veya `npm run stop:bg`).
+- Klasördeki **`AritkSanalOfis-Baslat.vbs`** dosyasına çift tıklayın (veya `npm run start:bg` çalıştırın) — hiçbir CMD penceresi açılmadan sunucu arka planda başlar ve tarayıcı otomatik açılır!
+- Durdurmak için **`AritkSanalOfis-Durdur.vbs`** dosyasına çift tıklayın (veya `npm run stop:bg`).
 
 **Tek sunucu (terminalde):**
 ```bash
 npm run build
 npm start
 ```
-Tarayıcıda **http://localhost:4318** adresini açın.
+Tarayıcıda **http://localhost:1453** adresini açın.
 
 **Geliştirme modu (hot reload):**
 ```bash
@@ -104,12 +104,12 @@ Artık herhangi bir projede `claude` çalıştırdığınızda ajanlar 3D ofiste
 
 | Komut | Açıklama |
 | :--- | :--- |
-| `npm run dev` | Yerel sunucuyu (`:4318`) ve geliştirme arayüzünü (`:5173`) birlikte başlatır |
+| `npm run dev` | Yerel sunucuyu (`:1453`) ve geliştirme arayüzünü (`:5173`) birlikte başlatır |
 | `npm run build` | 3D arayüzü ve TypeScript sunucusunu derler |
-| `npm start` | Derlenmiş uygulamayı `http://localhost:4318` üzerinde başlatır |
+| `npm start` | Derlenmiş uygulamayı `http://localhost:1453` üzerinde başlatır |
 | `npm run hooks:install` | Claude Code hooklarını otomatik kurar (mevcut ayarları yedekler) |
 | `npm run hooks:status` | Hook kurulum durumunu kontrol eder |
-| `npm run hooks:uninstall` | Sadece Claude Pulse hooklarını temiz şekilde kaldırır |
+| `npm run hooks:uninstall` | Sadece Arıtk Sanal Ofis hooklarını temiz şekilde kaldırır |
 | `npm test` | Birim testlerini çalıştırır |
 
 ---

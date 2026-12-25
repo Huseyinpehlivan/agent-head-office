@@ -11,6 +11,7 @@ import {
   SECTION_COLOR_PALETTE,
   teamDeskKey,
   type OfficeSettings,
+  hashString,
 } from '../types/officeSettings';
 import { formatDuration, getProviderMeta, getToolAccent } from '../utils/format';
 import {
@@ -1684,13 +1685,15 @@ export const Office3DScene: React.FC<Props> = ({
       const sectionId = sessionId ? settingsRef.current.managerTeams?.[sessionId] : undefined;
       const idx =
         sectionId ? settingsRef.current.teamSections.findIndex((s) => s.id === sectionId) : -1;
-      return idx >= 0
-        ? settingsRef.current.teamSections[idx]
-        : {
-            id: `team-extra-${k + 1}`,
-            name: `Ajan Ekibi ${k + 1}`,
-            color: SECTION_COLOR_PALETTE[k % SECTION_COLOR_PALETTE.length],
-          };
+      if (idx >= 0) return settingsRef.current.teamSections[idx];
+      // Fallback: oturum kimliğinden türetilen sabit renk (sıra indekse bağlı değil).
+      // Bir müdür penceresi kapanıp yeniden açıldığında diğer müdürlerin rengi değişmez.
+      const stableIdx = sessionId ? hashString(sessionId) % SECTION_COLOR_PALETTE.length : k % SECTION_COLOR_PALETTE.length;
+      return {
+        id: `team-extra-${sessionId || k + 1}`,
+        name: `Ajan Ekibi ${sessionId ? sessionId.slice(-4) : k + 1}`,
+        color: SECTION_COLOR_PALETTE[stableIdx],
+      };
     };
     // Ada → müdür eşleşmesi değişince adı/rengi/masa adlarını yeniden çiz
     const managerNameByTeam = new Map<number, string>();
@@ -1708,15 +1711,16 @@ export const Office3DScene: React.FC<Props> = ({
       podSlots.forEach((slot) => {
         if (slot.team < 0) {
           slot.label.mesh.userData.labelKey = undefined;
+          // Boş adayı gizle: sadece dolu olan ekiplerin etiketleri görünür
+          slot.label.mesh.visible = false;
           const grey = '#64748b';
           slot.tileMat.color.set(grey);
           slot.edgeMat.color.set(grey);
           slot.stripMat.color.set(grey);
-          paintFloorLabel(slot.label.canvas, slot.label.tex, locale === 'en' ? 'Free pod' : 'Boş ada', locale === 'en' ? '4 desks' : '4 masa', grey);
           slot.deskIdxs.forEach((di, n) => {
             const d = desks[di];
             d.nameKey = `free#${di}`;
-            paintDeskPlate(d, `${locale === 'en' ? 'Desk' : 'Masa'} ${n + 1}`, grey);
+            paintDeskPlate(d, '', grey);
             tintDesk(d, null);
           });
           return;
@@ -1862,7 +1866,7 @@ export const Office3DScene: React.FC<Props> = ({
     };
 
     const rigs = new Map<string, CharacterRig>();
-    const bubbleQueue: Array<{ el: HTMLButtonElement; sx: number; sy: number; prio: number; depth: number }> = [];
+    const bubbleQueue: Array<{ el: HTMLButtonElement; sx: number; sy: number; prio: number; depth: number; scale: number }> = [];
 
     // Müdür → ekip üyesi bağlantı çizgileri (kavisli, ekip renginde)
     const LINK_SEGMENTS = 24;
@@ -2205,6 +2209,7 @@ export const Office3DScene: React.FC<Props> = ({
 
       const dt = Math.min(0.06, clock.getDelta());
       const elapsed = clock.elapsedTime;
+      const camPos = camera.position;
       screenPaintAccum += dt;
       clockPaintAccum += dt;
 
@@ -2374,12 +2379,17 @@ export const Office3DScene: React.FC<Props> = ({
             bubbleEl.style.opacity = '0';
             bubbleEl.style.pointerEvents = 'none';
           } else if (visible) {
+            // Yakınlaştırmaya göre etiket boyutu: kamera uzaklaştıkça HTML etiketleri küçülsün,
+            // çok alt ajanlı ekiplerde etiketlerin birbirine_binmesini önler.
+            const d = Math.max(1, camPos.distanceTo(rig.position));
+            const labelScale = Math.min(1.0, Math.max(0.5, 10 / d));
             bubbleQueue.push({
               el: bubbleEl,
               sx: (projVec.x * 0.5 + 0.5) * container.clientWidth,
               sy: (-projVec.y * 0.5 + 0.5) * container.clientHeight,
               prio: agent.role === 'main' ? 0 : agent.roleTitle === 'manager' ? 1 : 2,
               depth: projVec.z,
+              scale: labelScale,
             });
           } else {
             bubbleEl.style.opacity = '0';
@@ -2412,7 +2422,7 @@ export const Office3DScene: React.FC<Props> = ({
         placed.push({ l, r, t: bottom - h, b: bottom });
         b.el.style.opacity = '1';
         b.el.style.pointerEvents = 'auto';
-        b.el.style.transform = `translate3d(${b.sx.toFixed(1)}px, ${bottom.toFixed(1)}px, 0) translate(-50%, -100%)`;
+        b.el.style.transform = `translate3d(${b.sx.toFixed(1)}px, ${bottom.toFixed(1)}px, 0) translate(-50%, -100%) scale(${b.scale.toFixed(2)})`;
       });
       bubbleQueue.length = 0;
 
@@ -2519,7 +2529,6 @@ export const Office3DScene: React.FC<Props> = ({
       controls.update();
       // Yakınlaştırmaya göre floor etiket boyutunu ayarla: kamera ne kadar yakınsa etiket o kadar küçük,
       // böylece ekrandaki görünür boyut sabit kalır ve çok yakınlaşınca yazı ekranı kaplamaz.
-      const camPos = camera.position;
       floorLabelMeshes.forEach((lm) => {
         const d = Math.max(1, camPos.distanceTo(lm.position));
         lm.scale.setScalar(Math.min(1.8, Math.max(0.45, d / 13)));

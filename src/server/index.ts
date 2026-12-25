@@ -18,12 +18,13 @@ import { QuotaWatcher } from './quotaWatcher.js';
 import { MultiAgentSimulator } from './simulator.js';
 import { computeSessionMetrics, normalizeHookPayload, TelemetryStore } from './store.js';
 import { TranscriptWatcher } from './transcriptWatcher.js';
+import { terminalManager } from './terminalManager.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const VERSION = '1.0.0';
-const DEFAULT_PORT = Number(process.env.PORT ?? 4318);
+const DEFAULT_PORT = Number(process.env.PORT ?? 1453);
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -102,7 +103,7 @@ export function startServer(port = DEFAULT_PORT): {
   watcher.startPolling(3000);
   hermesWatcher.start(3000);
   quotaWatcher.start(2500);
-  processScanner.start(5000);
+  processScanner.start(2000);
 
   const server = http.createServer(async (req, res) => {
     const method = req.method ?? 'GET';
@@ -314,6 +315,33 @@ export function startServer(port = DEFAULT_PORT): {
       return;
     }
 
+    // List terminals
+    if (method === 'GET' && pathname === '/api/terminals') {
+      sendJson(res, 200, { terminals: terminalManager.list() });
+      return;
+    }
+
+    // Create a new terminal
+    if (method === 'POST' && pathname === '/api/terminals') {
+      try {
+        const body = await readJsonBody(req);
+        const shell = body.shell === 'powershell' ? 'powershell' : 'cmd';
+        const session = terminalManager.create(shell);
+        sendJson(res, 201, { id: session.id, shell: session.shell });
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : 'Failed to create terminal' });
+      }
+      return;
+    }
+
+    // Kill a terminal
+    if (method === 'DELETE' && pathname.match(/^\/api\/terminals\/([^\/]+)$/)) {
+      const id = pathname.split('/')[3];
+      const ok = terminalManager.kill(id);
+      sendJson(res, ok ? 200 : 404, { ok });
+      return;
+    }
+
     // Serve built frontend static files
     if (clientDistDir) {
       const safePath = pathname === '/' ? '/index.html' : pathname;
@@ -341,9 +369,20 @@ export function startServer(port = DEFAULT_PORT): {
 
   const wss = new WebSocketServer({ server, path: '/ws' });
 
+  // Terminal WebSocket'leri telemetri yayınlarını almaz (boşa trafik/bellek olmasın)
+  const terminalSockets = new Set<import('ws').WebSocket>();
+
+  // Oturum güncellemelerini toplayıp 150 ms'de bir tek seferde yayınla
+  const pendingSessionUpdates = new Map<
+    string,
+    { session: import('../shared/types.js').SessionState; latestEvent: import('../shared/types.js').TelemetryEvent }
+  >();
+  let sessionFlushTimer: NodeJS.Timeout | null = null;
+
   const broadcast = (message: ServerWsMessage) => {
     const serialized = JSON.stringify(message);
     for (const client of wss.clients) {
+      if (terminalSockets.has(client)) continue;
       if (client.readyState === WebSocket.OPEN) {
         client.send(serialized);
       }
@@ -351,7 +390,19 @@ export function startServer(port = DEFAULT_PORT): {
   };
 
   store.onUpdate((session, latestEvent) => {
-    broadcast({ type: 'session_update', session, latestEvent });
+    // Aynı oturum için güncellemeleri 150 ms'de bir toplu yayınla:
+    // her mesaj/olay için tüm oturumu JSON'lamak bellek ve trafiği şişiriyordu.
+    pendingSessionUpdates.set(session.id, { session, latestEvent });
+    if (!sessionFlushTimer) {
+      sessionFlushTimer = setTimeout(() => {
+        sessionFlushTimer = null;
+        const batch = Array.from(pendingSessionUpdates.values());
+        pendingSessionUpdates.clear();
+        for (const item of batch) {
+          broadcast({ type: 'session_update', session: item.session, latestEvent: item.latestEvent });
+        }
+      }, 150);
+    }
   });
 
   processScanner.onChange((detectedProcesses) => {
@@ -371,7 +422,68 @@ export function startServer(port = DEFAULT_PORT): {
   }, 15_000);
   staleTimer.unref();
 
-  wss.on('connection', (ws) => {
+  wss.on('connection', (ws, request) => {
+    const url = new URL(request.url ?? '', `http://127.0.0.1:${port}`);
+    const terminalId = url.searchParams.get('terminalId');
+
+    // Terminal WebSocket: forward process stdout/stderr to client, client input to process stdin
+    if (terminalId) {
+      const session = terminalManager.get(terminalId);
+      if (!session) {
+        ws.close(1008, 'Terminal not found');
+        return;
+      }
+
+      terminalSockets.add(ws);
+
+      const send = (payload: unknown) => {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify(payload));
+        }
+      };
+
+      // İstemci ilk bağlantıda geçmiş çıktıyı ister (backlog=1); yeniden
+      // bağlanmalarda istemci zaten kendi ekranını koruduğu için tekrar gönderilmez.
+      const wantBacklog = url.searchParams.get('backlog');
+      if (wantBacklog === '1' || wantBacklog === 'true') {
+        const buffered = terminalManager.getBuffer(terminalId);
+        if (buffered) {
+          send({ type: 'terminal:data', terminalId, data: buffered });
+        }
+      }
+
+      // Çıktı tek noktadan dinlenir (terminalManager) ve abonelere dağıtılır.
+      const unsubscribe = terminalManager.subscribe(
+        terminalId,
+        (chunk) => send({ type: 'terminal:data', terminalId, data: chunk }),
+        (exitCode) => {
+          send({ type: 'terminal:exit', terminalId, exitCode });
+          ws.close();
+        }
+      );
+
+      ws.on('message', (raw) => {
+        try {
+          const msg = JSON.parse(raw.toString());
+          if (msg.type === 'terminal:input' && msg.data) {
+            terminalManager.write(terminalId, msg.data);
+          } else if (msg.type === 'terminal:resize' && msg.cols && msg.rows) {
+            terminalManager.resize(terminalId, Number(msg.cols), Number(msg.rows));
+          }
+        } catch {
+          // ignore malformed messages
+        }
+      });
+
+      ws.on('close', () => {
+        unsubscribe?.();
+        terminalSockets.delete(ws);
+        // Don't kill the terminal on disconnect; just stop forwarding
+      });
+      return;
+    }
+
+    // Regular dashboard connection
     const snapshot: ServerWsMessage = {
       type: 'snapshot',
       sessions: store.getSessions(),
@@ -397,7 +509,7 @@ export function startServer(port = DEFAULT_PORT): {
       // ignore if home dir is read-only
     }
     console.log('');
-    console.log('  ⚡ Claude Pulse — Real-Time Claude Code & Agent Visualizer');
+    console.log('  ⚡ Arıtk Sanal Ofis — 3D Gerçek Zamanlı Ajan Ofisi');
     console.log(`  ➜ Dashboard:  http://localhost:${port}`);
     console.log(`  ➜ Hook API:   http://localhost:${port}/api/events`);
     console.log(`  ➜ WebSocket:  ws://localhost:${port}/ws`);
@@ -421,11 +533,13 @@ export function startServer(port = DEFAULT_PORT): {
     new Promise<void>((resolve) => {
       cleanupPid();
       clearInterval(staleTimer);
+      if (sessionFlushTimer) clearTimeout(sessionFlushTimer);
       simulator.stopAll();
       watcher.stop();
       hermesWatcher.stop();
       quotaWatcher.stop();
       processScanner.stop();
+      terminalManager.killAll();
       wss.close(() => {
         server.close(() => resolve());
       });

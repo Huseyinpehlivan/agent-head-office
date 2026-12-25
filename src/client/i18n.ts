@@ -59,7 +59,7 @@ const translations = {
     installHooksBtn: 'Hookları Otomatik Kur',
     uninstallHooksBtn: 'Hookları Kaldır',
     hooksInfoDesc:
-      'Claude Pulse, ~/.claude-pulse/hook-relay.mjs konumuna hafif bir yerel Node.js aktarıcı kurar ve ~/.claude/settings.json dosyasına hookları ekler. Otomatik yedek alınır ve panel kapalıyken Claude Code asla yavaşlatılmaz.',
+      'Arıtk Sanal Ofis, ~/.claude-pulse/hook-relay.mjs konumuna hafif bir yerel Node.js aktarıcı kurar ve ~/.claude/settings.json dosyasına hookları ekler. Otomatik yedek alınır ve panel kapalıyken Claude Code asla yavaşlatılmaz.',
     transcriptInfoTitle: 'Otomatik Oturum Tarama',
     transcriptFound: 'adet JSONL oturum dosyası ~/.claude/projects içinde bulundu',
     transcriptMissing: 'Bu bilgisayarda henüz ~/.claude/projects klasörü bulunamadı',
@@ -228,7 +228,7 @@ const translations = {
     installHooksBtn: 'Install Hooks Automatically',
     uninstallHooksBtn: 'Uninstall Hooks',
     hooksInfoDesc:
-      'Claude Pulse installs a lightweight local Node.js relay into ~/.claude-pulse/hook-relay.mjs and registers hooks in ~/.claude/settings.json. A backup is created automatically and hooks never block Claude Code.',
+      'Arıtk Sanal Ofis installs a lightweight local Node.js relay into ~/.claude-pulse/hook-relay.mjs and registers hooks in ~/.claude/settings.json. A backup is created automatically and hooks never block Claude Code.',
     transcriptInfoTitle: 'Transcript Auto-Discovery',
     transcriptFound: 'JSONL transcript files found in ~/.claude/projects',
     transcriptMissing: 'No ~/.claude/projects folder found yet on this machine',

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -42,6 +42,8 @@ import type {
 import { AgentFlowGraph, type SelectedItem } from './components/AgentFlowGraph';
 import { AnalyticsCharts } from './components/AnalyticsCharts';
 import { EventStream } from './components/EventStream';
+import { TerminalTab } from './components/TerminalTab';
+import { HistoryTab } from './components/HistoryTab';
 import { InspectorPanel } from './components/InspectorPanel';
 import { Office3DScene } from './components/Office3DScene';
 import { SetupModal } from './components/SetupModal';
@@ -66,10 +68,11 @@ import {
   LEAD_DESK_KEYS,
   SECTION_COLOR_PALETTE,
   teamDeskKey,
+  hashString,
 } from './types/officeSettings';
 import { computeClientMetrics, formatDuration, formatTokens } from './utils/format';
 
-type ActiveTab = 'office' | 'graph' | 'timeline' | 'analytics' | 'events';
+type ActiveTab = 'office' | 'graph' | 'timeline' | 'analytics' | 'events' | 'terminal' | 'history';
 
 const ALL_SESSIONS_ID = '__ALL_LIVE__';
 
@@ -100,8 +103,38 @@ export default function App() {
   });
   const [editingAgentIndex, setEditingAgentIndex] = useState<number | null>(null);
   const [nameDraft, setNameDraft] = useState('');
+const processedManagerRef = useRef<Set<string>>(new Set());
   const [now, setNow] = useState(() => Date.now());
   const [toast, setToast] = useState<string | null>(null);
+  const [terminals, setTerminals] = useState<{ id: string; shell: 'cmd' | 'powershell'; label: string }[]>([]);
+  const [activeTerminalId, setActiveTerminalId] = useState<string | null>(null);
+
+  // Sayfa yenilendiğinde sunucudaki açık terminalleri geri yükle
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/terminals')
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return;
+        const list = (data.terminals ?? []) as Array<{ id: string; shell: 'cmd' | 'powershell' }>;
+        if (list.length === 0) return;
+        const counters: Record<string, number> = {};
+        const restored = list.map((item) => {
+          const shell: 'cmd' | 'powershell' = item.shell === 'powershell' ? 'powershell' : 'cmd';
+          counters[shell] = (counters[shell] ?? 0) + 1;
+          const baseName = shell === 'powershell' ? 'PowerShell' : 'Komut İstemi';
+          return { id: item.id, shell, label: `${baseName} ${counters[shell]}` };
+        });
+        setTerminals(restored);
+        setActiveTerminalId((current) => current ?? restored[0].id);
+      })
+      .catch(() => {
+        // sunucu kapalı olabilir
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const isLight = settings.theme === 'light';
 
@@ -538,6 +571,24 @@ export default function App() {
     [activeSession]
   );
 
+  // Yeni müdür penceresi açıldığında oturum kimliğine bağlı sabit bir ekip bölümü ata.
+  // Bu sayfa müdür penceresi kapanıp yeniden açıldığında diğer müdürlerin rengi/numarası değişmez.
+  useEffect(() => {
+    let changed = false;
+    const next = { ...settings.managerTeams };
+    for (const m of managerList) {
+      if (!next[m.sessionId] && !processedManagerRef.current.has(m.sessionId)) {
+        const stableIdx = hashString(m.sessionId) % settings.teamSections.length;
+        next[m.sessionId] = settings.teamSections[stableIdx].id;
+        processedManagerRef.current.add(m.sessionId);
+        changed = true;
+      }
+    }
+    if (changed) {
+      setSettings((prev) => ({ ...prev, managerTeams: next }));
+    }
+  }, [managerList, settings.teamSections]);
+
   const metrics = useMemo(
     () => (activeSession ? computeClientMetrics(activeSession) : null),
     [activeSession]
@@ -605,6 +656,60 @@ export default function App() {
           : 'Failed to export sessions'
       );
     }
+  };
+
+  const handleCreateTerminal = async (
+    requestedShell: 'cmd' | 'powershell' = 'cmd'
+  ): Promise<string | null> => {
+    try {
+      const res = await fetch('/api/terminals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ shell: requestedShell }),
+      });
+      const data = await res.json();
+      if (data.id) {
+        const shell: 'cmd' | 'powershell' =
+          data.shell === 'powershell' ? 'powershell' : 'cmd';
+        setTerminals((prev) => {
+          const sameShellCount = prev.filter((item) => item.shell === shell).length;
+          const baseName = shell === 'powershell' ? 'PowerShell' : 'Komut İstemi';
+          const next = [
+            ...prev,
+            { id: data.id, shell, label: `${baseName} ${sameShellCount + 1}` },
+          ];
+          return next;
+        });
+        setActiveTerminalId(data.id);
+        showToast(
+          locale === 'tr'
+            ? `Yeni terminal açıldı (${data.id})`
+            : `New terminal opened (${data.id})`
+        );
+        return data.id;
+      } else {
+        showToast(locale === 'tr' ? 'Terminal açılamadı' : 'Failed to open terminal');
+        return null;
+      }
+    } catch {
+      showToast(locale === 'tr' ? 'Terminal bağlantı hatası' : 'Terminal connection error');
+      return null;
+    }
+  };
+
+  const handleCloseTerminal = (id: string) => {
+    fetch(`/api/terminals/${id}`, { method: 'DELETE' }).then(() => {
+      setTerminals((prev) => prev.filter((t) => t.id !== id));
+      if (activeTerminalId === id) {
+        const remaining = terminals.filter((t) => t.id !== id);
+        setActiveTerminalId(remaining.length > 0 ? remaining[0].id : null);
+      }
+      showToast(
+        locale === 'tr'
+          ? 'Terminal kapatıldı'
+          : 'Terminal closed'
+      );
+    });
   };
 
   const handleScanProcesses = async () => {
@@ -699,6 +804,8 @@ export default function App() {
     </div>
   );
 
+  const activeCmdCount = detectedProcesses.filter((p) => p.active).length;
+
   return (
     <div
       className={`theme-shell flex h-screen w-screen flex-col overflow-hidden transition-colors ${
@@ -772,7 +879,7 @@ export default function App() {
             ) : (
               <>
                 <option value={ALL_SESSIONS_ID}>
-                  🏢 {locale === 'tr' ? `Tüm Ofis (${sessions.length} oturum)` : `All Office (${sessions.length} sessions)`}
+                  🏢 {locale === 'tr' ? `Tüm Ofis (${activeCmdCount} aktif CMD)` : `All Office (${activeCmdCount} active CMD)`}
                 </option>
                 {sessions.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -1112,6 +1219,8 @@ export default function App() {
                   { id: 'timeline', label: t(locale, 'tabTimeline'), icon: GanttChartSquare },
                   { id: 'analytics', label: t(locale, 'tabAnalytics'), icon: BarChart3 },
                   { id: 'events', label: t(locale, 'tabEvents'), icon: ScrollText },
+                  { id: 'terminal', label: 'Terminal', icon: Monitor },
+                  { id: 'history', label: 'Geçmişler', icon: Clock },
                 ] as const
               ).map(({ id, label, icon: Icon }) => (
                 <button
@@ -1193,6 +1302,26 @@ export default function App() {
               )}
               {activeTab === 'events' && (
                 <EventStream session={activeSession} locale={locale} />
+              )}
+              {activeTab === 'terminal' && (
+                <TerminalTab
+                  locale={locale}
+                  onCreateTerminal={handleCreateTerminal}
+                  onCloseTerminal={handleCloseTerminal}
+                  activeTerminalId={activeTerminalId}
+                  setActiveTerminalId={setActiveTerminalId}
+                  terminals={terminals}
+                  wsUrl={`${
+                    window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+                  }//${window.location.host}/ws`}
+                />
+              )}
+              {activeTab === 'history' && (
+                <HistoryTab
+                  locale={locale}
+                  activeSession={activeSession}
+                  allSessions={sessions}
+                />
               )}
             </div>
 

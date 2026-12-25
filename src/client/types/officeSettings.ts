@@ -101,7 +101,7 @@ export const DEFAULT_CHARACTER_ASSIGNMENTS: CharacterAssignment[] = [
 ];
 
 export const DEFAULT_OFFICE_SETTINGS: OfficeSettings = {
-  officeName: 'PehlivanCore',
+  officeName: 'Arıtk Sanal Ofis',
   bossName: 'Patron Hüseyin',
   countryFlag: 'TR',
   bannerColor1: '#FDB912', // Sarı
@@ -146,6 +146,16 @@ export function isValidHexColor(val: string): boolean {
   return /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/.test(val.trim());
 }
 
+/** Oturum kimliğinden sabit, sıraya bağımlı olmayan bir renk indeksi üretir. */
+export function hashString(str: string): number {
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = (hash << 5) - hash + str.charCodeAt(i);
+    hash = hash & hash; // 32-bit signed integer
+  }
+  return Math.abs(hash);
+}
+
 export function normalizeHex(val: string, fallback: string): string {
   const cleaned = val.trim().startsWith('#') ? val.trim() : `#${val.trim()}`;
   if (/^#[0-9a-fA-F]{6}$/.test(cleaned)) return cleaned.toUpperCase();
@@ -163,7 +173,9 @@ export function loadOfficeSettings(): OfficeSettings {
     const parsed = JSON.parse(raw) as Partial<OfficeSettings>;
     return {
       officeName:
-        typeof parsed.officeName === 'string' && parsed.officeName.trim()
+        typeof parsed.officeName === 'string' &&
+        parsed.officeName.trim() &&
+        parsed.officeName.trim() !== 'PehlivanCore'
           ? parsed.officeName
           : DEFAULT_OFFICE_SETTINGS.officeName,
       bossName:

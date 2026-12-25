@@ -1,6 +1,6 @@
-# Contributing to Claude Pulse
+# Contributing to Arıtk Sanal Ofis
 
-Thank you for your interest in contributing to **Claude Pulse**!
+Thank you for your interest in contributing to **Arıtk Sanal Ofis**!
 
 ## Local Development
 
