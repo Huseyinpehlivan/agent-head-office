@@ -1,7 +1,7 @@
 {
   "name": "aritk-sanal-ofis",
   "version": "1.0.0",
-  "description": "Real-time visualizer and agent telemetry dashboard for Claude Code — live DAG flow graph, parallel Gantt timeline, and analytics charts.",
+  "description": "Local-first 3D Virtual Office & real-time multi-agent telemetry dashboard for Claude Code, OpenAI Codex CLI, and Hermes Agent — live 3D WebGL office, DAG flow graph, Gantt timeline, embedded terminal, and quota monitor.",
   "type": "module",
   "author": "HuseyinPehlivanDev",
   "license": "MIT",
@@ -15,14 +15,17 @@
   },
   "keywords": [
     "claude-code",
-    "claude",
-    "anthropic",
+    "codex-cli",
+    "hermes-agent",
     "ai-agents",
     "subagents",
-    "visualizer",
+    "virtual-office",
+    "3d-visualizer",
+    "threejs",
     "observability",
     "dashboard",
     "realtime",
+    "local-first",
     "hooks"
   ],
   "bin": {
@@ -40,12 +43,12 @@
     "stop:bg": "wscript AritkSanalOfis-Durdur.vbs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "security:check": "node scripts/security-check.mjs",
     "hooks:install": "node bin/aritk-sanal-ofis.mjs init",
     "hooks:uninstall": "node bin/aritk-sanal-ofis.mjs uninstall",
     "hooks:status": "node bin/aritk-sanal-ofis.mjs status"
   },
   "dependencies": {
-    "@types/three": "^0.188.0",
     "lucide-react": "^0.511.0",
     "node-pty": "^1.1.0",
     "react": "^19.1.0",
@@ -62,6 +65,7 @@
     "@types/node": "^22.15.21",
     "@types/react": "^19.1.5",
     "@types/react-dom": "^19.1.5",
+    "@types/three": "^0.188.0",
     "@types/ws": "^8.18.1",
     "@vitejs/plugin-react": "^4.5.0",
     "tailwindcss": "^4.1.7",

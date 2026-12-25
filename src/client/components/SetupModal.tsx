@@ -286,7 +286,7 @@ export const SetupModal: React.FC<Props> = ({
               </span>
             </div>
             <p className="mt-2 font-mono text-[10px] text-slate-400">
-              ~/.hermes/sessions/*.jsonl · *.json + POST http://127.0.0.1:4318/api/events?provider=hermes
+              ~/.hermes/sessions/*.jsonl · *.json + POST http://127.0.0.1:1453/api/events?provider=hermes
             </p>
             <p className="mt-1.5 text-[11px] text-slate-400">
               {locale === 'tr'

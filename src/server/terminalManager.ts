@@ -32,15 +32,18 @@ export class TerminalManager {
   create(shell: 'cmd' | 'powershell' = 'cmd'): TerminalSession {
     const id = `term-${this.nextId++}`;
     const isWindows = process.platform === 'win32';
-    const cmd = shell === 'powershell' ? 'powershell.exe' : 'cmd.exe';
-    // cmd.exe: UTF-8 kod sayfasına geç (Türkçe karakterler bozulmasın).
+    const cmd = isWindows
+      ? shell === 'powershell'
+        ? 'powershell.exe'
+        : 'cmd.exe'
+      : process.env.SHELL || '/bin/bash';
+    // Windows cmd.exe: UTF-8 kod sayfasına geç (Türkçe karakterler bozulmasın).
     // /K ile komut sonrası pencere açık kalır.
-    const args =
-      shell === 'powershell'
+    const args = isWindows
+      ? shell === 'powershell'
         ? ['-NoLogo']
-        : isWindows
-          ? ['/K', 'chcp 65001>nul']
-          : [];
+        : ['/K', 'chcp 65001>nul']
+      : [];
 
     const proc = spawn(cmd, args, {
       name: 'xterm-256color',
@@ -150,10 +153,13 @@ export class TerminalManager {
   /** Terminal boyutunu PTY'ye uygular */
   resize(id: string, cols: number, rows: number): boolean {
     const session = this.terminals.get(id);
-    if (!session) return false;
-    session.cols = cols;
-    session.rows = rows;
-    session.proc.resize(cols, rows);
+    if (!session || session.exited) return false;
+    if (!Number.isFinite(cols) || !Number.isFinite(rows)) return false;
+    const safeCols = Math.max(10, Math.min(500, Math.floor(cols)));
+    const safeRows = Math.max(5, Math.min(200, Math.floor(rows)));
+    session.cols = safeCols;
+    session.rows = safeRows;
+    session.proc.resize(safeCols, safeRows);
     return true;
   }
 

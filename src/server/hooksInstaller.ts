@@ -58,7 +58,7 @@ export function getHookPaths(homeDir = os.homedir()): HookPaths {
   };
 }
 
-export function buildRelayScript(port = 4318): string {
+export function buildRelayScript(port = 1453): string {
   return `#!/usr/bin/env node
 // ${RELAY_MARKER} — Lightweight, non-blocking telemetry relay for Arıtk Sanal Ofis
 const endpoint = process.env.CLAUDE_PULSE_URL || 'http://127.0.0.1:${port}/api/events?provider=claude';
@@ -102,7 +102,7 @@ setTimeout(() => process.exit(0), 1800).unref();
 `;
 }
 
-export function buildCodexNotifyRelayScript(port = 4318): string {
+export function buildCodexNotifyRelayScript(port = 1453): string {
   return `#!/usr/bin/env node
 // ${CODEX_RELAY_MARKER} — Lightweight, non-blocking Codex CLI notify hook relay
 const endpoint = process.env.CLAUDE_PULSE_URL || 'http://127.0.0.1:${port}/api/events?provider=codex';
@@ -135,7 +135,7 @@ setTimeout(() => process.exit(0), 1800).unref();
 `;
 }
 
-export function buildStatusLineRelayScript(port = 4318): string {
+export function buildStatusLineRelayScript(port = 1453): string {
   return `#!/usr/bin/env node
 // ${STATUSLINE_MARKER} — Transparent statusLine tee for Arıtk Sanal Ofis live quota & balance!
 // Captures Claude Code's exact rate_limits (5h/7d), context_window %, and total_cost_usd,
@@ -311,7 +311,7 @@ export function installHooks(options?: { port?: number; homeDir?: string }): {
   backupPath?: string;
   eventsConfigured: string[];
 } {
-  const port = options?.port ?? 4318;
+  const port = options?.port ?? 1453;
   const paths = getHookPaths(options?.homeDir);
 
   fs.mkdirSync(paths.pulseDir, { recursive: true });
@@ -460,7 +460,7 @@ export function installCodexHook(options?: { port?: number; homeDir?: string }):
   relayScriptPath: string;
   backupPath?: string;
 } {
-  const port = options?.port ?? 4318;
+  const port = options?.port ?? 1453;
   const paths = getHookPaths(options?.homeDir);
   fs.mkdirSync(paths.pulseDir, { recursive: true });
   fs.mkdirSync(paths.codexDir, { recursive: true });

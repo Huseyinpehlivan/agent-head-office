@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { startServer } from './index.js';
 
-const port = Number(process.env.PORT ?? 4318);
+const port = Number(process.env.PORT ?? 1453);
 const { close } = startServer(port);
 
 const isWindows = process.platform === 'win32';

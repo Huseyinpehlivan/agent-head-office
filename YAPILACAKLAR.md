@@ -1,9 +1,16 @@
 # Arıtk Sanal Ofis — Yapılacaklar
 
-Son durum (25.12.2026): son commit `1d5c38b`, tsc temiz, 24/24 test, vite build yeşil, sunucu `node dist/server/server/index.js` (port 1453, ~80-90 MB bellek). Proje adı: Arıtk Sanal Ofis. Git çalışma ağacı temiz.
-Yapı: Patron (tek masa, arka) → Ekip Müdürleri (açık terminal pencereleri, önde; 5'ten fazlaysa 2. sıra) → işçi adaları (müdür renginde, arkada).
+Son durum (25.12.2026): tsc temiz, 40/40 test (8 dosya), `npm run security:check` temiz (0 sızıntı), vite+server build yeşil, sunucu `node dist/server/server/index.js` (port 1453, ~80-90 MB bellek). Proje adı: Arıtk Sanal Ofis. Uluslararası açık kaynak hazırlığı (MIT, EN/TR README, CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, Issue/PR şablonları, GitHub Actions CI, Dependabot, `.env.example`, `docs/`, origin/CSRF/CSWSH & path-traversal korumaları) tamamlandı; GitHub push kullanıcı onayı bekliyor.
+Yapı: Patron (tek masa, arka) → Ekip Müdürleri (açık terminal pencereleri, önde; 5'ten fazlaysa 2. sıra) → işçi adaları (müdür renginde, arkada). Patron, Müdürler ve terminal/CMD ile açık tüm ajanlar daima koltuklarında oturur; yalnızca görev alt ajanları işi bitince kahve köşesine gidebilir.
 
 ## Kaldığımız yer (son oturum özeti — 25.12.2026)
+- **Daima Oturan Roller (`c36e4d3`):** Patron, Genel Müdür, Ekip Müdürleri ve CMD/terminal ile açık tüm ajanlar artık her zaman masalarında oturur (devriye / Matrix gezinme kaldırıldı); yalnızca görev icabı çağrılan alt ajanlar işi bitince kahve köşesine ☕ yürüyebilir.
+- **Açık Kaynak & Güvenlik Sertleştirme:**
+  - `src/server/index.ts`: Wildcard CORS (`*`) kaldırıldı; loopback `isAllowedOrigin()` (CSRF/CSWSH koruması), `resolveStaticPath()` (dizin geçişi koruması), `ENABLE_TERMINAL=false` anahtarı, güvenlik başlıkları ve 2 MB gövde akış kesmesi eklendi.
+  - `src/server/terminalManager.ts`: macOS/Linux kabuk desteği + `resize()` boyut sınırlaması eklendi.
+  - `.gitignore` güçlendirildi (`.impeccable/`, `.env*`, `*.key`, `*.pem`, `*.db`, `*.jsonl`, yerel oturum/export dosyaları); `scripts/security-check.mjs` (`npm run security:check`) ve `tests/security.test.ts` (6 test) eklendi.
+  - Uluslararası açık kaynak belgeleri: `README.md` (EN), `README.tr.md` (TR), `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `.env.example`, `.github/dependabot.yml`, `.github/workflows/ci.yml` (Ubuntu+Windows, Node 20/22), Issue/PR şablonları ve `docs/{INSTALLATION,DEVELOPMENT,ARCHITECTURE}.md`.
+  - `start.bat` (port 1453 eski PID temizleme + tarayıcı açma), `AritkSanalOfis-Baslat.vbs` (port 1453) ve Aydınlık temada koyu terminal görünümü (`TerminalTab.tsx`) + gerçek ConPTY girdi/çıktısı doğrulandı (`5e82b9e`).
 - Terminal sekmesi yenilendi (madde 16): koyu/açık palet, pencere çerçevesi, sekmeler, gerçek yazma deneyimi (yerel yankı + cmd yankı ayıklama), backlog ile geçmiş geri yükleme, otomatik yeniden bağlanma, sayfa yenilenince açık terminallerin geri gelmesi.
 - Proje adı tamamen "Arıtk Sanal Ofis" (madde 17); sunucu OOM çökmesi düzeltildi (madde 18).
 - Limitler seçili oturumdan bağımsız her görünümde (madde 19) + üst menüde canlı limit çipi.
@@ -15,8 +22,7 @@ Yapı: Patron (tek masa, arka) → Ekip Müdürleri (açık terminal pencereleri
 - Oturma hatası düzeltildi (`CharacterRig.sitOffsetY`, LEGO -0.11) (madde 26).
 
 ## Sıradaki işler / fikirler
-- GitHub'a push (aşağıdaki 1. madde) — doğru repo URL'si gerekiyor.
-- Bağımsız tasarım incelemesi tamamlandı (madde 7).
+- GitHub'a push (aşağıdaki 1. madde) — boş Public repo oluşturma + kullanıcı onayı bekleniyor (`YAPILACAKLAR.md` kalsın mı/silinsin mi ve repo adı netleşince push edilecek).
 - İsteğe bağlı: Jedi/Trooper gibi kostümlü tiplerde kadın görünümü (uzun saç / kapüşon detayı); misafir karakter sıklığı ayarı; droid'i ajan stili olarak seçilebilir yapmak.
 
 

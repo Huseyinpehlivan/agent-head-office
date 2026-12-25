@@ -24,7 +24,7 @@ const HOOK_EVENTS = [
 
 const command = process.argv[2] || 'help';
 const portIdx = process.argv.indexOf('--port');
-const port = portIdx !== -1 && process.argv[portIdx + 1] ? Number(process.argv[portIdx + 1]) : 4318;
+const port = portIdx !== -1 && process.argv[portIdx + 1] ? Number(process.argv[portIdx + 1]) : 1453;
 
 const homeDir = os.homedir();
 const claudeDir = path.join(homeDir, '.claude');
@@ -175,9 +175,9 @@ if (command === 'init' || command === 'install') {
 Arıtk Sanal Ofis CLI — Real-Time Claude Code & Agent Visualizer
 
 Usage:
-  aritk-sanal-ofis init [--port 4318]   Install Claude Code telemetry hooks into ~/.claude/settings.json
+  aritk-sanal-ofis init [--port 1453]   Install Claude Code telemetry hooks into ~/.claude/settings.json
   aritk-sanal-ofis status               Check hook installation status
   aritk-sanal-ofis uninstall            Remove Arıtk Sanal Ofis hooks cleanly
-  aritk-sanal-ofis start [--port 4318]  Start the local dashboard server
+  aritk-sanal-ofis start [--port 1453]  Start the local dashboard server
 `);
 }
