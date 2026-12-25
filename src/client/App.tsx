@@ -114,6 +114,7 @@ export default function App() {
   const [liveQuota, setLiveQuota] = useState<LiveQuotaSnapshot | null>(null);
   const [processDetailsPid, setProcessDetailsPid] = useState<number | null>(null);
   const [connected, setConnected] = useState(false);
+  const [appVersion, setAppVersion] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>('office');
   const [selected, setSelected] = useState<SelectedItem>(null);
   const [setupOpen, setSetupOpen] = useState(false);
@@ -491,6 +492,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
             setHookStatus(msg.hookStatus);
             setDetectedProcesses(msg.detectedProcesses ?? []);
             setLiveQuota(msg.liveQuota ?? null);
+            if (msg.serverInfo?.version) setAppVersion(msg.serverInfo.version);
           } else if (msg.type === 'quota_update') {
             setLiveQuota(msg.liveQuota);
           } else if (msg.type === 'processes_update') {
@@ -1203,6 +1205,18 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                 <Radio className={`h-2.5 w-2.5 ${connected ? 'animate-pulse' : ''}`} />
                 {connected ? t(locale, 'connected') : t(locale, 'disconnected')}
               </span>
+              {appVersion && (
+                <span
+                  className={`hidden items-center rounded-full border px-1.5 py-0.5 font-mono text-[10px] font-semibold sm:inline-flex ${
+                    isLight
+                      ? 'border-slate-300 bg-slate-100 text-slate-600'
+                      : 'border-slate-700/80 bg-slate-800/80 text-slate-300'
+                  }`}
+                  title={`Agent Head Office v${appVersion}`}
+                >
+                  v{appVersion}
+                </span>
+              )}
             </div>
             <p className={`hidden text-[10px] sm:block ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
               {settings.officeSubtitle.trim() || t(locale, 'brandSubtitle')}
