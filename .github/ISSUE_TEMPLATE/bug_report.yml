@@ -1,0 +1,77 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in Agent Head Office
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug! Please make sure **not to paste API keys, tokens, or private session logs**.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear and concise description of the bug.
+      placeholder: Describe the unexpected behavior...
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: Minimal steps to reproduce the issue.
+      placeholder: |
+        1. Start the server with `npm start`
+        2. Open http://localhost:1453
+        3. Click ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What did you expect to happen instead?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS
+        - Linux
+    validations:
+      required: true
+
+  - type: input
+    id: node_version
+    attributes:
+      label: Node.js Version
+      placeholder: e.g. v22.14.0
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: providers
+    attributes:
+      label: Affected AI Providers / Components
+      options:
+        - label: 3D Office (Three.js / WebGL)
+        - label: Claude Code (Hooks / Transcript / StatusLine Quota)
+        - label: OpenAI Codex CLI
+        - label: Hermes Agent (SQLite / Sessions)
+        - label: Embedded Terminal (node-pty / xterm.js)
+        - label: Agent Flow Graph / Gantt Timeline / Analytics
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized Logs or Screenshots
+      description: Paste any relevant console errors (redact personal paths or secrets).
+      render: text

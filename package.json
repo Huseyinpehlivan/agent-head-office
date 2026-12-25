@@ -1,0 +1,97 @@
+{
+  "name": "@huseyinpehlivan/agent-head-office",
+  "version": "1.0.0",
+  "description": "Agent Head Office — Local-first 3D Virtual Office & real-time multi-agent observability hub for Claude Code, OpenAI Codex CLI, Hermes Agent, and local AI CLIs.",
+  "type": "module",
+  "author": "Huseyinpehlivan",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Huseyinpehlivan/agent-head-office.git"
+  },
+  "homepage": "https://github.com/Huseyinpehlivan/agent-head-office#readme",
+  "bugs": {
+    "url": "https://github.com/Huseyinpehlivan/agent-head-office/issues"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "files": [
+    "dist/",
+    "bin/",
+    "assets/",
+    "launchers/",
+    "scripts/",
+    "README.md",
+    "README.tr.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "claude-code",
+    "codex-cli",
+    "hermes-agent",
+    "ai-agents",
+    "subagents",
+    "virtual-office",
+    "3d-visualizer",
+    "threejs",
+    "observability",
+    "dashboard",
+    "realtime",
+    "local-first",
+    "hooks"
+  ],
+  "bin": {
+    "agent-head-office": "./bin/agent-head-office.mjs"
+  },
+  "scripts": {
+    "dev": "tsx src/server/dev.ts",
+    "dev:server": "tsx watch src/server/index.ts",
+    "dev:client": "vite",
+    "build": "npm run build:client && npm run build:server",
+    "build:client": "vite build",
+    "build:server": "tsc -p tsconfig.server.json",
+    "start": "node dist/server/server/index.js",
+    "start:bg": "wscript launchers/Agent-Head-Office-Start.vbs",
+    "stop:bg": "wscript launchers/Agent-Head-Office-Stop.vbs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "security:check": "node scripts/security-check.mjs",
+    "hooks:install": "node bin/agent-head-office.mjs init",
+    "hooks:uninstall": "node bin/agent-head-office.mjs uninstall",
+    "hooks:status": "node bin/agent-head-office.mjs status",
+    "shortcut:install": "node scripts/install-shortcut.mjs install",
+    "shortcut:uninstall": "node scripts/install-shortcut.mjs uninstall",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "lucide-react": "^0.511.0",
+    "node-pty": "^1.1.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "three": "^0.188.0",
+    "ws": "^8.18.2",
+    "xterm": "^5.3.0",
+    "xterm-addon-fit": "^0.8.0",
+    "xterm-addon-search": "^0.13.0",
+    "xterm-addon-web-links": "^0.9.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.7",
+    "@types/node": "^22.15.21",
+    "@types/react": "^19.1.5",
+    "@types/react-dom": "^19.1.5",
+    "@types/three": "^0.188.0",
+    "@types/ws": "^8.18.1",
+    "@vitejs/plugin-react": "^4.5.0",
+    "tailwindcss": "^4.1.7",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "^3.1.4"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

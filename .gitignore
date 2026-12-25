@@ -1,0 +1,64 @@
+# Dependencies
+node_modules/
+
+# Build & test outputs
+dist/
+build/
+coverage/
+.vite/
+*.tsbuildinfo
+
+# Environment variables & secrets (NEVER commit real secrets)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*.secret
+secrets/
+credentials*.json
+*service-account*.json
+
+# Local AI CLI state, user data, telemetry exports & tool caches
+.claude/
+.claude-pulse/
+.codex/
+.hermes/
+.impeccable/
+claude-pulse-export-*.json
+pehlivancore-office-export-*.json
+agent-head-office-export-*.json
+statusline-live.json
+statusline-last.json
+original-statusline.json
+aws-billing-*.json
+server.pid
+*.bak
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.jsonl
+
+# Logs & temporary files
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+tmp/
+temp/
+*.tmp
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
