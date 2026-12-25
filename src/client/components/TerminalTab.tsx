@@ -42,13 +42,16 @@ interface TerminalTabProps {
   onSelectDetectedProcess?: (command: string) => string | null;
 }
 
-/** Koyu tema — ofisin gece paletiyle uyumlu terminal renkleri */
-const DARK_THEME: ITheme = {
+/**
+ * Her temada (Aydınlık & Karanlık) net, yüksek kontrastlı koyu terminal paleti.
+ * Aydınlık temada bile terminal ekranı soluk beyaz kalmaz — VS Code / Windows Terminal görünümü sunar.
+ */
+const CONSOLE_THEME: ITheme = {
   background: '#0a0f1c',
-  foreground: '#dbe7f5',
+  foreground: '#e2ecf7',
   cursor: '#22d3ee',
   cursorAccent: '#0a0f1c',
-  selectionBackground: 'rgba(34, 211, 238, 0.28)',
+  selectionBackground: 'rgba(34, 211, 238, 0.30)',
   black: '#1e293b',
   red: '#fb7185',
   green: '#34d399',
@@ -67,41 +70,9 @@ const DARK_THEME: ITheme = {
   brightWhite: '#f8fafc',
 };
 
-/** Açık tema — gündüz paleti */
-const LIGHT_THEME: ITheme = {
-  background: '#f8fafc',
-  foreground: '#0f172a',
-  cursor: '#0284c7',
-  cursorAccent: '#f8fafc',
-  selectionBackground: 'rgba(2, 132, 199, 0.22)',
-  black: '#334155',
-  red: '#e11d48',
-  green: '#059669',
-  yellow: '#b45309',
-  blue: '#2563eb',
-  magenta: '#9333ea',
-  cyan: '#0891b2',
-  white: '#64748b',
-  brightBlack: '#64748b',
-  brightRed: '#be123c',
-  brightGreen: '#047857',
-  brightYellow: '#92400e',
-  brightBlue: '#1d4ed8',
-  brightMagenta: '#7e22ce',
-  brightCyan: '#0e7490',
-  brightWhite: '#0f172a',
-};
-
 const FONT_SIZE_KEY = 'aritk-sanal-ofis.terminal.fontSize';
 const MIN_FONT = 11;
 const MAX_FONT = 20;
-const rawModeTerminalIds = new Set<string>();
-
-/** Sunucudan gelen çıktının başındaki cmd yankısını (echo) ayıklar */
-interface EchoChunk {
-  text: string;
-  pos: number;
-}
 
 const STATUS_LABEL = {
   online: { tr: 'Bağlı', en: 'Connected' },
@@ -117,7 +88,6 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
   setActiveTerminalId,
   terminals,
   wsUrl,
-  onSelectDetectedProcess,
 }) => {
   const [isDark, setIsDark] = useState<boolean>(() =>
     document.documentElement.classList.contains('dark')
@@ -138,19 +108,9 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const terminalsRef = useRef(terminals);
   terminalsRef.current = terminals;
-  useEffect(() => {
-    const liveIds = new Set(terminals.map((terminal) => terminal.id));
-    for (const id of rawModeTerminalIds) {
-      if (!liveIds.has(id)) rawModeTerminalIds.delete(id);
-    }
-  }, [terminals]);
-  const onSelectDetectedProcessRef = useRef(onSelectDetectedProcess);
-  onSelectDetectedProcessRef.current = onSelectDetectedProcess;
-  const lineRef = useRef('');
-  const echoQueueRef = useRef<EchoChunk[]>([]);
   const reconnectTimerRef = useRef<number | null>(null);
 
-  // Tema değişikliğini izle (html.dark / html.light-theme)
+  // Tema değişikliğini izle (pencere çerçevesi için; terminal ekranı daima şık koyu kalır)
   useEffect(() => {
     const observer = new MutationObserver(() => {
       setIsDark(document.documentElement.classList.contains('dark'));
@@ -162,7 +122,7 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
     return () => observer.disconnect();
   }, []);
 
-  // Aktif terminal değişince yeni xterm + WS kur (eski terminal cleanup'ta kapatılır)
+  // Aktif terminal değişince gerçek PTY istemcisi (xterm + WS) kur
   useEffect(() => {
     if (!activeTerminalId) {
       setStatus('connecting');
@@ -176,11 +136,8 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
     host.innerHTML = '';
     const el = document.createElement('div');
     el.className = 'h-full w-full';
+    el.style.backgroundColor = '#0a0f1c';
     host.appendChild(el);
-
-    lineRef.current = '';
-    echoQueueRef.current = [];
-    let rawMode = rawModeTerminalIds.has(activeTerminalId);
 
     const term = new Terminal({
       cursorBlink: true,
@@ -190,10 +147,10 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
       fontWeight: '400',
       fontWeightBold: '600',
       letterSpacing: 0,
-      lineHeight: 1.3,
+      lineHeight: 1.32,
       scrollback: 3000,
       allowProposedApi: true,
-      theme: isDark ? DARK_THEME : LIGHT_THEME,
+      theme: CONSOLE_THEME,
     });
 
     const fitAddon = new FitAddon();
@@ -209,10 +166,18 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
     fitAddonRef.current = fitAddon;
     term.open(el);
 
+    const sendResize = () => {
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN && term.cols > 0 && term.rows > 0) {
+        ws.send(JSON.stringify({ type: 'terminal:resize', cols: term.cols, rows: term.rows }));
+      }
+    };
+
     const refit = () => {
       window.requestAnimationFrame(() => {
         try {
           fitAddon.fit();
+          sendResize();
         } catch {
           // kapsayıcı henüz ölçülmedi
         }
@@ -223,41 +188,14 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
     const resizeObserver = new ResizeObserver(() => refit());
     resizeObserver.observe(host);
 
-    // Odak durumu: xterm 5.x'te onFocus/onBlur yok; textarea olaylarını dinle
     const textarea = el.querySelector<HTMLTextAreaElement>('.xterm-helper-textarea');
     const handleFocus = () => setFocused(true);
     const handleBlur = () => setFocused(false);
     textarea?.addEventListener('focus', handleFocus);
     textarea?.addEventListener('blur', handleBlur);
 
-    // ---- Sunucu yankısını ayıklama ----
-    const stripServerEcho = (chunk: string): string => {
-      let out = '';
-      let i = 0;
-      while (i < chunk.length) {
-        const expected = echoQueueRef.current[0];
-        if (!expected) {
-          out += chunk.slice(i);
-          break;
-        }
-        if (chunk[i] === expected.text[expected.pos]) {
-          expected.pos += 1;
-          i += 1;
-          if (expected.pos >= expected.text.length) {
-            echoQueueRef.current.shift();
-          }
-        } else {
-          // Beklenen yankı gelmedi (ör. PowerShell): kuyruğu iptal et, geleni yaz
-          echoQueueRef.current.shift();
-          out += chunk.slice(i);
-          break;
-        }
-      }
-      return out;
-    };
-
-    // The first line is echoed locally so detected-process shortcuts can be
-    // intercepted; after a shell command starts, forward input for interactive CLIs.
+    // Gerçek PTY (node-pty / ConPTY) tüm yankıyı, ok tuşlarını ve etkileşimli CLI'ları
+    // (claude, codex, hermes) doğrudan yönetir — yerel çift yankı yapmadan ham giriş gönder!
     const sendInput = (data: string) => {
       const ws = wsRef.current;
       if (ws && ws.readyState === WebSocket.OPEN) {
@@ -265,98 +203,13 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
       }
     };
 
-    const submitLine = () => {
-      const line = lineRef.current;
-      lineRef.current = '';
-      term.write('\r\n');
-      const shortcutMessage = onSelectDetectedProcessRef.current?.(line);
-      if (shortcutMessage) {
-        term.writeln(shortcutMessage);
-        echoQueueRef.current.push({ text: '\r\n', pos: 0 });
-        sendInput('\r');
-        return;
-      }
-      echoQueueRef.current.push({ text: line + '\r\n', pos: 0 });
-      rawMode = true;
-      rawModeTerminalIds.add(activeTerminalId);
-      sendInput(line + '\r');
-    };
-
     const dataDisp = term.onData((raw: string) => {
-      if (rawMode) {
-        sendInput(raw);
-        return;
-      }
-      const chars = Array.from(raw);
-      let i = 0;
-      while (i < chars.length) {
-        const ch = chars[i];
-        if (ch === '\r') {
-          submitLine();
-          if (chars[i + 1] === '\n') i += 1;
-          i += 1;
-          if (rawMode) {
-            if (i < chars.length) sendInput(chars.slice(i).join(''));
-            return;
-          }
-          continue;
-        }
-        if (ch === '\n') {
-          submitLine();
-          i += 1;
-          if (rawMode) {
-            if (i < chars.length) sendInput(chars.slice(i).join(''));
-            return;
-          }
-          continue;
-        }
-        if (ch === '\x7f' || ch === '\b') {
-          if (lineRef.current.length > 0) {
-            lineRef.current = lineRef.current.slice(0, -1);
-            term.write('\b \b');
-          }
-          i += 1;
-          continue;
-        }
-        if (ch === '\x03') {
-          lineRef.current = '';
-          term.write('^C\r\n');
-          sendInput('\x03');
-          i += 1;
-          continue;
-        }
-        if (ch === '\x1b') {
-          // Ok tuşları ve diğer kaçış dizileri: yok say
-          let j = i + 1;
-          if (chars[j] === '[') {
-            j += 1;
-            while (j < chars.length && !/[A-Za-z~]/.test(chars[j])) j += 1;
-            j += 1;
-          } else if (chars[j] === 'O') {
-            j += 2;
-          } else {
-            j += 1;
-          }
-          i = Math.max(j, i + 1);
-          continue;
-        }
-        if (ch < ' ') {
-          i += 1;
-          continue;
-        }
-        lineRef.current += ch;
-        term.write(ch);
-        i += 1;
-      }
+      sendInput(raw);
     });
 
-    // ---- WebSocket + otomatik yeniden bağlanma ----
     let disposed = false;
     let attempt = 0;
     let terminalExited = false;
-    // Bu xterm oturumu için geçmiş çıktı bir kez istenir (yeniden bağlanmada değil,
-    // yoksa aynı çıktı ekrana iki kez yazılır). Sekme değişiminde xterm yeniden
-    // kurulduğu için geçmiş tekrar yüklenir.
     let backlogSent = false;
 
     const connect = () => {
@@ -381,6 +234,7 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
         if (disposed) return;
         attempt = 0;
         setStatus('online');
+        refit();
       };
 
       ws.onmessage = (event) => {
@@ -388,8 +242,7 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
         try {
           const msg = JSON.parse(event.data as string);
           if (msg.type === 'terminal:data' && typeof msg.data === 'string') {
-            const cleaned = stripServerEcho(msg.data);
-            if (cleaned) term.write(cleaned);
+            term.write(msg.data);
           } else if (msg.type === 'terminal:exit') {
             terminalExited = true;
             term.write('\r\n\x1b[38;5;245m[Terminal kapatıldı]\x1b[0m\r\n');
@@ -401,12 +254,11 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
       };
 
       ws.onerror = () => {
-        // onclose zaten tetiklenir
+        // onclose tetiklenir
       };
 
       ws.onclose = (event) => {
         if (disposed || terminalExited || event.code === 1008) return;
-        // Sunucu geçici olarak kapansa bile bağlantıyı sürekli yenile
         attempt += 1;
         setStatus(attempt <= 4 ? 'connecting' : 'offline');
         const delay = Math.min(5000, 800 * attempt);
@@ -443,14 +295,7 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTerminalId, wsUrl]);
 
-  // Tema değişince terminal paletini canlı güncelle (yeniden kurmadan)
-  useEffect(() => {
-    if (termRef.current) {
-      termRef.current.options.theme = isDark ? DARK_THEME : LIGHT_THEME;
-    }
-  }, [isDark]);
-
-  // Yazı boyutu değişince uygula + kaydet
+  // Yazı boyutu değişince uygula + PTY boyutunu senkronize et
   useEffect(() => {
     try {
       window.localStorage.setItem(FONT_SIZE_KEY, String(fontSize));
@@ -462,6 +307,11 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
       window.requestAnimationFrame(() => {
         try {
           fitAddonRef.current?.fit();
+          const ws = wsRef.current;
+          const term = termRef.current;
+          if (ws && ws.readyState === WebSocket.OPEN && term) {
+            ws.send(JSON.stringify({ type: 'terminal:resize', cols: term.cols, rows: term.rows }));
+          }
         } catch {
           // ignore
         }
@@ -514,22 +364,13 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
 
   const statusTone =
     status === 'online'
-      ? isDark
-        ? 'border-emerald-400/40 bg-emerald-400/10 text-emerald-300'
-        : 'border-emerald-500/40 bg-emerald-50 text-emerald-700'
+      ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
       : status === 'connecting'
-        ? isDark
-          ? 'border-amber-400/40 bg-amber-400/10 text-amber-300'
-          : 'border-amber-500/40 bg-amber-50 text-amber-700'
-        : isDark
-          ? 'border-rose-400/40 bg-rose-400/10 text-rose-300'
-          : 'border-rose-500/40 bg-rose-50 text-rose-700';
+        ? 'border-amber-400/40 bg-amber-500/15 text-amber-300'
+        : 'border-rose-400/40 bg-rose-500/15 text-rose-300';
 
-  const iconBtn = `flex h-7 w-7 items-center justify-center rounded-lg border transition-colors ${
-    isDark
-      ? 'border-slate-700/70 bg-slate-800/60 text-slate-300 hover:border-cyan-400/60 hover:text-cyan-300'
-      : 'border-slate-200 bg-white text-slate-600 hover:border-sky-400 hover:text-sky-600'
-  }`;
+  const iconBtn =
+    'flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-800/70 text-slate-300 transition-colors hover:border-cyan-400/60 hover:text-cyan-300 cursor-pointer';
 
   // ---------- Boş durum ----------
   if (!activeTerminalId) {
@@ -543,7 +384,7 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
           className={`flex w-full max-w-lg flex-col items-center gap-5 rounded-2xl border px-8 py-10 text-center shadow-2xl ${
             isDark
               ? 'border-slate-800/80 bg-gradient-to-b from-[#0d1322] to-[#0a0f1c]'
-              : 'border-slate-200 bg-white'
+              : 'border-slate-300 bg-white'
           }`}
         >
           <div
@@ -565,41 +406,37 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
             </h3>
             <p
               className={`mt-1 text-xs ${
-                isDark ? 'text-slate-400' : 'text-slate-500'
+                isDark ? 'text-slate-400' : 'text-slate-600'
               }`}
             >
               {locale === 'tr'
-                ? 'Buradan yerel bir komut penceresi açıp projelerinizde komut çalıştırabilirsiniz.'
-                : 'Open a local shell here and run commands in your projects.'}
+                ? 'Buradan gerçek etkileşimli terminal açıp claude, codex, hermes veya sistem komutlarını çalıştırabilirsiniz.'
+                : 'Open a full interactive shell here and run claude, codex, hermes, or local commands.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2">
             <button
               onClick={() => handleCreate('cmd')}
               disabled={creating !== null}
-              className={`flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold transition-all disabled:opacity-60 ${
-                isDark
-                  ? 'border-cyan-400/60 bg-cyan-400/15 text-cyan-200 hover:bg-cyan-400/25'
-                  : 'border-sky-600 bg-sky-600 text-white hover:bg-sky-700'
-              }`}
+              className="flex items-center gap-2 rounded-xl border border-cyan-400/60 bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950 transition-all hover:bg-cyan-400 disabled:opacity-60 cursor-pointer"
             >
-              {creating === 'cmd'
-                ? <Loader2 className="h-4 w-4 animate-spin" />
-                : <Plus className="h-4 w-4" />}
+              {creating === 'cmd' ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Plus className="h-4 w-4" />
+              )}
               {locale === 'tr' ? 'Komut İstemi Aç' : 'Open Command Prompt'}
             </button>
             <button
               onClick={() => handleCreate('powershell')}
               disabled={creating !== null}
-              className={`flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold transition-all disabled:opacity-60 ${
-                isDark
-                  ? 'border-violet-400/50 bg-violet-400/10 text-violet-200 hover:bg-violet-400/20'
-                  : 'border-violet-500 bg-violet-50 text-violet-700 hover:bg-violet-100'
-              }`}
+              className="flex items-center gap-2 rounded-xl border border-violet-500/60 bg-violet-600 px-4 py-2 text-xs font-semibold text-white transition-all hover:bg-violet-500 disabled:opacity-60 cursor-pointer"
             >
-              {creating === 'powershell'
-                ? <Loader2 className="h-4 w-4 animate-spin" />
-                : <Plus className="h-4 w-4" />}
+              {creating === 'powershell' ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Plus className="h-4 w-4" />
+              )}
               PowerShell
             </button>
           </div>
@@ -608,45 +445,36 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
     );
   }
 
-  // ---------- Terminal görünümü ----------
+  // ---------- Terminal görünümü (her temada şık koyu konsol penceresi!) ----------
   return (
     <div
       className={`flex h-full w-full p-3 sm:p-4 ${
-        isDark ? 'bg-[#090b10]' : 'bg-slate-100'
+        isDark ? 'bg-[#090b10]' : 'bg-slate-200/75'
       }`}
     >
       <div
-        className={`flex h-full w-full flex-col overflow-hidden rounded-2xl border shadow-2xl transition-shadow ${
-          isDark ? 'border-slate-700/70' : 'border-slate-300'
-        } ${focused ? (isDark ? 'ring-1 ring-cyan-400/40' : 'ring-1 ring-sky-400/50') : ''}`}
+        className={`terminal-dark-shell flex h-full w-full flex-col overflow-hidden rounded-2xl border shadow-2xl transition-shadow ${
+          isDark ? 'border-slate-700/80' : 'border-slate-400/80'
+        } ${focused ? 'ring-1 ring-cyan-400/50' : ''}`}
         style={{
-          background: isDark
-            ? 'linear-gradient(180deg, #0b1220 0%, #0a0f1c 100%)'
-            : '#f8fafc',
+          background: 'linear-gradient(180deg, #0d1424 0%, #0a0f1c 100%)',
         }}
       >
         {/* Pencere başlığı */}
         <div
-          className={`flex shrink-0 items-center gap-3 border-b px-3 py-2 ${
-            isDark
-              ? 'border-slate-700/60 bg-gradient-to-b from-slate-800/70 to-slate-900/50'
-              : 'border-slate-200 bg-gradient-to-b from-white to-slate-100'
-          }`}
+          className="flex shrink-0 items-center gap-3 border-b border-slate-700/70 px-3 py-2"
+          style={{
+            background: 'linear-gradient(180deg, #162033 0%, #0f172a 100%)',
+          }}
         >
           <div className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-rose-400/80" />
-            <span className="h-2.5 w-2.5 rounded-full bg-amber-400/80" />
-            <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/80" />
+            <span className="h-2.5 w-2.5 rounded-full bg-rose-400/90" />
+            <span className="h-2.5 w-2.5 rounded-full bg-amber-400/90" />
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/90" />
           </div>
           <div className="flex items-center gap-1.5">
-            <SquareTerminal
-              className={`h-3.5 w-3.5 ${isDark ? 'text-cyan-300' : 'text-sky-600'}`}
-            />
-            <span
-              className={`text-[11px] font-semibold tracking-wide ${
-                isDark ? 'text-slate-200' : 'text-slate-700'
-              }`}
-            >
+            <SquareTerminal className="h-3.5 w-3.5 text-cyan-300" />
+            <span className="text-[11px] font-semibold tracking-wide text-slate-100">
               {activeTerm ? activeTerm.label || shellLabel(activeTerm.shell) : 'Terminal'}
             </span>
           </div>
@@ -666,7 +494,7 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
               />
               {STATUS_LABEL[status][locale === 'tr' ? 'tr' : 'en']}
             </span>
-            <div className="mx-1 h-4 w-px bg-slate-300/40" />
+            <div className="mx-1 h-4 w-px bg-slate-700" />
             <button
               className={iconBtn}
               onClick={() => setFontSize((value) => Math.max(MIN_FONT, value - 1))}
@@ -675,11 +503,7 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
             >
               <Minus className="h-3.5 w-3.5" />
             </button>
-            <span
-              className={`w-6 text-center font-mono text-[10px] ${
-                isDark ? 'text-slate-400' : 'text-slate-500'
-              }`}
-            >
+            <span className="w-6 text-center font-mono text-[10px] text-slate-300">
               {fontSize}
             </span>
             <button
@@ -696,9 +520,11 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
               title={locale === 'tr' ? 'Seçimi kopyala' : 'Copy selection'}
               aria-label="Copy selection"
             >
-              {copied
-                ? <Check className="h-3.5 w-3.5 text-emerald-400" />
-                : <Copy className="h-3.5 w-3.5" />}
+              {copied ? (
+                <Check className="h-3.5 w-3.5 text-emerald-400" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
             </button>
             <button
               className={iconBtn}
@@ -722,11 +548,8 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
 
         {/* Sekme çubuğu */}
         <div
-          className={`flex shrink-0 items-center gap-1.5 overflow-x-auto border-b px-3 py-1.5 ${
-            isDark
-              ? 'border-slate-700/50 bg-slate-900/40'
-              : 'border-slate-200 bg-slate-50'
-          }`}
+          className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-slate-800 px-3 py-1.5"
+          style={{ backgroundColor: '#0c1322' }}
         >
           {terminals.map((item) => (
             <div
@@ -734,12 +557,8 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
               onClick={() => setActiveTerminalId(item.id)}
               className={`group flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                 item.id === activeTerminalId
-                  ? isDark
-                    ? 'border-cyan-400/60 bg-cyan-400/10 text-cyan-200'
-                    : 'border-sky-500 bg-sky-500/10 text-sky-700'
-                  : isDark
-                    ? 'border-slate-700/60 bg-slate-800/40 text-slate-400 hover:border-slate-500 hover:text-slate-200'
-                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                  ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-200'
+                  : 'border-slate-700/70 bg-slate-800/50 text-slate-400 hover:border-slate-500 hover:text-slate-200'
               }`}
             >
               <span
@@ -752,15 +571,7 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
               </span>
               <button
                 onClick={(e) => handleClose(item.id, e)}
-                className={`ml-0.5 rounded p-0.5 opacity-70 transition-colors hover:bg-rose-500/20 hover:text-rose-400 group-hover:opacity-100 ${
-                  item.id === activeTerminalId
-                    ? isDark
-                      ? 'text-cyan-100'
-                      : 'text-sky-800'
-                    : isDark
-                      ? 'text-slate-300'
-                      : 'text-slate-600'
-                }`}
+                className="ml-0.5 rounded p-0.5 text-slate-300 opacity-75 transition-colors hover:bg-rose-500/20 hover:text-rose-400 group-hover:opacity-100 cursor-pointer"
                 aria-label="Close terminal"
               >
                 <X className="h-3 w-3" />
@@ -772,11 +583,7 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
             <button
               onClick={() => handleCreate('cmd')}
               disabled={creating !== null}
-              className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-semibold transition-colors disabled:opacity-50 ${
-                isDark
-                  ? 'border-cyan-400/30 bg-cyan-400/5 text-cyan-300 hover:bg-cyan-400/15'
-                  : 'border-sky-200 bg-white text-sky-700 hover:bg-sky-50'
-              }`}
+              className="flex items-center gap-1 rounded-lg border border-cyan-400/40 bg-cyan-500/10 px-2 py-1 text-[10px] font-semibold text-cyan-300 transition-colors hover:bg-cyan-500/20 disabled:opacity-50 cursor-pointer"
               title={locale === 'tr' ? 'Yeni Komut İstemi' : 'New Command Prompt'}
             >
               <Plus className="h-3 w-3" />
@@ -785,11 +592,7 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
             <button
               onClick={() => handleCreate('powershell')}
               disabled={creating !== null}
-              className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-semibold transition-colors disabled:opacity-50 ${
-                isDark
-                  ? 'border-violet-400/30 bg-violet-400/5 text-violet-300 hover:bg-violet-400/15'
-                  : 'border-violet-200 bg-white text-violet-700 hover:bg-violet-50'
-              }`}
+              className="flex items-center gap-1 rounded-lg border border-violet-400/40 bg-violet-500/10 px-2 py-1 text-[10px] font-semibold text-violet-300 transition-colors hover:bg-violet-500/20 disabled:opacity-50 cursor-pointer"
               title={locale === 'tr' ? 'Yeni PowerShell' : 'New PowerShell'}
             >
               <Plus className="h-3 w-3" />
@@ -798,11 +601,12 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
           </div>
         </div>
 
-        {/* Çalışma alanı */}
+        {/* Çalışma alanı (daima koyu konsol arka planı) */}
         <div
           ref={containerRef}
           className="office-term relative min-h-0 flex-1 overflow-hidden"
           style={{
+            backgroundColor: '#0a0f1c',
             WebkitFontSmoothing: 'antialiased',
             MozOsxFontSmoothing: 'grayscale',
             textRendering: 'optimizeLegibility',

@@ -1,4 +1,4 @@
-' Arıtk Sanal Ofis — Penceresiz (Arka Plan) Windows Baslatici
+' Aritk Sanal Ofis - Penceresiz (Arka Plan) Windows Baslatici
 ' Cift tiklandiginda CMD penceresi acmadan sunucuyu arka planda baslatir ve tarayiciyi acar.
 
 Option Explicit
@@ -29,9 +29,10 @@ On Error GoTo 0
 
 If Not isRunning Then
   shell.CurrentDirectory = scriptDir
+  shell.Environment("Process")("PORT") = "1453"
   ' 0 = tamamen gizli pencere (CMD gorunmez), False = bekleme
   shell.Run "node """ & serverEntry & """", 0, False
-  WScript.Sleep 1200
+  WScript.Sleep 1500
 End If
 
 ' Varsayilan tarayicida paneli ac

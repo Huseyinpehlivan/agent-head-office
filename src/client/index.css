@@ -149,14 +149,42 @@ html.light-theme .theme-surface [class*='bg-slate-800/80'] {
   animation: node-glow 1.8s ease-in-out infinite;
 }
 
-/* Terminal (xterm) — ofisin karanlık cam görünümü */
+/* Terminal (xterm) — her temada (Aydınlık & Karanlık) net koyu konsol görünümü */
+html.light-theme .theme-surface .terminal-dark-shell [class*='text-slate-100'],
+html.light-theme .theme-surface .terminal-dark-shell [class*='text-slate-200'],
+html.light-theme .theme-surface .terminal-dark-shell [class*='text-slate-300'] {
+  color: #e2e8f0;
+}
+html.light-theme .theme-surface .terminal-dark-shell [class*='text-cyan-200'],
+html.light-theme .theme-surface .terminal-dark-shell [class*='text-cyan-300'] {
+  color: #67e8f9;
+}
+html.light-theme .theme-surface .terminal-dark-shell [class*='text-violet-300'] {
+  color: #c4b5fd;
+}
+html.light-theme .theme-surface .terminal-dark-shell [class*='text-emerald-300'] {
+  color: #6ee7b7;
+}
+html.light-theme .theme-surface .terminal-dark-shell [class*='bg-slate-800'] {
+  background-color: rgba(30, 41, 59, 0.7);
+}
+html.light-theme .theme-surface .terminal-dark-shell [class*='border-slate-700'],
+html.light-theme .theme-surface .terminal-dark-shell [class*='border-slate-800'] {
+  border-color: rgba(51, 65, 85, 0.8);
+}
+
+.office-term {
+  background-color: #0a0f1c !important;
+}
+
 .office-term .xterm {
   height: 100%;
   padding: 10px 14px 6px;
+  background-color: #0a0f1c !important;
 }
 
 .office-term .xterm-viewport {
-  background-color: transparent !important;
+  background-color: #0a0f1c !important;
 }
 
 .office-term .xterm-viewport::-webkit-scrollbar {
