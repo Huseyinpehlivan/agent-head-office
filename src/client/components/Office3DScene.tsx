@@ -194,9 +194,18 @@ const LOUNGE_SPOTS = [
   new THREE.Vector3(-7.0, 0, 4.3),
 ];
 
-/** Patron ve Ekip Müdürleri (açık CMD ajanları) iş bitince de koltuklarında kalır */
+/**
+ * Patron, Ekip Müdürleri ve CMD/terminal ile açık olan tüm ajanlar DAİMA koltuklarında oturur.
+ * Yalnızca görev icabı çağrılan alt ajanlar (task subagents) işi bitince kalkıp kahve köşesine gidebilir.
+ */
 function staysSeated(agent: AgentNode): boolean {
-  return agent.role === 'main' || agent.roleTitle === 'manager';
+  return (
+    agent.role === 'main' ||
+    agent.roleTitle === 'generalManager' ||
+    agent.roleTitle === 'manager' ||
+    agent.agentType === 'cmd-process' ||
+    agent.sessionId.startsWith('proc-')
+  );
 }
 
 function lerpAngle(current: number, target: number, alpha: number): number {
@@ -2856,10 +2865,15 @@ export const Office3DScene: React.FC<Props> = ({
         if (rig && rig.deskIndex === deskIdx && rig.state === 'walking_to_desk') {
           rig.target.copy(desk.seatPosition);
         }
-        // Rolü değişen ajan yeni masasına yürür
+        // Rolü değişen veya masası kayan ajan: oturanlar (Patron/Müdür/CMD) kalkmadan masasına hizalanır
         if (rig && rig.deskIndex !== deskIdx) {
           rig.deskIndex = deskIdx;
-          if (rig.state !== 'resting' && rig.state !== 'walking_to_lounge') {
+          if (staysSeated(agent)) {
+            rig.target.copy(desk.seatPosition);
+            if (rig.state === 'walking_to_lounge' || rig.state === 'patrolling') {
+              rig.state = 'resting';
+            }
+          } else if (rig.state !== 'resting' && rig.state !== 'walking_to_lounge') {
             rig.state = 'walking_to_desk';
             rig.target.copy(desk.seatPosition);
           }
@@ -2911,7 +2925,18 @@ export const Office3DScene: React.FC<Props> = ({
         const hasRunningTool = tools.some((tl) => tl.status === 'running');
         const hasRecentFailure = latestTool?.status === 'failed';
 
-        if (agent.status === 'running' || hasRunningTool) {
+        if (staysSeated(agent)) {
+          // Patron, Müdür ve CMD ile açık tüm ajanlar DAİMA masasında oturur (asla kalkmaz / devriye çıkmaz)
+          patrollingRef.current.delete(agent.id);
+          rig.target.copy(desk.seatPosition);
+          if (agent.status === 'failed' || hasRecentFailure) {
+            rig.state = 'error';
+          } else if (agent.status === 'running' || hasRunningTool) {
+            rig.state = 'working';
+          } else {
+            rig.state = 'resting';
+          }
+        } else if (agent.status === 'running' || hasRunningTool) {
           if (rig.state === 'resting' || rig.state === 'walking_to_lounge') {
             rig.state = 'walking_to_desk';
             rig.target.copy(desk.seatPosition);
@@ -2920,25 +2945,14 @@ export const Office3DScene: React.FC<Props> = ({
           }
         } else if (agent.status === 'failed') {
           rig.state = 'error';
-        } else if (agent.status === 'idle' && staysSeated(agent)) {
-          // CMD açık, komut bekliyor → koltuğunda otursun
-          if (rig.state === 'walking_to_lounge' || rig.state === 'working' || rig.state === 'error') {
-            rig.state = 'walking_to_desk';
-            rig.target.copy(desk.seatPosition);
-          } else if (rig.state !== 'walking_to_desk' && rig.state !== 'celebrating') {
-            rig.state = 'resting';
-          }
         } else if (agent.status === 'completed') {
+          // Yalnızca görev icabı çağrılan alt ajanlar işi bitince kalkıp kahve içmeye gidebilir
           if (rig.state === 'working' || rig.state === 'error' || rig.state === 'walking_to_desk') {
             rig.state = 'celebrating';
             rig.celebrateUntil = elapsed + 2.0;
           } else if (rig.state === 'celebrating' && elapsed > rig.celebrateUntil) {
-            if (staysSeated(agent)) {
-              rig.state = 'resting';
-            } else {
-              rig.state = 'walking_to_lounge';
-              rig.target.copy(rig.loungeSpot);
-            }
+            rig.state = 'walking_to_lounge';
+            rig.target.copy(rig.loungeSpot);
           }
         }
       });
@@ -3286,36 +3300,9 @@ export const Office3DScene: React.FC<Props> = ({
           rig.rightArm.rotation.z = 0.22;
           rig.head.rotation.y = Math.sin(elapsed * 5.5) * 0.18;
         } else if (rig.state === 'resting') {
-          rig.patrolTimer -= dt;
-          // Müdür cmd açıkken polis gibi devreye çıkış (koltuktan kalkar, "düşman var mı?")
-          const isManagerCmdActive =
-            agent.roleTitle === 'manager' &&
-            typeof agent.teamIndex === 'number' &&
-            activeCmdManagerTeams.has(agent.teamIndex);
-          // Matrix karakter odada kısa bir rota dolaşır, ardından koltuğa döner
-          const isMatrixRoam =
-            agent.characterStyle === 'matrix' &&
-            agent.roleTitle !== 'manager' &&
-            desk &&
-            rig.patrolTimer <= 0;
-          if (
-            isManagerCmdActive &&
-            staysSeated(agent) &&
-            desk &&
-            rig.patrolTimer <= 0
-          ) {
-            patrollingRef.current.add(agent.id);
-            rig.state = 'patrolling';
-            rig.patrolRoute = buildPatrolRoute(desk);
-            rig.patrolSeg = 0;
-            rig.patrolProgress = 0;
-          } else if (isMatrixRoam) {
-            patrollingRef.current.add(agent.id);
-            rig.state = 'patrolling';
-            rig.patrolRoute = buildPatrolRoute(desk);
-            rig.patrolSeg = 0;
-            rig.patrolProgress = 0;
-          } else if (staysSeated(agent) && desk) {
+          // Patron, Müdür ve CMD ile açık ajanlar koltuğunda kalır (asla kalkıp dolaşmaz);
+          // yalnızca görev icabı çağrılan ve işi biten alt ajanlar kahve köşesinde dinlenir.
+          if (staysSeated(agent) && desk) {
             rig.position.lerp(desk.seatPosition, Math.min(1, dt * 8));
             rig.root.rotation.y = lerpAngle(rig.root.rotation.y, desk.rotationY, Math.min(1, dt * 10));
           }
@@ -3325,11 +3312,13 @@ export const Office3DScene: React.FC<Props> = ({
           rig.bodyGroup.rotation.x = 0;
           rig.leftLeg.rotation.x = staysSeated(agent) ? Math.PI / 2.2 : 0;
           rig.rightLeg.rotation.x = staysSeated(agent) ? Math.PI / 2.2 : 0;
-          rig.leftArm.rotation.x = 0.14;
-          rig.rightArm.rotation.x = 0.52 + Math.sin(elapsed * 1.4 + rig.phaseOffset) * 0.1;
+          rig.leftArm.rotation.x = staysSeated(agent) ? 0.55 : 0.14;
+          rig.rightArm.rotation.x = staysSeated(agent)
+            ? 0.55 + Math.sin(elapsed * 1.4 + rig.phaseOffset) * 0.06
+            : 0.52 + Math.sin(elapsed * 1.4 + rig.phaseOffset) * 0.1;
           rig.leftArm.rotation.z = 0;
           rig.rightArm.rotation.z = 0;
-          rig.head.rotation.y = Math.sin(elapsed * 0.9 + rig.phaseOffset) * 0.28;
+          rig.head.rotation.y = Math.sin(elapsed * 0.9 + rig.phaseOffset) * 0.25;
         } else if (rig.state === 'patrolling') {
           if (!desk || rig.patrolRoute.length === 0) {
             patrollingRef.current.delete(agent.id);
@@ -3621,7 +3610,7 @@ export const Office3DScene: React.FC<Props> = ({
             actionLine = describeToolAction(latestTool.toolName, latestTool.summary, locale);
           } else if (latestTool?.status === 'failed' || agent.status === 'failed') {
             actionLine = t(locale, 'officeError');
-          } else if (agent.status === 'idle' && agent.roleTitle === 'manager') {
+          } else if (agent.status === 'idle' && staysSeated(agent)) {
             actionLine = locale === 'tr' ? 'Komut bekliyor' : 'Waiting for a command';
           } else if (agent.status === 'completed') {
             actionLine = staysSeated(agent) ? t(locale, 'officeDone') : t(locale, 'officeBreak');
