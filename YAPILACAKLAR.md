@@ -1,7 +1,24 @@
 # Arıtk Sanal Ofis — Yapılacaklar
 
-Son durum (25.12.2026): tsc temiz, 24/24 test, vite build yeşil, sunucu `node dist/server/server/index.js` (port 1453). Proje adı: Arıtk Sanal Ofis.
+Son durum (25.12.2026): son commit `1d5c38b`, tsc temiz, 24/24 test, vite build yeşil, sunucu `node dist/server/server/index.js` (port 1453, ~80-90 MB bellek). Proje adı: Arıtk Sanal Ofis. Git çalışma ağacı temiz.
 Yapı: Patron (tek masa, arka) → Ekip Müdürleri (açık terminal pencereleri, önde; 5'ten fazlaysa 2. sıra) → işçi adaları (müdür renginde, arkada).
+
+## Kaldığımız yer (son oturum özeti — 25.12.2026)
+- Terminal sekmesi yenilendi (madde 16): koyu/açık palet, pencere çerçevesi, sekmeler, gerçek yazma deneyimi (yerel yankı + cmd yankı ayıklama), backlog ile geçmiş geri yükleme, otomatik yeniden bağlanma, sayfa yenilenince açık terminallerin geri gelmesi.
+- Proje adı tamamen "Arıtk Sanal Ofis" (madde 17); sunucu OOM çökmesi düzeltildi (madde 18).
+- Limitler seçili oturumdan bağımsız her görünümde (madde 19) + üst menüde canlı limit çipi.
+- İsimlendirme/kurallar kalıcı: `managerProfiles` (ad + bölüm + cinsiyet + stil) (madde 20, 27).
+- Üst menü tasarımı yenilendi, KPI'lar sekme satırına kompakt haplar olarak taşındı (madde 21).
+- Karakterler LEGO minifig (madde 22), dijital varyantlar (madde 24), özel stiller: Klasik / Matrix Ajanı / Jedi / Trooper — Patron (Genel sekmesi), müdürler (Bölümler sekmesi), ajanlar (Karakterler sekmesi) (madde 27).
+- Ofis adı + başlık alt yazısı + duvar tabelası alt yazısı düzenlenebilir (madde 23).
+- Arada bir geçen misafir karakterler: Matrix ajanı, R2 droidi, Jedi, Trooper (madde 25) — `AMBIENT_ROUTES` z=0.45 koridoru; spawn aralığı `ambientTimer = 13 + Math.random() * 16` (ilk 7 sn).
+- Oturma hatası düzeltildi (`CharacterRig.sitOffsetY`, LEGO -0.11) (madde 26).
+
+## Sıradaki işler / fikirler
+- GitHub'a push (aşağıdaki 1. madde) — doğru repo URL'si gerekiyor.
+- Bağımsız tasarım incelemesi (madde 7).
+- İsteğe bağlı: Jedi/Trooper gibi kostümlü tiplerde kadın görünümü (uzun saç / kapüşon detayı); misafir karakter sıklığı ayarı; droid'i ajan stili olarak seçilebilir yapmak.
+
 
 ## Açık işler
 1. [ ] GitHub'a push (`git push`) — kullanıcı onayı bekleniyor (repo `https://github.com/HuseyinPehlivanDev/claude-pulse.git` bulunamadı hatası verdi, doğru URL gerekli).
