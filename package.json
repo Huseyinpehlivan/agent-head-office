@@ -3,15 +3,15 @@
   "version": "1.0.0",
   "description": "Agent Head Office — Local-first 3D Virtual Office & real-time multi-agent observability hub for Claude Code, OpenAI Codex CLI, Hermes Agent, and local AI CLIs.",
   "type": "module",
-  "author": "HuseyinPehlivanDev",
+  "author": "huseyinpehlivan",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/HuseyinPehlivanDev/agent-head-office.git"
+    "url": "https://github.com/huseyinpehlivan/agent-head-office.git"
   },
-  "homepage": "https://github.com/HuseyinPehlivanDev/agent-head-office#readme",
+  "homepage": "https://github.com/huseyinpehlivan/agent-head-office#readme",
   "bugs": {
-    "url": "https://github.com/HuseyinPehlivanDev/agent-head-office/issues"
+    "url": "https://github.com/huseyinpehlivan/agent-head-office/issues"
   },
   "keywords": [
     "claude-code",

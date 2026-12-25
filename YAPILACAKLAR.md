@@ -27,7 +27,7 @@ Yapı: Patron (tek masa, arka) → Ekip Müdürleri (açık terminal pencereleri
 
 
 ## Açık işler
-1. [ ] GitHub'a push (`git push`) — kullanıcı onayı bekleniyor (repo `https://github.com/HuseyinPehlivanDev/claude-pulse.git` bulunamadı hatası verdi, doğru URL gerekli).
+1. [ ] GitHub'a push (`git push`) — hedef repo: `https://github.com/huseyinpehlivan/agent-head-office.git`.
 2. [x] Müdür rengi/adı sıraya bağlı: bir pencere kapanınca sonraki müdürlerin numarası ve rengi kayıyor.
        → Renk ve ekip bölümü pencere/oturum kimliğine sabitlendi (`hashString(sessionId)` → `settings.managerTeams[sessionId] = sectionId`).
        → `App.tsx`: yeni müdür penceresi için `managerTeams` otomatik atanır (sıraya bağımlı değil).

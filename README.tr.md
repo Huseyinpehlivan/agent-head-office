@@ -7,7 +7,7 @@
 [🇬🇧 **English**](README.md) · [🇹🇷 **Türkçe**](README.tr.md) · [Kurulum Rehberi](docs/INSTALLATION.md) · [Mimari](docs/ARCHITECTURE.md) · [Geliştirici Rehberi](docs/DEVELOPMENT.md) · [Katkı Rehberi](CONTRIBUTING.md)
 
 [![Lisans: MIT](https://img.shields.io/badge/Lisans-MIT-06b6d4.svg)](LICENSE)
-[![CI](https://github.com/HuseyinPehlivanDev/agent-head-office/actions/workflows/ci.yml/badge.svg)](https://github.com/HuseyinPehlivanDev/agent-head-office/actions/workflows/ci.yml)
+[![CI](https://github.com/huseyinpehlivan/agent-head-office/actions/workflows/ci.yml/badge.svg)](https://github.com/huseyinpehlivan/agent-head-office/actions/workflows/ci.yml)
 [![Node.js >= 20](https://img.shields.io/badge/Node.js-%3E%3D20.0.0-10b981.svg)](https://nodejs.org)
 [![Three.js WebGL](https://img.shields.io/badge/3D-Three.js%20WebGL-6366f1.svg)](https://threejs.org)
 [![%100 Yerel](https://img.shields.io/badge/Gizlilik-%25100%20Yerel-14b8a6.svg)](SECURITY.md)
@@ -124,7 +124,7 @@ Detaylı sistem tasarımı için [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) do
 ### 1. Klonla ve Bağımlılıkları Kur
 
 ```bash
-git clone https://github.com/HuseyinPehlivanDev/agent-head-office.git
+git clone https://github.com/huseyinpehlivan/agent-head-office.git
 cd agent-head-office
 npm install
 ```
@@ -217,4 +217,4 @@ Tüm geliştiricilerin katkılarına açığız!
 
 **MIT Lisansı** ile dağıtılmaktadır. Ayrıntılar için [LICENSE](LICENSE) dosyasına bakın.
 
-Telif Hakkı © 2026 [HuseyinPehlivanDev](https://github.com/HuseyinPehlivanDev)
+Telif Hakkı © 2026 [huseyinpehlivan](https://github.com/huseyinpehlivan)

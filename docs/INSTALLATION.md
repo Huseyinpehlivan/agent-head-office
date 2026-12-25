@@ -18,7 +18,7 @@ This guide covers installing, running, and connecting **Agent Head Office** (`ag
 ## 2. Standard Installation (Windows / macOS / Linux)
 
 ```bash
-git clone https://github.com/HuseyinPehlivanDev/agent-head-office.git
+git clone https://github.com/huseyinpehlivan/agent-head-office.git
 cd agent-head-office
 npm install
 npm run build

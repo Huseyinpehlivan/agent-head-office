@@ -7,7 +7,7 @@
 [🇬🇧 **English**](README.md) · [🇹🇷 **Türkçe**](README.tr.md) · [Installation Guide](docs/INSTALLATION.md) · [Architecture](docs/ARCHITECTURE.md) · [Developer Guide](docs/DEVELOPMENT.md) · [Contributing](CONTRIBUTING.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-06b6d4.svg)](LICENSE)
-[![CI](https://github.com/HuseyinPehlivanDev/agent-head-office/actions/workflows/ci.yml/badge.svg)](https://github.com/HuseyinPehlivanDev/agent-head-office/actions/workflows/ci.yml)
+[![CI](https://github.com/huseyinpehlivan/agent-head-office/actions/workflows/ci.yml/badge.svg)](https://github.com/huseyinpehlivan/agent-head-office/actions/workflows/ci.yml)
 [![Node.js >= 20](https://img.shields.io/badge/Node.js-%3E%3D20.0.0-10b981.svg)](https://nodejs.org)
 [![Three.js WebGL](https://img.shields.io/badge/3D-Three.js%20WebGL-6366f1.svg)](https://threejs.org)
 [![100% Local](https://img.shields.io/badge/Privacy-100%25%20Localhost-14b8a6.svg)](SECURITY.md)
@@ -124,7 +124,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the complete system design,
 ### 1. Clone & Install
 
 ```bash
-git clone https://github.com/HuseyinPehlivanDev/agent-head-office.git
+git clone https://github.com/huseyinpehlivan/agent-head-office.git
 cd agent-head-office
 npm install
 ```
@@ -217,4 +217,4 @@ International contributions are warmly welcomed!
 
 Distributed under the **MIT License**. See [LICENSE](LICENSE) for full terms.
 
-Copyright © 2026 [HuseyinPehlivanDev](https://github.com/HuseyinPehlivanDev)
+Copyright © 2026 [huseyinpehlivan](https://github.com/huseyinpehlivan)

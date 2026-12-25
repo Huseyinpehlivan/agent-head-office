@@ -53,7 +53,7 @@ an individual is officially representing the community in public spaces.
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the project maintainer via GitHub Issues (for public policy
 questions) or privately via the maintainer's GitHub profile
-([@HuseyinPehlivanDev](https://github.com/HuseyinPehlivanDev)). All complaints
+([@huseyinpehlivan](https://github.com/huseyinpehlivan)). All complaints
 will be reviewed and investigated promptly and fairly.
 
 ## Attribution
