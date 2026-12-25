@@ -124,7 +124,7 @@ export const DEFAULT_CHARACTER_ASSIGNMENTS: CharacterAssignment[] = [
 ];
 
 export const DEFAULT_OFFICE_SETTINGS: OfficeSettings = {
-  officeName: 'PehlivanCore-Office',
+  officeName: 'PehlivanCore HeadOffice',
   officeSubtitle: '',
   bossName: 'Boss',
   countryFlag: 'TR',
@@ -202,22 +202,22 @@ export function loadOfficeSettings(): OfficeSettings {
         : typeof parsed.signboardSubtitle === 'string' && parsed.signboardSubtitle.trim()
           ? parsed.signboardSubtitle
           : '';
-    const LEGACY_OFFICE_NAMES = new Set(['PehlivanCore', 'Arıtk Sanal Ofis', 'Aritk Sanal Ofis']);
-    const LEGACY_BOSS_NAMES = new Set(['Patron Hüseyin', 'Patron']);
-    const LEGACY_MGR_SECTIONS = new Set(['Ekip Müdürleri']);
+    const LEGACY_OFFICE_NAME_RE = /^(?:pehlivancore(?:-office)?|ar[ıi]tk\s+sanal\s+ofis|art[ıi]k\s+sanal\s+ofis)$/i;
+    const LEGACY_BOSS_NAME_RE = /^(?:patron(?:\s+h[üu]seyin)?)$/i;
+    const LEGACY_MGR_SECTION_RE = /^ekip\s+m[üu]d[üu]rleri$/i;
 
     return {
       officeName:
         typeof parsed.officeName === 'string' &&
         parsed.officeName.trim() &&
-        !LEGACY_OFFICE_NAMES.has(parsed.officeName.trim())
+        !LEGACY_OFFICE_NAME_RE.test(parsed.officeName.trim())
           ? parsed.officeName
           : DEFAULT_OFFICE_SETTINGS.officeName,
       officeSubtitle,
       bossName:
         typeof parsed.bossName === 'string' &&
         parsed.bossName.trim() &&
-        !LEGACY_BOSS_NAMES.has(parsed.bossName.trim())
+        !LEGACY_BOSS_NAME_RE.test(parsed.bossName.trim())
           ? parsed.bossName
           : DEFAULT_OFFICE_SETTINGS.bossName,
       countryFlag: parsed.countryFlag ?? DEFAULT_OFFICE_SETTINGS.countryFlag,
@@ -261,13 +261,13 @@ export function loadOfficeSettings(): OfficeSettings {
       mgmtSectionName:
         typeof parsed.mgmtSectionName === 'string' &&
         parsed.mgmtSectionName.trim() &&
-        !LEGACY_BOSS_NAMES.has(parsed.mgmtSectionName.trim())
+        !LEGACY_BOSS_NAME_RE.test(parsed.mgmtSectionName.trim())
           ? parsed.mgmtSectionName
           : DEFAULT_OFFICE_SETTINGS.mgmtSectionName,
       mgrSectionName:
         typeof parsed.mgrSectionName === 'string' &&
         parsed.mgrSectionName.trim() &&
-        !LEGACY_MGR_SECTIONS.has(parsed.mgrSectionName.trim())
+        !LEGACY_MGR_SECTION_RE.test(parsed.mgrSectionName.trim())
           ? parsed.mgrSectionName
           : DEFAULT_OFFICE_SETTINGS.mgrSectionName,
       teamSections: (() => {

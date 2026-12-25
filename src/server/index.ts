@@ -450,6 +450,7 @@ export function startServer(port = DEFAULT_PORT): {
         const ext = path.extname(fullPath);
         res.writeHead(200, {
           'Content-Type': MIME_TYPES[ext] ?? 'application/octet-stream',
+          ...(ext === '.html' ? { 'Cache-Control': 'no-cache' } : {}),
           ...buildSecurityHeaders(origin, port),
         });
         fs.createReadStream(fullPath).pipe(res);
@@ -460,6 +461,7 @@ export function startServer(port = DEFAULT_PORT): {
       if (fs.existsSync(indexHtml)) {
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-cache',
           ...buildSecurityHeaders(origin, port),
         });
         fs.createReadStream(indexHtml).pipe(res);

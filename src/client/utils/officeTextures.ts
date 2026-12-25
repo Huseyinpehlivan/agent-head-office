@@ -367,7 +367,7 @@ export function paintWallSign(
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const title = (officeName.trim() || 'PehlivanCore-Office').toUpperCase();
+  const title = (officeName.trim() || 'PehlivanCore HeadOffice').toUpperCase();
   const tagline = subtitle.trim().toUpperCase();
 
   const panel = ctx.createLinearGradient(0, 0, 0, canvas.height);

@@ -13,7 +13,7 @@ import {
 
 describe('Office sections and desk names', () => {
   it('uses universal English default office name, leadership sections, and team sections', () => {
-    expect(DEFAULT_OFFICE_SETTINGS.officeName).toBe('PehlivanCore-Office');
+    expect(DEFAULT_OFFICE_SETTINGS.officeName).toBe('PehlivanCore HeadOffice');
     expect(DEFAULT_OFFICE_SETTINGS.bossName).toBe('Boss');
     expect(DEFAULT_OFFICE_SETTINGS.locale).toBe('en');
     expect(DEFAULT_OFFICE_SETTINGS.mgmtSectionName).toBe('Boss');
@@ -75,11 +75,11 @@ describe('Office sections and desk names', () => {
       expect(loadOfficeSettings().officeSubtitle).toBe('Legacy sign text');
     });
 
-    it('migrates legacy brand and Turkish role defaults to PehlivanCore-Office universal labels', () => {
+    it('migrates legacy brand and Turkish role defaults to PehlivanCore HeadOffice universal labels', () => {
       values.set(
         storageKey,
         JSON.stringify({
-          officeName: 'Arıtk Sanal Ofis',
+          officeName: 'Artık Sanal Ofis',
           bossName: 'Patron Hüseyin',
           mgmtSectionName: 'Patron',
           mgrSectionName: 'Ekip Müdürleri',
@@ -88,7 +88,7 @@ describe('Office sections and desk names', () => {
       );
 
       const settings = loadOfficeSettings();
-      expect(settings.officeName).toBe('PehlivanCore-Office');
+      expect(settings.officeName).toBe('PehlivanCore HeadOffice');
       expect(settings.bossName).toBe('Boss');
       expect(settings.mgmtSectionName).toBe('Boss');
       expect(settings.mgrSectionName).toBe('Team Managers');
