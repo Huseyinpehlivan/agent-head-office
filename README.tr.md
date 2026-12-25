@@ -141,7 +141,9 @@ Tarayıcıda **http://localhost:1453** adresini açın.
 - **Kurulumsuz hemen dene:** Üst çubuktaki **Office Simulation** butonuna tıklayarak 9 ajanın (Claude + Codex + Hermes) 3D ofiste birlikte çalışmasını izleyin.
 - **Geliştirme modu (Hot Reload):** `npm run dev` çalıştırıp **http://localhost:5173** adresini açın.
 - **Dil geçişi:** Üst çubuktaki **`🇬🇧 EN | 🇹🇷 TR`** düğmesiyle dilediğiniz zaman Türkçe ve İngilizce arasında geçiş yapın.
+- **Masaüstü Başlat / Durdur Kısayolu (`HeadOffice`):** `npm run shortcut:install` çalıştırın (veya `Create-Desktop-Shortcut.bat` dosyasına çift tıklayın / **Hook Kurulumu** içinden **Kısayol Oluştur**’a basın); masaüstünüzde **Start / Stop / Panel Aç** butonlu pencereyi açan **HeadOffice** kısayolu oluşur.
 - **Windows başlatıcıları:**
+  - `Agent-Head-Office.vbs` — Doğrudan Start / Stop kontrol penceresini (`HeadOffice Control`) açar.
   - `start.bat` — Eksikse bağımlılık/derleme yapar, eski `1453` sürecini temizler, sunucuyu başlatır ve tarayıcıyı açar.
   - `Agent-Head-Office-Start.vbs` / `Agent-Head-Office-Stop.vbs` — CMD penceresi açmadan arka planda başlatır/durdurur (`npm run start:bg` / `npm run stop:bg`).
 
@@ -185,6 +187,8 @@ Varsayılanları değiştirmek için [`.env.example`](.env.example) dosyasını 
 | `npm run hooks:install` | Claude Code hooklarını ve `statusLine` aktarıcısını güvenle kurar |
 | `npm run hooks:status` | Claude Code / Codex / Hermes durumunu gösterir |
 | `npm run hooks:uninstall` | Kurulan hookları kaldırır ve orijinal `statusLine` ayarını geri yükler |
+| `npm run shortcut:install` | Masaüstüne **HeadOffice** Start / Stop kısayolu oluşturur (Win / macOS / Linux) |
+| `npm run shortcut:uninstall` | Masaüstündeki **HeadOffice** kısayolunu kaldırır |
 
 ---
 

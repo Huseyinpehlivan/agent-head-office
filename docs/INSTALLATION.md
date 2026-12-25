@@ -31,8 +31,9 @@ Open **http://localhost:1453** in your browser.
 
 ---
 
-## 3. Windows Convenience Launchers
+## 3. Desktop Start / Stop Shortcut & Windows Launchers
 
+- **Desktop Shortcut (`HeadOffice` — Windows, macOS, Linux):** Run `npm run shortcut:install` (or click **Create Shortcut** inside **Hooks Setup**, or double-click `Create-Desktop-Shortcut.bat` on Windows). Double-clicking **HeadOffice** on your Desktop opens a clean Start / Stop / Open Dashboard control window. Remove anytime with `npm run shortcut:uninstall`.
 - **Interactive launcher (`start.bat`):** Double-click `start.bat`. It verifies Node.js, installs dependencies / builds if missing, stops any stale server on port `1453`, starts the server, and opens `http://localhost:1453`.
 - **Silent background mode (`Agent-Head-Office-Start.vbs`):** Double-click (or run `npm run start:bg`) to launch without keeping a console window open. Stop cleanly with `Agent-Head-Office-Stop.vbs` (or `npm run stop:bg`).
 

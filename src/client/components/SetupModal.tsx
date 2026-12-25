@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   FileCode2,
   FolderSearch,
+  Monitor,
   Plug,
   Plus,
   Radar,
@@ -493,6 +494,56 @@ export const SetupModal: React.FC<Props> = ({
                 ))}
               </div>
             )}
+          </div>
+
+          {/* 5. Desktop Shortcut ("HeadOffice" Start / Stop Launcher) */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-4">
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <Monitor className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
+              <div>
+                <div className="text-xs font-semibold text-slate-100">
+                  {locale === 'tr'
+                    ? 'Masaüstü Başlat / Durdur Kısayolu (HeadOffice)'
+                    : 'Desktop Start / Stop Shortcut (HeadOffice)'}
+                </div>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  {locale === 'tr'
+                    ? 'Masaüstüne "HeadOffice" kısayolu ekler; çift tıkladığınızda Start / Stop ve Panel Aç butonlu pencere açılır.'
+                    : 'Creates a "HeadOffice" shortcut on your Desktop that opens a clean Start / Stop & Open Dashboard window.'}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  handleAction(
+                    '/api/shortcut/install',
+                    'Masaüstüne "HeadOffice" Start/Stop kısayolu oluşturuldu!',
+                    '"HeadOffice" Start/Stop Desktop shortcut created!'
+                  )
+                }
+                className="rounded-lg bg-emerald-500 px-3 py-1.5 text-[11px] font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 transition cursor-pointer"
+              >
+                {locale === 'tr' ? 'Kısayol Oluştur' : 'Create Shortcut'}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  handleAction(
+                    '/api/shortcut/uninstall',
+                    'Masaüstü "HeadOffice" kısayolu kaldırıldı.',
+                    '"HeadOffice" Desktop shortcut removed.'
+                  )
+                }
+                className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-300 hover:bg-rose-500/20 disabled:opacity-50 transition cursor-pointer"
+                title={locale === 'tr' ? 'Masaüstü kısayolunu kaldır' : 'Remove Desktop shortcut'}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
 
           {feedback && (

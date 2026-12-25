@@ -62,6 +62,17 @@ interface Lane {
 }
 
 export const SwimlaneTimeline: React.FC<Props> = ({ session, now, selected, onSelect, locale }) => {
+  const [isLight, setIsLight] = useState<boolean>(() =>
+    typeof document !== 'undefined' && document.documentElement.classList.contains('light-theme')
+  );
+  useEffect(() => {
+    const sync = () => setIsLight(document.documentElement.classList.contains('light-theme'));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
+
   const scrollRef = useRef<HTMLDivElement>(null);
   const [viewportW, setViewportW] = useState(900);
   const [windowId, setWindowId] = useState<string>('fit');
@@ -249,8 +260,10 @@ export const SwimlaneTimeline: React.FC<Props> = ({ session, now, selected, onSe
             {model.slices.map((s, i) => (
               <div
                 key={s.start}
-                className={`absolute top-0 bottom-0 border-l border-slate-800/70 ${
-                  i % 2 === 0 ? 'bg-slate-900/40' : ''
+                className={`absolute top-0 bottom-0 border-l ${
+                  isLight
+                    ? `border-slate-200 ${i % 2 === 0 ? 'bg-slate-100/70' : 'bg-white'}`
+                    : `border-slate-800/70 ${i % 2 === 0 ? 'bg-slate-900/40' : ''}`
                 }`}
                 style={{ left: s.left, width: s.width }}
               />
@@ -343,7 +356,13 @@ export const SwimlaneTimeline: React.FC<Props> = ({ session, now, selected, onSe
                 <button
                   onClick={() => onSelect({ kind: 'agent', id: agent.id })}
                   className={`sticky left-0 z-20 flex shrink-0 items-center gap-2.5 border-r border-slate-800 px-3 text-left transition cursor-pointer ${
-                    isAgentSelected ? 'bg-cyan-950/80' : 'bg-[#0c1018] hover:bg-slate-900'
+                    isAgentSelected
+                      ? isLight
+                        ? 'bg-cyan-50 border-l-2 border-l-cyan-600'
+                        : 'bg-cyan-950/80'
+                      : isLight
+                        ? 'bg-white hover:bg-slate-50'
+                        : 'bg-[#0c1018] hover:bg-slate-900'
                   }`}
                   style={{ width: LABEL_W }}
                 >
@@ -372,11 +391,20 @@ export const SwimlaneTimeline: React.FC<Props> = ({ session, now, selected, onSe
                 <div className="relative" style={{ width: model.contentW }}>
                   {/* Ajanın yaşam süresi */}
                   <div
-                    className="absolute rounded-md border border-slate-700/40 bg-slate-800/25"
+                    className={`absolute rounded-md border ${
+                      isLight
+                        ? 'border-slate-300/80 bg-slate-200/55'
+                        : 'border-slate-700/40 bg-slate-800/25'
+                    }`}
                     style={{ left: lane.startPx, width: lane.endPx - lane.startPx, top: 4, bottom: 4 }}
                   />
                   {lane.tools.length === 0 && (
-                    <div className="absolute inset-y-0 flex items-center pl-3 text-[10px] italic text-slate-600" style={{ left: lane.startPx }}>
+                    <div
+                      className={`absolute inset-y-0 flex items-center pl-3 text-[10px] italic ${
+                        isLight ? 'text-slate-500' : 'text-slate-600'
+                      }`}
+                      style={{ left: lane.startPx }}
+                    >
                       {t(locale, 'tlNoTools')}
                     </div>
                   )}
@@ -385,7 +413,7 @@ export const SwimlaneTimeline: React.FC<Props> = ({ session, now, selected, onSe
                     const isSel = selected?.kind === 'tool' && selected.id === tool.id;
                     const isRunning = tool.status === 'running';
                     const isFailed = tool.status === 'failed';
-                    const color = isFailed ? '#f43f5e' : accent.hex;
+                    const color = isFailed ? '#e11d48' : accent.hex;
                     return (
                       <button
                         key={tool.id}
@@ -393,22 +421,34 @@ export const SwimlaneTimeline: React.FC<Props> = ({ session, now, selected, onSe
                         title={`${tool.toolName} · ${clockLabel(tool.startedAt, true, locale)} · ${formatDuration(
                           Math.max(0, end - tool.startedAt)
                         )}\n${tool.summary}`}
-                        className={`absolute flex items-center overflow-hidden rounded-md border px-1.5 text-left transition cursor-pointer hover:z-10 hover:brightness-125 ${
-                          isSel ? 'z-10 ring-2 ring-cyan-300' : ''
+                        className={`absolute flex items-center overflow-hidden rounded-md border px-1.5 text-left transition cursor-pointer hover:z-10 ${
+                          isLight ? 'hover:brightness-95' : 'hover:brightness-125'
+                        } ${
+                          isSel ? (isLight ? 'z-10 ring-2 ring-cyan-600' : 'z-10 ring-2 ring-cyan-300') : ''
                         } ${isRunning ? 'animate-pulse' : ''}`}
                         style={{
                           left,
                           width,
                           top: LANE_PAD + row * (BAR_H + ROW_GAP),
                           height: BAR_H,
-                          backgroundColor: `${color}${isRunning ? '55' : '33'}`,
-                          borderColor: `${color}${isFailed ? 'ff' : 'aa'}`,
+                          backgroundColor: isLight
+                            ? `${color}${isRunning ? '36' : '24'}`
+                            : `${color}${isRunning ? '55' : '33'}`,
+                          borderColor: isLight ? `${color}cc` : `${color}${isFailed ? 'ff' : 'aa'}`,
                         }}
                       >
                         {width > 54 && (
-                          <span className="truncate font-mono text-[10px] font-semibold text-slate-100">
+                          <span
+                            className={`truncate font-mono text-[10px] font-semibold ${
+                              isLight ? 'text-slate-900' : 'text-slate-100'
+                            }`}
+                          >
                             {tool.toolName}
-                            {width > 150 && <span className="font-normal text-slate-300"> · {tool.summary}</span>}
+                            {width > 150 && (
+                              <span className={isLight ? 'font-normal text-slate-700' : 'font-normal text-slate-300'}>
+                                {' '}· {tool.summary}
+                              </span>
+                            )}
                           </span>
                         )}
                       </button>

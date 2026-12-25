@@ -103,6 +103,17 @@ const COMPACT_COLS = 3;
 const FULL_COLS = 6;
 
 export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSelect, locale, terminal, onRenameManager }) => {
+  const [isLight, setIsLight] = useState<boolean>(() =>
+    typeof document !== 'undefined' && document.documentElement.classList.contains('light-theme')
+  );
+  useEffect(() => {
+    const sync = () => setIsLight(document.documentElement.classList.contains('light-theme'));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
+
   const [renaming, setRenaming] = useState<{ sessionId: string; value: string; x: number; y: number } | null>(null);
   const startRename = (agent: AgentNode, x: number, y: number) => {
     if (!onRenameManager) return;
@@ -439,14 +450,22 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
           height: AGENT_H,
           ...(isMgr && !isSelected ? { borderColor: `${teamColor}aa`, boxShadow: `0 0 0 1px ${teamColor}33` } : {}),
         }}
-        className={`absolute flex flex-col justify-between rounded-2xl border p-3 text-left shadow-lg transition-colors cursor-pointer ${
+        className={`absolute flex flex-col justify-between rounded-2xl border p-3 text-left transition-colors cursor-pointer ${
+          isLight ? 'shadow-sm' : 'shadow-lg'
+        } ${
           agent.status === 'running' ? 'node-running-glow' : ''
         } ${
           isSelected
-            ? 'border-cyan-400 bg-slate-900 ring-2 ring-cyan-400/30'
+            ? isLight
+              ? 'border-cyan-500 bg-cyan-50 ring-2 ring-cyan-500/30'
+              : 'border-cyan-400 bg-slate-900 ring-2 ring-cyan-400/30'
             : isMain
-              ? 'border-indigo-500/60 bg-gradient-to-br from-[#141b33] to-[#0e1322] hover:border-indigo-400'
-              : 'border-slate-700/80 bg-gradient-to-br from-[#111827] to-[#0c111b] hover:border-slate-500'
+              ? isLight
+                ? 'border-indigo-400/80 bg-gradient-to-br from-indigo-50 to-white hover:border-indigo-500'
+                : 'border-indigo-500/60 bg-gradient-to-br from-[#141b33] to-[#0e1322] hover:border-indigo-400'
+              : isLight
+                ? 'border-slate-300 bg-white hover:border-slate-400'
+                : 'border-slate-700/80 bg-gradient-to-br from-[#111827] to-[#0c111b] hover:border-slate-500'
         }`}
       >
         <div className="flex items-center gap-2">
@@ -454,7 +473,15 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
               isMain ? 'border-indigo-500/40 bg-indigo-500/20 text-indigo-300' : 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
             }`}
-            style={isMgr ? { borderColor: `${teamColor}88`, backgroundColor: `${teamColor}22`, color: teamColor } : undefined}
+            style={
+              isMgr
+                ? {
+                    borderColor: `${teamColor}99`,
+                    backgroundColor: `${teamColor}${isLight ? '26' : '22'}`,
+                    color: isLight ? '#0f172a' : teamColor,
+                  }
+                : undefined
+            }
           >
             {isMain ? <Crown className="h-4 w-4" /> : isMgr ? <UserCog className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
           </div>
@@ -477,7 +504,11 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
                   ✎
                 </span>
               )}
-              <span className={`shrink-0 rounded border px-1 font-mono text-[8px] font-bold uppercase ${provider.badgeDark}`}>
+              <span
+                className={`shrink-0 rounded border px-1 font-mono text-[8px] font-bold uppercase ${
+                  isLight ? provider.badgeLight : provider.badgeDark
+                }`}
+              >
                 {provider.label}
               </span>
               {unlinked && (
@@ -494,11 +525,13 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
               {isMain ? (
                 <span className="font-semibold text-indigo-300">{t(locale, 'bossLabel')}</span>
               ) : isMgr ? (
-                <span className="font-semibold" style={{ color: teamColor }}>
+                <span className="font-semibold" style={isLight ? { color: '#0f172a' } : { color: teamColor }}>
                   {(agent.teamIndex ?? 0) + 1}. {t(locale, 'teamManagerLabel')}
                 </span>
               ) : agent.managerName ? (
-                <span style={{ color: teamColor }}>↳ {t(locale, 'managerPrefix')}: {agent.managerName}</span>
+                <span style={isLight ? { color: '#334155', fontWeight: 600 } : { color: teamColor }}>
+                  ↳ {t(locale, 'managerPrefix')}: {agent.managerName}
+                </span>
               ) : (
                 <>
                   {agent.agentType}
@@ -546,11 +579,15 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
           <span
             key={m.name}
             className="flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold"
-            style={{ borderColor: `${m.hex}66`, backgroundColor: `${m.hex}1f`, color: m.hex }}
+            style={{
+              borderColor: `${m.hex}${isLight ? '99' : '66'}`,
+              backgroundColor: `${m.hex}${isLight ? '24' : '1f'}`,
+              color: isLight ? '#0f172a' : m.hex,
+            }}
             title={`${m.name}: ${m.count}${m.failed ? ` (${m.failed} ${t(locale, 'tlFailedShort')})` : ''}`}
           >
             {m.name}
-            <span className="text-slate-200">×{m.count}</span>
+            <span className={isLight ? 'text-slate-700' : 'text-slate-200'}>×{m.count}</span>
             {m.failed > 0 && <span className="text-rose-400">!{m.failed}</span>}
           </span>
         ))}
@@ -763,19 +800,22 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
           >
             <div
               data-graph-node="true"
-              className="pointer-events-auto absolute -top-3.5 left-5 flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold shadow-lg"
-              style={{ borderColor: `${f.color}aa`, backgroundColor: '#0b0f19', color: f.color }}
+              className="graph-frame-pill pointer-events-auto absolute -top-3.5 left-5 flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold shadow-md"
+              style={{ borderColor: `${f.color}bb`, color: isLight ? '#0f172a' : f.color }}
               onDoubleClick={() => {
                 const card = layout.cards.find((c) => c.agent.id === f.managerId);
                 if (card) startRename(card.agent, card.x, card.y);
               }}
             >
-              <UserCog className="h-3.5 w-3.5" />
-              <span className="text-slate-200">
-                {t(locale, 'managerPrefix')}: <span style={{ color: f.color }}>{f.managerName}</span>
+              <UserCog className="h-3.5 w-3.5" style={{ color: isLight ? '#334155' : f.color }} />
+              <span className={isLight ? 'text-slate-700' : 'text-slate-200'}>
+                {t(locale, 'managerPrefix')}:{' '}
+                <span style={{ color: isLight ? '#0f172a' : f.color }} className="font-bold">
+                  {f.managerName}
+                </span>
               </span>
               <span className="text-slate-500">·</span>
-              <span>{f.teamName}</span>
+              <span className={isLight ? 'text-slate-700' : ''}>{f.teamName}</span>
               <span className="rounded-full bg-slate-800 px-1.5 font-mono text-[10px] text-slate-300">
                 {f.memberCount} {t(locale, 'agentsUnit')}
               </span>

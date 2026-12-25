@@ -141,7 +141,9 @@ Open **http://localhost:1453** in your browser.
 - **Try immediately (no CLI required):** Click **Office Simulation** in the top bar to watch 9 Claude, Codex, and Hermes agents collaborate live in 3D.
 - **Development mode (Hot Reload):** Run `npm run dev` and open **http://localhost:5173**.
 - **Language switch:** Click **`🇬🇧 EN | 🇹🇷 TR`** in the header anytime.
+- **Desktop Start / Stop Shortcut (`HeadOffice`):** Run `npm run shortcut:install` (or double-click `Create-Desktop-Shortcut.bat`, or click **Create Shortcut** in **Hooks Setup**) to place a **HeadOffice** shortcut on your Desktop that opens a clean Start / Stop / Open Dashboard control window.
 - **Windows launchers:**
+  - `Agent-Head-Office.vbs` — Opens the native Start / Stop control window (`HeadOffice Control`).
   - `start.bat` — Installs/builds if needed, restarts any stale port `1453` instance, and opens the browser.
   - `Agent-Head-Office-Start.vbs` / `Agent-Head-Office-Stop.vbs` — Silent background start/stop (`npm run start:bg` / `npm run stop:bg`).
 
@@ -185,6 +187,8 @@ Copy [`.env.example`](.env.example) if you want to customize runtime behavior (n
 | `npm run hooks:install` | Install Claude Code telemetry hooks & `statusLine` relay safely |
 | `npm run hooks:status` | Check Claude Code / Codex / Hermes hook & log status |
 | `npm run hooks:uninstall` | Remove installed hooks and restore original `statusLine` |
+| `npm run shortcut:install` | Create Desktop **HeadOffice** Start / Stop shortcut (Win / macOS / Linux) |
+| `npm run shortcut:uninstall` | Remove the Desktop **HeadOffice** shortcut |
 
 ---
 

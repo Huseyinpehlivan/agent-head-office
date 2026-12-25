@@ -46,7 +46,9 @@
     "security:check": "node scripts/security-check.mjs",
     "hooks:install": "node bin/agent-head-office.mjs init",
     "hooks:uninstall": "node bin/agent-head-office.mjs uninstall",
-    "hooks:status": "node bin/agent-head-office.mjs status"
+    "hooks:status": "node bin/agent-head-office.mjs status",
+    "shortcut:install": "node scripts/install-shortcut.mjs install",
+    "shortcut:uninstall": "node scripts/install-shortcut.mjs uninstall"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",

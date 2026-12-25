@@ -1,9 +1,13 @@
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { WebSocket, WebSocketServer } from 'ws';
+
+const execFileAsync = promisify(execFile);
 import type { AgentProvider, ServerWsMessage } from '../shared/types.js';
 import {
   addCustomExecutable,
@@ -384,6 +388,30 @@ export function startServer(port = DEFAULT_PORT): {
       processScanner.setCustomExecutables(list);
       void processScanner.scanNow(true);
       respondJson(removed ? 200 : 404, { ok: removed, executables: list });
+      return;
+    }
+
+    // Install / uninstall Desktop "HeadOffice" Start/Stop shortcut
+    if (method === 'POST' && (pathname === '/api/shortcut/install' || pathname === '/api/shortcut/uninstall')) {
+      const action = pathname.endsWith('uninstall') ? 'uninstall' : 'install';
+      const scriptPath = path.resolve(__dirname, '../../../scripts/install-shortcut.mjs');
+      const fallbackPath = path.resolve(process.cwd(), 'scripts/install-shortcut.mjs');
+      const targetScript = fs.existsSync(scriptPath) ? scriptPath : fallbackPath;
+      if (!fs.existsSync(targetScript)) {
+        respondJson(404, { ok: false, error: 'Shortcut installer script not found' });
+        return;
+      }
+      try {
+        const { stdout } = await execFileAsync(process.execPath, [targetScript, action], {
+          timeout: 10_000,
+        });
+        respondJson(200, { ok: true, message: stdout.trim() });
+      } catch (err) {
+        respondJson(500, {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Failed to update Desktop shortcut',
+        });
+      }
       return;
     }
 

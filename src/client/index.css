@@ -81,6 +81,18 @@ html.light-theme .theme-surface [class*='bg-[#0e131d]'],
 html.light-theme .theme-surface [class*='bg-[#101625]'] {
   background-color: #ffffff;
 }
+html.light-theme .theme-surface [class*='bg-cyan-950'] {
+  background-color: #ecfeff;
+}
+html.light-theme .theme-surface [class*='bg-rose-950'] {
+  background-color: #fff1f2;
+}
+html.light-theme .theme-surface [class*='bg-indigo-950'] {
+  background-color: #eef2ff;
+}
+html.light-theme .theme-surface [class*='bg-amber-950'] {
+  background-color: #fffbeb;
+}
 html.light-theme .theme-surface [class*='border-slate-800'],
 html.light-theme .theme-surface [class*='border-slate-700'] {
   border-color: var(--light-surface-border);
@@ -97,28 +109,52 @@ html.light-theme .theme-surface [class*='text-slate-400'],
 html.light-theme .theme-surface [class*='text-slate-500'] {
   color: var(--light-text-muted);
 }
-html.light-theme .theme-surface [class*='text-cyan-300'] {
+html.light-theme .theme-surface [class*='text-cyan-100'],
+html.light-theme .theme-surface [class*='text-cyan-200'],
+html.light-theme .theme-surface [class*='text-cyan-300'],
+html.light-theme .theme-surface [class*='text-cyan-400'],
+html.light-theme .theme-surface [class*='text-sky-300'],
+html.light-theme .theme-surface [class*='text-sky-400'] {
   color: var(--light-accent-text);
 }
+html.light-theme .theme-surface [class*='text-emerald-200'],
 html.light-theme .theme-surface [class*='text-emerald-300'],
 html.light-theme .theme-surface [class*='text-emerald-400'] {
   color: var(--light-success-text);
 }
+html.light-theme .theme-surface [class*='text-rose-200'],
 html.light-theme .theme-surface [class*='text-rose-300'],
 html.light-theme .theme-surface [class*='text-rose-400'] {
   color: var(--light-danger-text);
 }
-html.light-theme .theme-surface [class*='text-amber-300'] {
+html.light-theme .theme-surface [class*='text-amber-200'],
+html.light-theme .theme-surface [class*='text-amber-300'],
+html.light-theme .theme-surface [class*='text-amber-400'] {
   color: var(--light-warning-text);
 }
-html.light-theme .theme-surface [class*='text-indigo-300'] {
+html.light-theme .theme-surface [class*='text-indigo-100'],
+html.light-theme .theme-surface [class*='text-indigo-200'],
+html.light-theme .theme-surface [class*='text-indigo-300'],
+html.light-theme .theme-surface [class*='text-indigo-400'] {
   color: var(--light-indigo-text);
 }
-html.light-theme .theme-surface [class*='text-violet-300'] {
+html.light-theme .theme-surface [class*='text-violet-200'],
+html.light-theme .theme-surface [class*='text-violet-300'],
+html.light-theme .theme-surface [class*='text-violet-400'] {
   color: var(--light-violet-text);
 }
-html.light-theme .theme-surface [class*='bg-slate-800/80'] {
+html.light-theme .theme-surface [class*='bg-slate-800'] {
   background-color: #e2e8f0;
+}
+html.light-theme .theme-surface [class*='bg-slate-700'] {
+  background-color: #cbd5e1;
+}
+
+.graph-frame-pill {
+  background-color: #0b0f19;
+}
+html.light-theme .graph-frame-pill {
+  background-color: #ffffff;
 }
 
 @keyframes pulse-flow {
