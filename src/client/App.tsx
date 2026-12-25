@@ -1685,7 +1685,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                   { id: 'analytics', label: t(locale, 'tabAnalytics'), icon: BarChart3 },
                   { id: 'events', label: t(locale, 'tabEvents'), icon: ScrollText },
                   { id: 'terminal', label: 'Terminal', icon: Monitor },
-                  { id: 'history', label: 'Geçmişler', icon: Clock },
+                  { id: 'history', label: locale === 'tr' ? 'Geçmiş' : 'History', icon: Clock },
                 ] as const
               ).map(({ id, label, icon: Icon }) => (
                 <button

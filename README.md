@@ -13,6 +13,21 @@
 [![Three.js WebGL](https://img.shields.io/badge/3D-Three.js%20WebGL-6366f1.svg)](https://threejs.org)
 [![100% Local](https://img.shields.io/badge/Privacy-100%25%20Localhost-14b8a6.svg)](SECURITY.md)
 
+<br /><br />
+
+<table>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/office-dark.png" alt="Agent Head Office — 3D Virtual Office (Dark Mode)" width="100%" />
+      <br /><sub><b>🌙 Dark Mode — Live 3D Agent Office</b></sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/office-light.png" alt="Agent Head Office — 3D Virtual Office (Light Mode)" width="100%" />
+      <br /><sub><b>☀️ Light Mode — Live 3D Agent Office</b></sub>
+    </td>
+  </tr>
+</table>
+
 </div>
 
 ---
