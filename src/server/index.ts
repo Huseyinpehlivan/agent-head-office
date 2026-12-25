@@ -255,7 +255,7 @@ export function startServer(port = DEFAULT_PORT): {
       }));
       res.writeHead(200, {
         'Content-Type': 'application/json; charset=utf-8',
-        'Content-Disposition': `attachment; filename="claude-pulse-export-${Date.now()}.json"`,
+        'Content-Disposition': `attachment; filename="pehlivancore-office-export-${Date.now()}.json"`,
         ...buildSecurityHeaders(origin, port),
       });
       res.end(JSON.stringify({ exportedAt: Date.now(), version: VERSION, sessions }, null, 2));
@@ -625,7 +625,7 @@ export function startServer(port = DEFAULT_PORT): {
       // ignore if home dir is read-only
     }
     console.log('');
-    console.log('  ⚡ Arıtk Sanal Ofis — 3D Gerçek Zamanlı Ajan Ofisi');
+    console.log('  ⚡ PehlivanCore-Office — 3D Real-Time AI Agent Office');
     console.log(`  ➜ Dashboard:  http://localhost:${port}`);
     console.log(`  ➜ Hook API:   http://localhost:${port}/api/events`);
     console.log(`  ➜ WebSocket:  ws://localhost:${port}/ws`);

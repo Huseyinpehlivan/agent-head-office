@@ -327,7 +327,7 @@ export const OfficeQuotaBar: React.FC<Props> = ({
             >
               <span className="flex items-center gap-1.5 font-semibold">
                 <Wallet className="h-3.5 w-3.5 text-amber-400" />
-                AWS Bedrock Bakiye
+                {locale === 'tr' ? 'AWS Bedrock Bakiye' : 'AWS Bedrock Balance'}
               </span>
               <span className="font-mono font-bold">
                 ${summary.bedrockRemaining.toFixed(2)} / ${summary.bedrockTotal}

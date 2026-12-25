@@ -29,6 +29,7 @@ credentials*.json
 .hermes/
 .impeccable/
 claude-pulse-export-*.json
+pehlivancore-office-export-*.json
 statusline-live.json
 statusline-last.json
 original-statusline.json

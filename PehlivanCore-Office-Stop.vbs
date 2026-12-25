@@ -1,4 +1,4 @@
-' Arıtk Sanal Ofis — Arka Plan Sunucusunu Temiz Durdurucu
+' PehlivanCore-Office - Background Server Clean Stopper
 
 Option Explicit
 
@@ -16,7 +16,7 @@ If fso.FileExists(pidPath) Then
   On Error Resume Next
   fso.DeleteFile pidPath, True
   On Error GoTo 0
-  MsgBox "Aritk Sanal Ofis arka plan sunucusu durduruldu.", vbInformation, "Aritk Sanal Ofis"
+  MsgBox "PehlivanCore-Office background server stopped.", vbInformation, "PehlivanCore-Office"
 Else
-  MsgBox "Calisan bir Aritk Sanal Ofis arka plan sunucusu bulunamadi.", vbInformation, "Aritk Sanal Ofis"
+  MsgBox "No running PehlivanCore-Office background server was found.", vbInformation, "PehlivanCore-Office"
 End If

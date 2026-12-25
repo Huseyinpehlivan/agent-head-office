@@ -23,18 +23,18 @@ export class MultiAgentSimulator {
    */
   startDemoRun(store: TelemetryStore): string {
     const shortId = crypto.randomBytes(3).toString('hex');
-    const sessionId = `ofis-${shortId}`;
-    const projectName = 'eticaret-platformu';
-    const cwd = '/workspace/eticaret-platformu';
+    const sessionId = `office-${shortId}`;
+    const projectName = 'ecommerce-platform';
+    const cwd = '/workspace/ecommerce-platform';
     const mainAgentId = `${sessionId}:main`;
 
-    const exploreId = `${sessionId}:kesif`;
-    const architectId = `${sessionId}:mimar`;
+    const exploreId = `${sessionId}:explore`;
+    const architectId = `${sessionId}:architect`;
     const codexWriterId = `${sessionId}:codex-dev`;
-    const hermesResearchId = `${sessionId}:hermes-arastirma`;
-    const hermesMemoryId = `${sessionId}:hermes-hafiza`;
+    const hermesResearchId = `${sessionId}:hermes-research`;
+    const hermesMemoryId = `${sessionId}:hermes-memory`;
     const codexTestId = `${sessionId}:codex-test`;
-    const securityId = `${sessionId}:guvenlik`;
+    const securityId = `${sessionId}:security`;
     const perfId = `${sessionId}:codex-perf`;
 
     const steps: SimStep[] = [
@@ -43,7 +43,7 @@ export class MultiAgentSimulator {
         event: {
           eventName: 'SessionStart',
           provider: 'claude',
-          agentName: 'Patron Hüseyin',
+          agentName: 'Boss',
           model: 'claude-sonnet-4-6',
           tokens: { input: 1820, output: 240, cacheRead: 7200 },
         },
@@ -54,7 +54,7 @@ export class MultiAgentSimulator {
           eventName: 'UserPromptSubmit',
           provider: 'claude',
           prompt:
-            'Claude, Codex ve Hermes ekiplerini koordine et: Redis webhook kilidi yaz, hafıza/skill güncelle, performans ve güvenlik testlerini paralel koş.',
+            'Coordinate Claude, Codex, and Hermes teams: implement Redis webhook idempotency lock, update memory/skills, and run security & load tests in parallel.',
         },
       },
       {
@@ -74,11 +74,11 @@ export class MultiAgentSimulator {
           provider: 'claude',
           toolUseId: `${sessionId}:t1`,
           toolName: 'Glob',
-          toolOutput: 'src/odeme, src/middleware, src/tests altında 48 TypeScript dosyası bulundu.',
+          toolOutput: 'Found 48 TypeScript files under src/payments, src/middleware, and src/tests.',
           tokens: { input: 1120, output: 260, cacheRead: 4600 },
         },
       },
-      // Dalga 1: Claude Keşif + Claude Mimar + Hermes Araştırmacı
+      // Wave 1: Claude Explorer + Claude Architect + Hermes Researcher
       {
         delayMs: 1950,
         event: {
@@ -86,10 +86,10 @@ export class MultiAgentSimulator {
           provider: 'claude',
           agentId: exploreId,
           parentAgentId: mainAgentId,
-          agentName: 'Keşif Ajanı',
+          agentName: 'Explorer Agent',
           agentType: 'Explore',
           model: 'claude-haiku-4-5',
-          prompt: 'Webhook uç noktalarını ve Redis istemcisini tespit et.',
+          prompt: 'Locate webhook endpoints and Redis client setup.',
         },
       },
       {
@@ -99,10 +99,10 @@ export class MultiAgentSimulator {
           provider: 'claude',
           agentId: architectId,
           parentAgentId: mainAgentId,
-          agentName: 'Mimari Tasarımcı',
+          agentName: 'System Architect',
           agentType: 'Plan',
           model: 'claude-opus-4-6',
-          prompt: 'Idempotency kilit durum makinesini ve TTL mimarisini tasarla.',
+          prompt: 'Design the idempotency lock state machine and TTL strategy.',
         },
       },
       {
@@ -112,10 +112,10 @@ export class MultiAgentSimulator {
           provider: 'hermes',
           agentId: hermesResearchId,
           parentAgentId: mainAgentId,
-          agentName: 'Hermes Araştırmacı',
+          agentName: 'Hermes Researcher',
           agentType: 'hermes-research',
           model: 'hermes-4-70b',
-          prompt: 'Önceki ödeme olay hafızasını ve Stripe retry dokümanlarını tara.',
+          prompt: 'Search prior payment incident memory and Stripe retry documentation.',
         },
       },
       {
@@ -223,10 +223,10 @@ export class MultiAgentSimulator {
           provider: 'codex',
           agentId: codexWriterId,
           parentAgentId: mainAgentId,
-          agentName: 'Codex Geliştirici',
+          agentName: 'Codex Developer',
           agentType: 'codex-coder',
           model: 'gpt-5.3-codex',
-          prompt: 'RedisIdempotencyService yaz ve webhook.controller.ts içine bağla.',
+          prompt: 'Implement RedisIdempotencyService and wire into webhook.controller.ts.',
         },
       },
       {
@@ -236,10 +236,10 @@ export class MultiAgentSimulator {
           provider: 'hermes',
           agentId: hermesMemoryId,
           parentAgentId: mainAgentId,
-          agentName: 'Hermes Hafıza',
+          agentName: 'Hermes Memory',
           agentType: 'hermes-memory',
           model: 'hermes-4-70b',
-          prompt: 'Yeni webhook koruma desenini ~/.hermes/memories ve skill dosyasına kaydet.',
+          prompt: 'Save the new webhook idempotency pattern to ~/.hermes/memories and skills.',
         },
       },
       {
@@ -337,10 +337,10 @@ export class MultiAgentSimulator {
           provider: 'codex',
           agentId: codexTestId,
           parentAgentId: mainAgentId,
-          agentName: 'Codex Test Uzmanı',
+          agentName: 'Codex QA Engineer',
           agentType: 'verification',
           model: 'gpt-5.3-codex',
-          prompt: 'Eşzamanlılık birim testlerini ekle ve vitest çalıştır.',
+          prompt: 'Add concurrency unit tests and run vitest.',
         },
       },
       {
@@ -350,10 +350,10 @@ export class MultiAgentSimulator {
           provider: 'claude',
           agentId: securityId,
           parentAgentId: mainAgentId,
-          agentName: 'Güvenlik Denetçisi',
+          agentName: 'Security Auditor',
           agentType: 'security-review',
           model: 'claude-opus-4-6',
-          prompt: 'İmza doğrulama sırasını ve Redis anahtar çakışmalarını denetle.',
+          prompt: 'Audit signature verification ordering and Redis key isolation.',
         },
       },
       {
@@ -363,10 +363,10 @@ export class MultiAgentSimulator {
           provider: 'codex',
           agentId: perfId,
           parentAgentId: mainAgentId,
-          agentName: 'Codex Performans',
+          agentName: 'Codex Perf',
           agentType: 'benchmark',
           model: 'gpt-5.3-codex',
-          prompt: '1000 eşzamanlı webhook yük testi ve gecikme ölçümü yap.',
+          prompt: 'Run 1,000-concurrency webhook load test and measure p95 latency.',
         },
       },
       {
@@ -517,7 +517,7 @@ export class MultiAgentSimulator {
           eventName: 'Stop',
           provider: 'claude',
           message:
-            'Claude, Codex ve Hermes ekipleri birlikte görevini tamamladı: Redis kilit, skill hafızası, güvenlik ve yük testleri %100 başarılı.',
+            'Claude, Codex, and Hermes teams completed all tasks: Redis lock, skill memory, security audit, and load tests passed 100%.',
           tokens: { input: 2800, output: 610, cacheRead: 18400 },
         },
       },

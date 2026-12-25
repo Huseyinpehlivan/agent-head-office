@@ -1,6 +1,6 @@
-# Arıtk Sanal Ofis — Yapılacaklar
+# PehlivanCore-Office — Yapılacaklar
 
-Son durum (25.12.2026): tsc temiz, 40/40 test (8 dosya), `npm run security:check` temiz (0 sızıntı), vite+server build yeşil, sunucu `node dist/server/server/index.js` (port 1453, ~80-90 MB bellek). Proje adı: Arıtk Sanal Ofis. Uluslararası açık kaynak hazırlığı (MIT, EN/TR README, CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, Issue/PR şablonları, GitHub Actions CI, Dependabot, `.env.example`, `docs/`, origin/CSRF/CSWSH & path-traversal korumaları) tamamlandı; GitHub push kullanıcı onayı bekliyor.
+Son durum (25.12.2026): Proje adı **PehlivanCore-Office** olarak evrensel açık kaynak standardına güncellendi (varsayılan roller: `Boss` & `Team Managers`, varsayılan dil `EN` + `TR` geçişi, `README.md` / `README.tr.md` amaç ve özellik anlatımı eklendi). tsc temiz, 41/41 test (8 dosya), `npm run security:check` temiz (0 sızıntı), vite+server build yeşil, sunucu `node dist/server/server/index.js` (port 1453, ~80-90 MB bellek). GitHub push kullanıcı onayı bekliyor.
 Yapı: Patron (tek masa, arka) → Ekip Müdürleri (açık terminal pencereleri, önde; 5'ten fazlaysa 2. sıra) → işçi adaları (müdür renginde, arkada). Patron, Müdürler ve terminal/CMD ile açık tüm ajanlar daima koltuklarında oturur; yalnızca görev alt ajanları işi bitince kahve köşesine gidebilir.
 
 ## Kaldığımız yer (son oturum özeti — 25.12.2026)

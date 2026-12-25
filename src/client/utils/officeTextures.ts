@@ -367,7 +367,7 @@ export function paintWallSign(
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const title = (officeName.trim() || 'Arıtk Sanal Ofis').toUpperCase();
+  const title = (officeName.trim() || 'PehlivanCore-Office').toUpperCase();
   const tagline = subtitle.trim().toUpperCase();
 
   const panel = ctx.createLinearGradient(0, 0, 0, canvas.height);
@@ -680,12 +680,12 @@ export function createWhiteboardTexture(): THREE.CanvasTexture {
 
   ctx.fillStyle = '#0f172a';
   ctx.font = 'bold 17px Inter, sans-serif';
-  ctx.fillText('SİSTEM MİMARİSİ', 22, 30);
+  ctx.fillText('SYSTEM ARCHITECTURE', 22, 30);
 
   const boxes = [
-    { x: 24, y: 66, w: 94, h: 44, c: '#4f46e5', label: 'Patron' },
-    { x: 162, y: 44, w: 94, h: 38, c: '#0891b2', label: 'Keşif' },
-    { x: 162, y: 102, w: 94, h: 38, c: '#059669', label: 'Kod' },
+    { x: 24, y: 66, w: 94, h: 44, c: '#4f46e5', label: 'Boss' },
+    { x: 162, y: 44, w: 94, h: 38, c: '#0891b2', label: 'Explore' },
+    { x: 162, y: 102, w: 94, h: 38, c: '#059669', label: 'Code' },
     { x: 298, y: 74, w: 92, h: 42, c: '#d97706', label: 'Test' },
   ];
 

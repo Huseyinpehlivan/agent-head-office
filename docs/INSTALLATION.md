@@ -1,6 +1,6 @@
 # Installation & Setup Guide / Kurulum Rehberi
 
-This guide covers installing, running, and connecting **Arıtk Sanal Ofis** on Windows, macOS, and Linux.
+This guide covers installing, running, and connecting **PehlivanCore-Office** on Windows, macOS, and Linux.
 
 ---
 
@@ -18,8 +18,8 @@ This guide covers installing, running, and connecting **Arıtk Sanal Ofis** on W
 ## 2. Standard Installation (Windows / macOS / Linux)
 
 ```bash
-git clone https://github.com/HuseyinPehlivanDev/claude-pulse.git
-cd claude-pulse
+git clone https://github.com/HuseyinPehlivanDev/PehlivanCore-Office.git
+cd PehlivanCore-Office
 npm install
 npm run build
 npm start
@@ -34,7 +34,7 @@ Open **http://localhost:1453** in your browser.
 ## 3. Windows Convenience Launchers
 
 - **Interactive launcher (`start.bat`):** Double-click `start.bat`. It verifies Node.js, installs dependencies / builds if missing, stops any stale server on port `1453`, starts the server, and opens `http://localhost:1453`.
-- **Silent background mode (`AritkSanalOfis-Baslat.vbs`):** Double-click (or run `npm run start:bg`) to launch without keeping a console window open. Stop cleanly with `AritkSanalOfis-Durdur.vbs` (or `npm run stop:bg`).
+- **Silent background mode (`PehlivanCore-Office-Start.vbs`):** Double-click (or run `npm run start:bg`) to launch without keeping a console window open. Stop cleanly with `PehlivanCore-Office-Stop.vbs` (or `npm run stop:bg`).
 
 ---
 

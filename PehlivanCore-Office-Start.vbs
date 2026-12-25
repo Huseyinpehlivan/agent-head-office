@@ -1,5 +1,5 @@
-' Aritk Sanal Ofis - Penceresiz (Arka Plan) Windows Baslatici
-' Cift tiklandiginda CMD penceresi acmadan sunucuyu arka planda baslatir ve tarayiciyi acar.
+' PehlivanCore-Office - Windowless Background Windows Launcher
+' Double-click to start the local server silently and open the dashboard in your default browser.
 
 Option Explicit
 
@@ -12,11 +12,11 @@ serverEntry = scriptDir & "\dist\server\server\index.js"
 url = "http://localhost:1453"
 
 If Not fso.FileExists(serverEntry) Then
-  MsgBox "Derleme bulunamadi! Lutfen once proje klasorunde 'npm run build' calistirin.", vbExclamation, "Aritk Sanal Ofis"
+  MsgBox "Build not found! Please run 'npm run build' in the project directory first.", vbExclamation, "PehlivanCore-Office"
   WScript.Quit 1
 End If
 
-' Sunucu zaten calisiyorsa tekrar baslatma, direkt tarayiciyi ac
+' If server is already running, just open the browser
 isRunning = False
 On Error Resume Next
 Set http = CreateObject("MSXML2.XMLHTTP")
@@ -30,10 +30,8 @@ On Error GoTo 0
 If Not isRunning Then
   shell.CurrentDirectory = scriptDir
   shell.Environment("Process")("PORT") = "1453"
-  ' 0 = tamamen gizli pencere (CMD gorunmez), False = bekleme
   shell.Run "node """ & serverEntry & """", 0, False
   WScript.Sleep 1500
 End If
 
-' Varsayilan tarayicida paneli ac
 shell.Run url, 1, False

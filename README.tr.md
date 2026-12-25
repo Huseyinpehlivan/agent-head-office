@@ -1,13 +1,13 @@
 <div align="center">
 
-# ⚡ Arıtk Sanal Ofis — 3D Canlı Ajan Sanal Ofisi
+# ⚡ PehlivanCore-Office
 
-**Claude Code, OpenAI Codex CLI ve Hermes Agent İçin %100 Yerel 3D Sanal Ofis ve Gerçek Zamanlı Çoklu-Ajan Gözlem Paneli**
+**AI Kodlama Ajanları İçin %100 Yerel 3D Sanal Ofis ve Gerçek Zamanlı Çoklu-Ajan Gözlem Merkezi**
 
 [🇬🇧 **English**](README.md) · [🇹🇷 **Türkçe**](README.tr.md) · [Kurulum Rehberi](docs/INSTALLATION.md) · [Mimari](docs/ARCHITECTURE.md) · [Geliştirici Rehberi](docs/DEVELOPMENT.md) · [Katkı Rehberi](CONTRIBUTING.md)
 
 [![Lisans: MIT](https://img.shields.io/badge/Lisans-MIT-06b6d4.svg)](LICENSE)
-[![CI](https://github.com/HuseyinPehlivanDev/claude-pulse/actions/workflows/ci.yml/badge.svg)](https://github.com/HuseyinPehlivanDev/claude-pulse/actions/workflows/ci.yml)
+[![CI](https://github.com/HuseyinPehlivanDev/PehlivanCore-Office/actions/workflows/ci.yml/badge.svg)](https://github.com/HuseyinPehlivanDev/PehlivanCore-Office/actions/workflows/ci.yml)
 [![Node.js >= 20](https://img.shields.io/badge/Node.js-%3E%3D20.0.0-10b981.svg)](https://nodejs.org)
 [![Three.js WebGL](https://img.shields.io/badge/3D-Three.js%20WebGL-6366f1.svg)](https://threejs.org)
 [![%100 Yerel](https://img.shields.io/badge/Gizlilik-%25100%20Yerel-14b8a6.svg)](SECURITY.md)
@@ -16,34 +16,37 @@
 
 ---
 
-**Arıtk Sanal Ofis**, bilgisayarınızda yerel olarak çalışan **Claude Code**, **OpenAI Codex CLI**, **Hermes Agent** ve paralel **alt ajanlarınızı (subagents)** canlı bir **3D yazılım ofisi** ortamında görselleştirir.
+## 🎯 Amacı Ne? — Neden PehlivanCore-Office?
 
-Masalarında oturan ekip müdürleri, görev icabı çağrıldığında masasına yürüyüp kod yazan ve işi bitince kahve molasına çıkan alt ajanlar, araç türüne göre parlayan monitörler, canlı kota/bağlam göstergeleri, **Ajan Akış Grafı (DAG)**, **Paralel Zaman Çizelgesi (Gantt)**, **Analiz Grafikleri** ve **Gömülü Terminal** tek bir yerel panelde birleşir.
+Günümüzde AI destekli yazılım geliştirme tek bir sohbet penceresiyle sınırlı değil; geliştiriciler aynı anda birden fazla terminalde **Claude Code**, **OpenAI Codex CLI**, **Hermes Agent** ve paralel **alt ajanlar (subagents)** çalıştırıyor.
 
-> 🔒 **%100 Yerel (`127.0.0.1`):** Hiçbir bulut sunucusuna veri göndermez, harici telemetri içermez ve API anahtarı istemez.
+Sadece ham terminal loglarına bakarak şu sorulara anında yanıt bulmak zordur:
+- *Bilgisayarımda şu an hangi AI ajanları aktif?*
+- *Hangi alt ajan hangi dosya veya araç üzerinde çalışıyor, nerede hata oluştu?*
+- *5 saatlik kota, 7 günlük kota, bağlam penceresi ve tahmini `$` maliyet durumum nedir?*
+
+**PehlivanCore-Office**, arka planda görünmeden çalışan tüm AI CLI ajanlarını tek bakışta anlaşılır, **%100 yerel bir 3D yazılım ofisine** ve canlı gözlem paneline dönüştürür.
 
 ---
 
-## ✨ Öne Çıkan Özellikler
+## ⚙️ Ne İş Yapar?
 
-- **🏢 İnteraktif 3D Sanal Ofis (Three.js WebGL):**
-  - **Gerçekçi Ofis Atmosferi & Aydınlık/Karanlık Tema:** Meşe parke zemin, panoramik şehir manzaralı cam pencere, canlı duvar saati, aktiviteye göre hızlanan sunucu rafı LED’leri, kahve köşesi ve özelleştirilebilir duvar tabelası ile ülke/2-renkli HEX bayrakları.
-  - **Role Duyarlı Ajan Davranışı:** Patron, Ekip Müdürleri ve terminal üzerinden açık olan tüm ajanlar daima masalarında oturur; yalnızca görev icabı çağrılan alt ajanlar masalarına yürür, işi bitince sevinç hareketi yapıp **Kahve Köşesine ☕** dinlenmeye gider.
-  - **Özelleştirilebilir Karakterler ve Bölümler:** LEGO esintili dijital karakter stilleri (`Klasik`, `Matrix`, `Jedi`, `Trooper`), cinsiyet seçimi, ekip bölümleri, masa adları ve kalıcı müdür profilleri.
-  - **Kamera Modları & Yüzen Bilgi Balonları:** 360° döndürme/yakınlaştırma, İzometrik, Kuşbakışı ve Aktif Ajanı Takip Et modları.
-- **🤖 Çoklu AI Sağlayıcı Desteği & Otomatik Süreç Radarı:**
-  - **Claude Code:** Bloklamayan yaşam döngüsü hook’ları (`~/.claude/settings.json`), canlı JSONL izleyici (`~/.claude/projects/`) ve gerçek 5 saatlik / 7 günlük limit, bağlam `%` ve oturum maliyeti (`$`) için şeffaf `statusLine` aktarıcısı.
-  - **OpenAI Codex CLI:** `notify` hook kurulumu (`~/.codex/config.toml`) ve canlı rollout JSONL izleyicisi (`~/.codex/sessions/`).
-  - **Hermes Agent:** Node’un yerleşik `node:sqlite` modülüyle salt okunur canlı SQLite izleyicisi (`state.db`), oturum dosyası izleyicisi (`~/.hermes/sessions/`) ve webhook desteği (`POST /api/events?provider=hermes`).
-  - **Otomatik Terminal AI Radarı:** Bilgisayarda çalışan Claude, Codex, Hermes, Gemini CLI, Aider, OpenCode ve Ollama süreçlerini süreç ağacı analiziyle otomatik algılar.
-- **📊 Eksiksiz Gözlem Sekmeleri:**
-  - **Ajan Akış Grafı (DAG):** Ana ajan → alt ajanlar → araç çağrıları canlı akış ağı.
-  - **Paralel Zaman Çizelgesi (Gantt):** Eşzamanlı ajan kulvarları, süreler ve hata işaretleri.
-  - **Analizler & Canlı Kota Çubuğu:** Araç dağılımı, ortalama süre, başarı oranı, token/maliyet hesabı ve canlı 5 saatlik / 7 günlük / bağlam penceresi göstergeleri.
-  - **Geçmiş & Gömülü Terminal:** Tamamlanan görev geçmişi ve `xterm.js` + `node-pty` tabanlı etkileşimli terminal sekmesi (istenirse `ENABLE_TERMINAL=false` ile tamamen kapatılabilir).
-- **🌐 Çift Dil Desteği (`🇹🇷 TR | 🇬🇧 EN`) & 9 Ajanlı Simülasyon:**
-  - Üst çubuktan tek tıkla Türkçe ve İngilizce arasında anında geçiş yapabilirsiniz.
-  - Kurulum yapmadan denemek için **Ofis Simülasyonu** butonuyla 9 ajanın (Claude + Codex + Hermes) birlikte çalışmasını anında izleyebilirsiniz.
+1. **AI Ajanlarını Canlı 3D Mühendislik Ekibi Olarak Görselleştirir:**
+   - **Boss** yönetim masasından koordine eder, terminalde açık her AI süreci kendi **Team Manager** masasında oturur; görev icabı çağrılan **alt ajanlar** ise ekip masalarına yürüyüp monitörlerinde kod yazar, işi bitince **Kahve Köşesine ☕** dinlenmeye gider.
+   - Monitörler çalışan araca göre renk değiştirir (`Read/Grep` camgöbeği, `Edit/Write` mor, `Bash` kehribar, hata kırmızı alarm); terminal komutlarında **Sunucu Rafı LED’leri** hızlanır.
+2. **Birden Fazla AI Sağlayıcısını Otomatik Algılar ve Bağlar:**
+   - **Claude Code:** Bloklamayan yaşam döngüsü hook’ları (`~/.claude/settings.json`), canlı JSONL izleyici (`~/.claude/projects/`) ve gerçek 5sa/7g kota, bağlam `%` ve `$` maliyeti için şeffaf `statusLine` aktarıcısı.
+   - **OpenAI Codex CLI:** `notify` hook kurulumu (`~/.codex/config.toml`) ve canlı rollout JSONL izleyicisi (`~/.codex/sessions/`).
+   - **Hermes Agent:** Node’un yerleşik `node:sqlite` modülüyle salt okunur canlı SQLite izleyicisi (`state.db`), oturum dosyası izleyicisi (`~/.hermes/sessions/`) ve webhook desteği (`POST /api/events?provider=hermes`).
+   - **Sıfır Kurulumlu OS Süreç Radarı:** Bilgisayarda çalışan Claude Code, Codex CLI, Hermes Agent, Gemini CLI, Aider, OpenCode ve Ollama süreçlerini otomatik yakalar.
+3. **Çoklu Görünümlerle Derin Gözlemlenebilirlik Sunar:**
+   - **3D Ajan Ofisi (Three.js WebGL):** Aydınlık & Karanlık tema, özelleştirilebilir ofis adı, Boss & Team Manager profilleri, dijital LEGO karakter stilleri (`Classic`, `Matrix`, `Jedi`, `Trooper`), ülke bayrağı, 2 renkli HEX bayrak ve 4 kamera modu.
+   - **Ajan Akış Grafı (DAG):** Boss → Team Managers → Alt Ajanlar → Araç Çağrıları canlı akış ağı.
+   - **Paralel Zaman Çizelgesi (Gantt):** Eşzamanlı ajan kulvarları, süreler ve hata işaretleri.
+   - **Analizler, Canlı Kota Çubuğu & Görev Geçmişi:** Araç dağılımı, başarı oranı, token/maliyet hesabı, 5sa/7g/bağlam göstergeleri ve tamamlanan görev geçmişi.
+   - **Gömülü PTY Terminal:** Panel içinde çok sekmeli `xterm.js` + `node-pty` terminali (isteğe bağlı; `ENABLE_TERMINAL=false` ile tamamen kapatılabilir).
+4. **%100 Yerel ve Güvenli Çalışır:**
+   - Yalnızca `127.0.0.1` üzerinde dinler; buluta veri göndermez ve **hiçbir AI API anahtarı istemez**.
 
 ---
 
@@ -63,7 +66,7 @@ flowchart LR
     UI <-->|"node-pty"| Term["Gömülü xterm.js Terminali"]
 ```
 
-Detaylı mimari tasarım için [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) dosyasına göz atın.
+Detaylı sistem tasarımı için [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) dosyasına bakın.
 
 ---
 
@@ -77,8 +80,8 @@ Detaylı mimari tasarım için [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) dosy
 ### 1. Klonla ve Bağımlılıkları Kur
 
 ```bash
-git clone https://github.com/HuseyinPehlivanDev/claude-pulse.git
-cd claude-pulse
+git clone https://github.com/HuseyinPehlivanDev/PehlivanCore-Office.git
+cd PehlivanCore-Office
 npm install
 ```
 
@@ -91,23 +94,24 @@ npm start
 
 Tarayıcıda **http://localhost:1453** adresini açın.
 
-- **Hemen dene:** Üst çubuktaki **Ofis Simülasyonu** butonuna tıklayarak 9 ajanın canlı çalışmasını izleyin.
+- **Kurulumsuz hemen dene:** Üst çubuktaki **Office Simulation** butonuna tıklayarak 9 ajanın (Claude + Codex + Hermes) 3D ofiste birlikte çalışmasını izleyin.
 - **Geliştirme modu (Hot Reload):** `npm run dev` çalıştırıp **http://localhost:5173** adresini açın.
-- **Windows tek tıkla başlatıcılar:**
+- **Dil geçişi:** Üst çubuktaki **`🇬🇧 EN | 🇹🇷 TR`** düğmesiyle dilediğiniz zaman Türkçe ve İngilizce arasında geçiş yapın.
+- **Windows başlatıcıları:**
   - `start.bat` — Eksikse bağımlılık/derleme yapar, eski `1453` sürecini temizler, sunucuyu başlatır ve tarayıcıyı açar.
-  - `AritkSanalOfis-Baslat.vbs` / `AritkSanalOfis-Durdur.vbs` — CMD penceresi açmadan arka planda başlatır/durdurur (`npm run start:bg` / `npm run stop:bg`).
+  - `PehlivanCore-Office-Start.vbs` / `PehlivanCore-Office-Stop.vbs` — CMD penceresi açmadan arka planda başlatır/durdurur (`npm run start:bg` / `npm run stop:bg`).
 
 ### 3. Yerel AI Araçlarını Bağla
 
-Arayüzdeki **Hook Kurulumu** penceresinden tek tıkla veya terminalden:
+Arayüzdeki **Hooks Setup** penceresinden tek tıkla veya terminalden:
 
 ```bash
 npm run hooks:install   # Claude Code hooklarını güvenle kurar (önce .bak yedeği alır)
 npm run hooks:status    # Hook kurulum durumunu denetler
-npm run hooks:uninstall # Yalnızca Arıtk Sanal Ofis hooklarını temiz şekilde kaldırır
+npm run hooks:uninstall # Yalnızca PehlivanCore-Office hooklarını temiz şekilde kaldırır
 ```
 
-Tüm işletim sistemleri, Codex CLI, Hermes Agent ve ortam değişkenleri için **[docs/INSTALLATION.md](docs/INSTALLATION.md)** rehberine bakın.
+Tüm işletim sistemleri, Codex CLI, Hermes Agent ve sorun giderme için **[docs/INSTALLATION.md](docs/INSTALLATION.md)** rehberine göz atın.
 
 ---
 
@@ -144,7 +148,7 @@ Varsayılanları değiştirmek için [`.env.example`](.env.example) dosyasını 
 
 - **%100 Localhost:** Sunucu varsayılan olarak yalnızca `127.0.0.1` üzerinde dinler.
 - **Origin Doğrulaması (CSRF / CSWSH Koruması):** Harici web sitelerinden gelen çapraz kaynaklı HTTP ve WebSocket istekleri engellenir.
-- **Dizin Geçişi ve Gövde Sınırı Koruması:** Statik dosyalarda `path.relative` kontrolü, 2 MB JSON üst sınırı ve standart güvenlik başlıkları (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) uygulanır.
+- **Dizin Geçişi ve Gövde Sınırı Koruması:** Statik dosyalarda `path.relative` kontrolü, 2 MB JSON üst sınırı ve standart güvenlik başlıkları uygulanır.
 - **Otomatik Güvenlik Taraması:** `npm run security:check` her GitHub Actions CI çalıştırmasında otomatik denetlenir.
 
 Güvenlik bildirimleri ve yerel güvenlik modeli için [SECURITY.md](SECURITY.md) dosyasını inceleyin.

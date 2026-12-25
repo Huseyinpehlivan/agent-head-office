@@ -304,7 +304,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
       const list = prev.teamSections.map((s) => ({ ...s }));
       while (list.length <= idx) {
         const k = list.length;
-        list.push({ id: `team-extra-${k + 1}`, name: `Ajan Ekibi ${k + 1}`, color: SECTION_COLOR_PALETTE[k % SECTION_COLOR_PALETTE.length] });
+        list.push({ id: `team-extra-${k + 1}`, name: `Agent Team ${k + 1}`, color: SECTION_COLOR_PALETTE[k % SECTION_COLOR_PALETTE.length] });
       }
       list[idx].name = clean;
       return { ...prev, teamSections: list };
@@ -380,7 +380,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
             agentId: 'unified:main',
             characterType: field === 'characterType' ? (value as CharacterType) : 'male',
             roleTitle: 'generalManager',
-            customName: 'Hüseyin',
+            customName: 'Boss',
             ...(field === 'characterStyle' ? { characterStyle: value as CharacterStyle } : {}),
           },
         ];
@@ -414,7 +414,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
           ...prev.teamSections,
           {
             id: `team-${Date.now().toString(36)}`,
-            name: locale === 'tr' ? `Ajan Ekibi: Yeni ${n + 1}` : `Agent Team: New ${n + 1}`,
+            name: `Agent Team: New ${n + 1}`,
             color: SECTION_COLOR_PALETTE[n % SECTION_COLOR_PALETTE.length],
           },
         ],
@@ -650,7 +650,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
           : -1;
       const section =
         preferredIdx >= 0 ? settings.teamSections[preferredIdx]         : settings.teamSections[teamSlot];
-      const teamName = section?.name ?? `${locale === 'tr' ? 'Ajan Ekibi' : 'Agent Team'} ${teamSlot + 1}`;
+      const teamName = section?.name ?? `Agent Team ${teamSlot + 1}`;
       const teamColor = section?.color ?? SECTION_COLOR_PALETTE[teamSlot % SECTION_COLOR_PALETTE.length];
       const custom = settings.managerNames[key]?.trim() || profile?.name?.trim();
       const managerName = custom || procLabel || sess?.projectName || main?.name || 'CMD';
@@ -959,7 +959,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
             : 'Scanned PC/CMD: No active Claude, Codex, Hermes, or Gemini processes found.'
       );
     } catch {
-      showToast('Tarama başarısız');
+      showToast(locale === 'tr' ? 'Tarama başarısız' : 'Scan failed');
     }
   };
 

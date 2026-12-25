@@ -11,17 +11,20 @@ import {
   teamDeskKey,
 } from '../src/client/types/officeSettings';
 
-describe('Ofis bölümleri ve masa adları', () => {
-  it('varsayılan ekip bölümleri göreve göre adlandırılır', () => {
+describe('Office sections and desk names', () => {
+  it('uses universal English default office name, leadership sections, and team sections', () => {
+    expect(DEFAULT_OFFICE_SETTINGS.officeName).toBe('PehlivanCore-Office');
+    expect(DEFAULT_OFFICE_SETTINGS.bossName).toBe('Boss');
+    expect(DEFAULT_OFFICE_SETTINGS.locale).toBe('en');
+    expect(DEFAULT_OFFICE_SETTINGS.mgmtSectionName).toBe('Boss');
+    expect(DEFAULT_OFFICE_SETTINGS.mgrSectionName).toBe('Team Managers');
     expect(DEFAULT_TEAM_SECTIONS.length).toBeGreaterThanOrEqual(2);
     for (const s of DEFAULT_TEAM_SECTIONS) {
-      expect(s.name.startsWith('Ajan Ekibi:')).toBe(true);
+      expect(s.name.startsWith('Agent Team:')).toBe(true);
     }
-    expect(DEFAULT_OFFICE_SETTINGS.mgmtSectionName).toBe('Patron');
-    expect(DEFAULT_OFFICE_SETTINGS.mgrSectionName).toBe('Ekip Müdürleri');
   });
 
-  describe('Ortak ofis alt başlığı geçişi', () => {
+  describe('Shared subtitle & legacy settings migration', () => {
     const storageKey = 'claude-pulse-office-settings-v2';
     const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
     let values: Map<string, string>;
@@ -46,52 +49,72 @@ describe('Ofis bölümleri ve masa adları', () => {
       }
     });
 
-    it('mevcut ofis alt başlığını önceliklendirir ve eski alanı kayıttan kaldırır', () => {
+    it('prioritizes officeSubtitle and strips legacy signboardSubtitle on save', () => {
       values.set(
         storageKey,
-        JSON.stringify({ officeSubtitle: 'Ortak alt başlık', signboardSubtitle: 'Eski tabela yazısı' })
+        JSON.stringify({ officeSubtitle: 'Shared subtitle', signboardSubtitle: 'Legacy sign text' })
       );
 
       const settings = loadOfficeSettings();
 
-      expect(settings.officeSubtitle).toBe('Ortak alt başlık');
+      expect(settings.officeSubtitle).toBe('Shared subtitle');
       expect('signboardSubtitle' in settings).toBe(false);
 
       saveOfficeSettings(settings);
       const saved = JSON.parse(values.get(storageKey) ?? '{}') as Record<string, unknown>;
-      expect(saved.officeSubtitle).toBe('Ortak alt başlık');
+      expect(saved.officeSubtitle).toBe('Shared subtitle');
       expect(saved).not.toHaveProperty('signboardSubtitle');
     });
 
-    it('boş ortak alt başlık varsa eski tabela yazısını taşır', () => {
+    it('migrates legacy signboardSubtitle when officeSubtitle is blank', () => {
       values.set(
         storageKey,
-        JSON.stringify({ officeSubtitle: '  ', signboardSubtitle: 'Eski tabela yazısı' })
+        JSON.stringify({ officeSubtitle: '  ', signboardSubtitle: 'Legacy sign text' })
       );
 
-      expect(loadOfficeSettings().officeSubtitle).toBe('Eski tabela yazısı');
+      expect(loadOfficeSettings().officeSubtitle).toBe('Legacy sign text');
+    });
+
+    it('migrates legacy brand and Turkish role defaults to PehlivanCore-Office universal labels', () => {
+      values.set(
+        storageKey,
+        JSON.stringify({
+          officeName: 'Arıtk Sanal Ofis',
+          bossName: 'Patron Hüseyin',
+          mgmtSectionName: 'Patron',
+          mgrSectionName: 'Ekip Müdürleri',
+          teamSections: [{ id: 'team-dev', name: 'Ajan Ekibi: Geliştirme', color: '#34d399' }],
+        })
+      );
+
+      const settings = loadOfficeSettings();
+      expect(settings.officeName).toBe('PehlivanCore-Office');
+      expect(settings.bossName).toBe('Boss');
+      expect(settings.mgmtSectionName).toBe('Boss');
+      expect(settings.mgrSectionName).toBe('Team Managers');
+      expect(settings.teamSections[0].name).toBe('Agent Team: Engineering');
     });
   });
 
-  it('işçi masaları Masa 1..n, müdür masaları N. Ekip Müdürü olarak adlanır', () => {
+  it('names worker desks Desk 1..n and manager desks Team Manager 1..n', () => {
     expect(teamDeskKey('team-design', 1)).toBe('team-design#1');
-    expect(getDefaultDeskName('team-design#1')).toBe('Masa 1');
-    expect(getDefaultDeskName('team-design#4')).toBe('Masa 4');
-    expect(getDefaultDeskName('team-design#6')).toBe('Masa 6');
+    expect(getDefaultDeskName('team-design#1')).toBe('Desk 1');
+    expect(getDefaultDeskName('team-design#4')).toBe('Desk 4');
+    expect(getDefaultDeskName('team-design#6')).toBe('Desk 6');
     expect(managerDeskKey(0)).toBe('mgr#0');
-    expect(getDefaultDeskName(managerDeskKey(0))).toBe('1. Ekip Müdürü');
-    expect(getDefaultDeskName(managerDeskKey(2))).toBe('3. Ekip Müdürü');
+    expect(getDefaultDeskName(managerDeskKey(0))).toBe('Team Manager 1');
+    expect(getDefaultDeskName(managerDeskKey(2))).toBe('Team Manager 3');
   });
 
-  it('tek patron masası var (genel müdür / direktör yok)', () => {
+  it('has a single Boss Desk at leadership level', () => {
     expect(Object.keys(LEAD_DESK_KEYS)).toEqual(['patron']);
-    expect(getDefaultDeskName(LEAD_DESK_KEYS.patron)).toBe('Patron Masası');
+    expect(getDefaultDeskName(LEAD_DESK_KEYS.patron)).toBe('Boss Desk');
   });
 
-  it('özel masa adı varsa onu, boşsa varsayılanı döndürür', () => {
-    const settings = { deskNames: { 'team-dev#2': 'Backend Masası', 'team-dev#3': '   ' } };
-    expect(getDeskName(settings, 'team-dev#2')).toBe('Backend Masası');
-    expect(getDeskName(settings, 'team-dev#3')).toBe('Masa 3');
-    expect(getDeskName(settings, LEAD_DESK_KEYS.patron)).toBe('Patron Masası');
+  it('returns custom desk name when set, otherwise falls back to default', () => {
+    const settings = { deskNames: { 'team-dev#2': 'Backend Desk', 'team-dev#3': '   ' } };
+    expect(getDeskName(settings, 'team-dev#2')).toBe('Backend Desk');
+    expect(getDeskName(settings, 'team-dev#3')).toBe('Desk 3');
+    expect(getDeskName(settings, LEAD_DESK_KEYS.patron)).toBe('Boss Desk');
   });
 });

@@ -2260,7 +2260,7 @@ export const Office3DScene: React.FC<Props> = ({
     addZoneFloor(0, -4.95, 8.2, 3.6, PATRON_COLOR);
     addGlassPartition(-4.1, -0.9, -2.95, PATRON_COLOR);
     addGlassPartition(0.9, 4.1, -2.95, PATRON_COLOR);
-    const mgmtLabel = addFloorLabel(0, -3.4, 'Patron', '', PATRON_COLOR, 3.2, scene, 'patron');
+    const mgmtLabel = addFloorLabel(0, -3.4, 'Boss', '', PATRON_COLOR, 3.2, scene, 'patron');
 
     // ── Ekip Müdürleri (Patronun önünde) — 5'ten fazla müdürde 2. sıra açılır ──
     const MGR_ROW_Z = -0.95;
@@ -2274,7 +2274,7 @@ export const Office3DScene: React.FC<Props> = ({
     const mgrZone2 = addZoneFloor(0, MGR_ROW_Z + MGR_ROW_GAP - 0.1, 16.6, 2.5, '#94a3b8', mgrRow2Area);
     mgrZone2.tileMat.opacity = 0.035;
     mgrRow2Area.visible = false;
-    const mgrLabel = addFloorLabel(0, MGR_ROW_Z + 1.05, 'Ekip Müdürleri', '', '#e2e8f0', 3.6, scene, 'mgr');
+    const mgrLabel = addFloorLabel(0, MGR_ROW_Z + 1.05, 'Team Managers', '', '#e2e8f0', 3.6, scene, 'mgr');
     const managerSlotX = (i: number, n: number) => {
       const spacing = n <= 4 ? 3.4 : 3.1;
       return (i - (n - 1) / 2) * spacing;
@@ -2381,8 +2381,8 @@ export const Office3DScene: React.FC<Props> = ({
     const managerSessionByTeam = new Map<number, string>();
     const applyLayoutSettings = () => {
       const st = settingsRef.current;
-      paintFloorLabel(mgmtLabel.canvas, mgmtLabel.tex, st.mgmtSectionName?.trim() || 'Patron', '', PATRON_COLOR);
-      paintFloorLabel(mgrLabel.canvas, mgrLabel.tex, st.mgrSectionName?.trim() || 'Ekip Müdürleri', '', '#e2e8f0');
+      paintFloorLabel(mgmtLabel.canvas, mgmtLabel.tex, st.mgmtSectionName?.trim() || 'Boss', '', PATRON_COLOR);
+      paintFloorLabel(mgrLabel.canvas, mgrLabel.tex, st.mgrSectionName?.trim() || 'Team Managers', '', '#e2e8f0');
       const patronDesk = desks.find((d) => d.zone === 'patron');
       if (patronDesk) {
         patronDesk.nameKey = patronDesk.id;
@@ -2416,7 +2416,7 @@ export const Office3DScene: React.FC<Props> = ({
           slot.label.canvas,
           slot.label.tex,
           sec.name,
-          `${locale === 'en' ? 'Manager' : 'Müdür'}: ${mgr ?? `${slot.team + 1}.`}${slot.teamPodNo > 0 ? ` · ${slot.teamPodNo + 1}. ada` : ''}`,
+          `Manager: ${mgr ?? `#${slot.team + 1}`}${slot.teamPodNo > 0 ? ` · Pod ${slot.teamPodNo + 1}` : ''}`,
           sec.color
         );
         slot.deskIdxs.forEach((di, n) => {
@@ -2707,9 +2707,9 @@ export const Office3DScene: React.FC<Props> = ({
         const st = settingsRef.current;
         const current =
           key === 'patron'
-            ? st.mgmtSectionName || 'Patron'
+            ? st.mgmtSectionName || 'Boss'
             : key === 'mgr'
-              ? st.mgrSectionName || 'Ekip Müdürleri'
+              ? st.mgrSectionName || 'Team Managers'
               : teamSection(Number(key.split(':')[1])).name;
         const cRect = container.getBoundingClientRect();
         setRenameTarget({
@@ -3674,7 +3674,7 @@ export const Office3DScene: React.FC<Props> = ({
                   </span>
                   {!compact && agent.roleTitle === 'manager' && typeof agent.teamIndex === 'number' && (
                     <span className="shrink-0 rounded border border-amber-400/60 bg-amber-400/15 px-1 font-mono text-[8px] font-bold text-amber-300">
-                      {agent.teamIndex + 1}. {locale === 'tr' ? 'EKİP MÜDÜRÜ' : 'TEAM LEAD'}
+                      TEAM MANAGER #{agent.teamIndex + 1}
                     </span>
                   )}
                   {!compact && (
@@ -3699,7 +3699,7 @@ export const Office3DScene: React.FC<Props> = ({
               </div>
               {!compact && agent.managerName && (
                 <div className="mt-0.5 truncate text-[9.5px] font-semibold" style={{ color: agent.teamColor ?? '#34d399' }}>
-                  ↳ {locale === 'tr' ? 'Müdür' : 'Manager'}: {agent.managerName}
+                  ↳ Manager: {agent.managerName}
                   {agent.teamName ? ` · ${agent.teamName}` : ''}
                 </div>
               )}

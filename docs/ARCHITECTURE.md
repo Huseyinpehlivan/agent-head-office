@@ -1,6 +1,6 @@
 # System Architecture / Sistem Mimarisi
 
-**Arıtk Sanal Ofis** is a local-first, event-driven observability server paired with a React 19 + Three.js WebGL frontend.
+**PehlivanCore-Office** is a local-first, event-driven observability server paired with a React 19 + Three.js WebGL frontend.
 
 ---
 
@@ -49,7 +49,7 @@ sequenceDiagram
 
 - **3D Virtual Office (`Office3DScene.tsx` + `officeTextures.ts`):** Procedural Three.js WebGL scene with `RoomEnvironment` PBR lighting, dynamic room expansion as agent count grows, LEGO-inspired articulated character rigs, and distance-scaled floating status bubbles.
 - **Role-Based Seating Model:**
-  - `staysSeated(agent)` keeps Patron, Managers, and CMD/terminal-hosted agents permanently seated at their assigned desks.
+  - `staysSeated(agent)` keeps Boss, Team Managers, and CMD/terminal-hosted agents permanently seated at their assigned desks.
   - Task-spawned subagents walk from dispatch to desk, animate typing according to tool type, celebrate on completion, and walk to the coffee corner.
 - **Views & State (`App.tsx`):** Single WebSocket connection hydrates initial snapshot (`sessions`, `hookStatus`, `detectedProcesses`, `liveQuota`), merges live process projections (`processSessions.ts`), and persists visual preferences in `localStorage` (`officeSettings.ts`).
 

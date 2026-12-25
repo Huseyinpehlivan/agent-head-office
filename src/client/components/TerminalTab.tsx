@@ -70,7 +70,8 @@ const CONSOLE_THEME: ITheme = {
   brightWhite: '#f8fafc',
 };
 
-const FONT_SIZE_KEY = 'aritk-sanal-ofis.terminal.fontSize';
+const FONT_SIZE_KEY = 'pehlivancore-office.terminal.fontSize';
+const LEGACY_FONT_SIZE_KEY = 'aritk-sanal-ofis.terminal.fontSize';
 const MIN_FONT = 11;
 const MAX_FONT = 20;
 
@@ -97,7 +98,9 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
   const [creating, setCreating] = useState<TerminalShell | null>(null);
   const [copied, setCopied] = useState(false);
   const [fontSize, setFontSize] = useState<number>(() => {
-    const raw = Number(window.localStorage.getItem(FONT_SIZE_KEY));
+    const raw = Number(
+      window.localStorage.getItem(FONT_SIZE_KEY) ?? window.localStorage.getItem(LEGACY_FONT_SIZE_KEY)
+    );
     if (Number.isFinite(raw) && raw >= MIN_FONT && raw <= MAX_FONT) return raw;
     return 13;
   });

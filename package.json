@@ -1,17 +1,17 @@
 {
-  "name": "aritk-sanal-ofis",
+  "name": "pehlivancore-office",
   "version": "1.0.0",
-  "description": "Local-first 3D Virtual Office & real-time multi-agent telemetry dashboard for Claude Code, OpenAI Codex CLI, and Hermes Agent — live 3D WebGL office, DAG flow graph, Gantt timeline, embedded terminal, and quota monitor.",
+  "description": "PehlivanCore-Office — Local-first 3D Virtual Office & real-time multi-agent telemetry dashboard for Claude Code, OpenAI Codex CLI, and Hermes Agent.",
   "type": "module",
   "author": "HuseyinPehlivanDev",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/HuseyinPehlivanDev/claude-pulse.git"
+    "url": "https://github.com/HuseyinPehlivanDev/PehlivanCore-Office.git"
   },
-  "homepage": "https://github.com/HuseyinPehlivanDev/claude-pulse#readme",
+  "homepage": "https://github.com/HuseyinPehlivanDev/PehlivanCore-Office#readme",
   "bugs": {
-    "url": "https://github.com/HuseyinPehlivanDev/claude-pulse/issues"
+    "url": "https://github.com/HuseyinPehlivanDev/PehlivanCore-Office/issues"
   },
   "keywords": [
     "claude-code",
@@ -29,7 +29,7 @@
     "hooks"
   ],
   "bin": {
-    "aritk-sanal-ofis": "./bin/aritk-sanal-ofis.mjs"
+    "pehlivancore-office": "./bin/pehlivancore-office.mjs"
   },
   "scripts": {
     "dev": "tsx src/server/dev.ts",
@@ -39,14 +39,14 @@
     "build:client": "vite build",
     "build:server": "tsc -p tsconfig.server.json",
     "start": "node dist/server/server/index.js",
-    "start:bg": "wscript AritkSanalOfis-Baslat.vbs",
-    "stop:bg": "wscript AritkSanalOfis-Durdur.vbs",
+    "start:bg": "wscript PehlivanCore-Office-Start.vbs",
+    "stop:bg": "wscript PehlivanCore-Office-Stop.vbs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "security:check": "node scripts/security-check.mjs",
-    "hooks:install": "node bin/aritk-sanal-ofis.mjs init",
-    "hooks:uninstall": "node bin/aritk-sanal-ofis.mjs uninstall",
-    "hooks:status": "node bin/aritk-sanal-ofis.mjs status"
+    "hooks:install": "node bin/pehlivancore-office.mjs init",
+    "hooks:uninstall": "node bin/pehlivancore-office.mjs uninstall",
+    "hooks:status": "node bin/pehlivancore-office.mjs status"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",

@@ -1,15 +1,15 @@
 # Developer Guide / Geliştirici Rehberi
 
-Welcome to the **Arıtk Sanal Ofis** codebase! This document explains the project layout, development workflow, testing strategy, and how to extend the application cleanly.
+Welcome to the **PehlivanCore-Office** codebase! This document explains the project layout, development workflow, testing strategy, and how to extend the application cleanly.
 
 ---
 
 ## 1. Repository Structure
 
 ```text
-claude-pulse/
+PehlivanCore-Office/
 ├── bin/
-│   └── aritk-sanal-ofis.mjs      # Standalone CLI (`init`, `status`, `uninstall`, `start`)
+│   └── pehlivancore-office.mjs   # Standalone CLI (`init`, `status`, `uninstall`, `start`)
 ├── docs/
 │   ├── ARCHITECTURE.md           # System design, telemetry flow, security model
 │   ├── DEVELOPMENT.md            # This guide
@@ -103,7 +103,7 @@ When testing production mode locally, remember to run `npm run build` before `np
 
 ### Working on the 3D Office (`Office3DScene.tsx`)
 
-- **Role seating invariant:** Patron (`role === 'main'`), Managers (`generalManager` / `manager`), and CMD/terminal-opened agents (`cmd-process` / `proc-*`) must remain seated at their desks; only on-demand task subagents should walk to the coffee lounge upon completion.
+- **Role seating invariant:** Boss (`role === 'main'`), Team Managers (`generalManager` / `manager`), and CMD/terminal-opened agents (`cmd-process` / `proc-*`) must remain seated at their desks; only on-demand task subagents should walk to the coffee lounge upon completion.
 - Dispose Three.js geometries, materials, and canvas textures when rebuilding dynamic rigs or wall signs to prevent GPU memory leaks.
 - Test both **Dark** and **Light** themes after visual edits.
 

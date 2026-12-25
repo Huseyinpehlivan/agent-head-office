@@ -25,11 +25,18 @@ export interface TeamSection {
 }
 
 export const DEFAULT_TEAM_SECTIONS: TeamSection[] = [
-  { id: 'team-design', name: 'Ajan Ekibi: Tasarım', color: '#a78bfa' },
-  { id: 'team-dev', name: 'Ajan Ekibi: Geliştirme', color: '#34d399' },
-  { id: 'team-test', name: 'Ajan Ekibi: Test & Kalite', color: '#38bdf8' },
-  { id: 'team-research', name: 'Ajan Ekibi: Araştırma', color: '#f472b6' },
+  { id: 'team-design', name: 'Agent Team: Design', color: '#a78bfa' },
+  { id: 'team-dev', name: 'Agent Team: Engineering', color: '#34d399' },
+  { id: 'team-test', name: 'Agent Team: QA & Testing', color: '#38bdf8' },
+  { id: 'team-research', name: 'Agent Team: Research', color: '#f472b6' },
 ];
+
+const LEGACY_TEAM_NAME_MAP: Record<string, string> = {
+  'Ajan Ekibi: Tasarım': 'Agent Team: Design',
+  'Ajan Ekibi: Geliştirme': 'Agent Team: Engineering',
+  'Ajan Ekibi: Test & Kalite': 'Agent Team: QA & Testing',
+  'Ajan Ekibi: Araştırma': 'Agent Team: Research',
+};
 
 export const SECTION_COLOR_PALETTE = ['#a78bfa', '#34d399', '#38bdf8', '#f472b6', '#fb923c', '#facc15', '#22d3ee', '#f87171'];
 
@@ -49,16 +56,16 @@ export function teamDeskKey(sectionId: string, deskNo: number): string {
 }
 
 /**
- * Masa için varsayılan ad:
- *  "desk-patron" → "Patron Masası", "mgr#k" → "(k+1). Ekip Müdürü", "<bölüm>#n" → "Masa n" (işçi masaları)
+ * Default desk name:
+ *  "desk-patron" → "Boss Desk", "mgr#k" → "Team Manager (k+1)", "<team>#n" → "Desk n"
  */
 export function getDefaultDeskName(key: string, _slotIndex?: number): string {
-  if (key === LEAD_DESK_KEYS.patron) return 'Patron Masası';
+  if (key === LEAD_DESK_KEYS.patron) return 'Boss Desk';
   const [prefix, rest] = key.split('#');
   const no = Number(rest);
-  if (prefix === 'mgr' && Number.isFinite(no)) return `${no + 1}. Ekip Müdürü`;
-  if (!no) return 'Masa';
-  return `Masa ${no}`;
+  if (prefix === 'mgr' && Number.isFinite(no)) return `Team Manager ${no + 1}`;
+  if (!no) return 'Desk';
+  return `Desk ${no}`;
 }
 
 export function getDeskName(settings: Pick<OfficeSettings, 'deskNames'>, key: string, slotIndex?: number): string {
@@ -112,25 +119,25 @@ export const DEFAULT_CHARACTER_ASSIGNMENTS: CharacterAssignment[] = [
     agentId: 'unified:main',
     characterType: 'male',
     roleTitle: 'generalManager',
-    customName: 'Hüseyin',
+    customName: 'Boss',
   },
 ];
 
 export const DEFAULT_OFFICE_SETTINGS: OfficeSettings = {
-  officeName: 'Arıtk Sanal Ofis',
+  officeName: 'PehlivanCore-Office',
   officeSubtitle: '',
-  bossName: 'Patron Hüseyin',
+  bossName: 'Boss',
   countryFlag: 'TR',
-  bannerColor1: '#FDB912', // Sarı
-  bannerColor2: '#A90432', // Kırmızı
+  bannerColor1: '#FDB912', // Gold
+  bannerColor2: '#A90432', // Crimson
   theme: 'dark',
-  locale: 'tr',
+  locale: 'en',
   hourlyLimitUsd: 5,
   weeklyLimitUsd: 40,
   contextLimitTokens: 200_000,
   characterAssignments: [...DEFAULT_CHARACTER_ASSIGNMENTS],
-  mgmtSectionName: 'Patron',
-  mgrSectionName: 'Ekip Müdürleri',
+  mgmtSectionName: 'Boss',
+  mgrSectionName: 'Team Managers',
   teamSections: DEFAULT_TEAM_SECTIONS.map((s) => ({ ...s })),
   deskNames: {},
   managerNames: {},
@@ -195,23 +202,29 @@ export function loadOfficeSettings(): OfficeSettings {
         : typeof parsed.signboardSubtitle === 'string' && parsed.signboardSubtitle.trim()
           ? parsed.signboardSubtitle
           : '';
+    const LEGACY_OFFICE_NAMES = new Set(['PehlivanCore', 'Arıtk Sanal Ofis', 'Aritk Sanal Ofis']);
+    const LEGACY_BOSS_NAMES = new Set(['Patron Hüseyin', 'Patron']);
+    const LEGACY_MGR_SECTIONS = new Set(['Ekip Müdürleri']);
+
     return {
       officeName:
         typeof parsed.officeName === 'string' &&
         parsed.officeName.trim() &&
-        parsed.officeName.trim() !== 'PehlivanCore'
+        !LEGACY_OFFICE_NAMES.has(parsed.officeName.trim())
           ? parsed.officeName
           : DEFAULT_OFFICE_SETTINGS.officeName,
       officeSubtitle,
       bossName:
-        typeof parsed.bossName === 'string' && parsed.bossName.trim()
+        typeof parsed.bossName === 'string' &&
+        parsed.bossName.trim() &&
+        !LEGACY_BOSS_NAMES.has(parsed.bossName.trim())
           ? parsed.bossName
           : DEFAULT_OFFICE_SETTINGS.bossName,
       countryFlag: parsed.countryFlag ?? DEFAULT_OFFICE_SETTINGS.countryFlag,
       bannerColor1: normalizeHex(parsed.bannerColor1 ?? '', DEFAULT_OFFICE_SETTINGS.bannerColor1),
       bannerColor2: normalizeHex(parsed.bannerColor2 ?? '', DEFAULT_OFFICE_SETTINGS.bannerColor2),
       theme: parsed.theme === 'light' ? 'light' : 'dark',
-      locale: parsed.locale === 'en' ? 'en' : 'tr',
+      locale: parsed.locale === 'tr' ? 'tr' : 'en',
       hourlyLimitUsd:
         typeof parsed.hourlyLimitUsd === 'number' && parsed.hourlyLimitUsd > 0
           ? parsed.hourlyLimitUsd
@@ -226,8 +239,17 @@ export function loadOfficeSettings(): OfficeSettings {
           : DEFAULT_OFFICE_SETTINGS.contextLimitTokens,
       characterAssignments: Array.isArray(parsed.characterAssignments)
         ? parsed.characterAssignments
-            // Eski "director" rolü kaldırıldı → müdüre dönüştür
-            .map((a) => ((a as { roleTitle?: string }).roleTitle === 'director' ? { ...a, roleTitle: 'manager' as AgentRole } : a))
+            // Legacy "director" role migrated to manager; legacy personal default boss name migrated to Boss
+            .map((a) => {
+              let next =
+                (a as { roleTitle?: string }).roleTitle === 'director'
+                  ? { ...a, roleTitle: 'manager' as AgentRole }
+                  : a;
+              if (next.agentId === 'unified:main' && (next.customName === 'Hüseyin' || next.customName === 'Patron Hüseyin')) {
+                next = { ...next, customName: 'Boss' };
+              }
+              return next;
+            })
             .filter(
               (a): a is CharacterAssignment =>
                 typeof a.agentId === 'string' &&
@@ -237,19 +259,28 @@ export function loadOfficeSettings(): OfficeSettings {
             )
         : DEFAULT_OFFICE_SETTINGS.characterAssignments,
       mgmtSectionName:
-        typeof parsed.mgmtSectionName === 'string' && parsed.mgmtSectionName.trim()
+        typeof parsed.mgmtSectionName === 'string' &&
+        parsed.mgmtSectionName.trim() &&
+        !LEGACY_BOSS_NAMES.has(parsed.mgmtSectionName.trim())
           ? parsed.mgmtSectionName
           : DEFAULT_OFFICE_SETTINGS.mgmtSectionName,
       mgrSectionName:
-        typeof parsed.mgrSectionName === 'string' && parsed.mgrSectionName.trim()
+        typeof parsed.mgrSectionName === 'string' &&
+        parsed.mgrSectionName.trim() &&
+        !LEGACY_MGR_SECTIONS.has(parsed.mgrSectionName.trim())
           ? parsed.mgrSectionName
           : DEFAULT_OFFICE_SETTINGS.mgrSectionName,
       teamSections: (() => {
         const list = Array.isArray(parsed.teamSections)
-          ? parsed.teamSections.filter(
-              (s): s is TeamSection =>
-                !!s && typeof s.id === 'string' && typeof s.name === 'string' && typeof s.color === 'string'
-            )
+          ? parsed.teamSections
+              .filter(
+                (s): s is TeamSection =>
+                  !!s && typeof s.id === 'string' && typeof s.name === 'string' && typeof s.color === 'string'
+              )
+              .map((s) => ({
+                ...s,
+                name: LEGACY_TEAM_NAME_MAP[s.name.trim()] ?? s.name,
+              }))
           : [];
         return list.length > 0 ? list : DEFAULT_TEAM_SECTIONS.map((s) => ({ ...s }));
       })(),

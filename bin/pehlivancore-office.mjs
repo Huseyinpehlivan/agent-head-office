@@ -44,7 +44,7 @@ function isPulseRule(rule) {
 
 function buildRelayScript(targetPort) {
   return `#!/usr/bin/env node
-// claude-pulse-relay — Lightweight, non-blocking telemetry relay for Arıtk Sanal Ofis
+// claude-pulse-relay — Lightweight, non-blocking telemetry relay for PehlivanCore-Office
 const endpoint = process.env.CLAUDE_PULSE_URL || 'http://127.0.0.1:${targetPort}/api/events';
 const eventArg = process.argv[2] || '';
 
@@ -117,7 +117,7 @@ if (command === 'init' || command === 'install') {
   }
 
   fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + '\n', 'utf8');
-  console.log('✅ Arıtk Sanal Ofis hooks installed successfully!');
+  console.log('✅ PehlivanCore-Office hooks installed successfully!');
   console.log(`   Relay script : ${relayScriptPath}`);
   console.log(`   Settings     : ${settingsPath}`);
   console.log(`   Events       : ${HOOK_EVENTS.join(', ')}`);
@@ -142,7 +142,7 @@ if (command === 'init' || command === 'install') {
   if (fs.existsSync(relayScriptPath)) {
     fs.unlinkSync(relayScriptPath);
   }
-  console.log('🧹 Arıtk Sanal Ofis hooks removed cleanly.');
+  console.log('🧹 PehlivanCore-Office hooks removed cleanly.');
 } else if (command === 'status') {
   let events = [];
   if (fs.existsSync(settingsPath)) {
@@ -156,7 +156,7 @@ if (command === 'init' || command === 'install') {
     }
   }
   const installed = fs.existsSync(relayScriptPath) && events.length > 0;
-  console.log(`Arıtk Sanal Ofis Hook Status: ${installed ? 'INSTALLED ✅' : 'NOT INSTALLED ❌'}`);
+  console.log(`PehlivanCore-Office Hook Status: ${installed ? 'INSTALLED ✅' : 'NOT INSTALLED ❌'}`);
   console.log(`Settings path : ${settingsPath}`);
   console.log(`Relay script  : ${relayScriptPath}`);
   console.log(`Active events : ${events.length ? events.join(', ') : 'none'}`);
@@ -172,12 +172,12 @@ if (command === 'init' || command === 'install') {
   child.on('exit', (code) => process.exit(code ?? 0));
 } else {
   console.log(`
-Arıtk Sanal Ofis CLI — Real-Time Claude Code & Agent Visualizer
+PehlivanCore-Office CLI — 3D Real-Time Multi-Agent Virtual Office & Visualizer
 
 Usage:
-  aritk-sanal-ofis init [--port 1453]   Install Claude Code telemetry hooks into ~/.claude/settings.json
-  aritk-sanal-ofis status               Check hook installation status
-  aritk-sanal-ofis uninstall            Remove Arıtk Sanal Ofis hooks cleanly
-  aritk-sanal-ofis start [--port 1453]  Start the local dashboard server
+  pehlivancore-office init [--port 1453]   Install Claude Code telemetry hooks into ~/.claude/settings.json
+  pehlivancore-office status               Check hook installation status
+  pehlivancore-office uninstall            Remove PehlivanCore-Office hooks cleanly
+  pehlivancore-office start [--port 1453]  Start the local dashboard server
 `);
 }
