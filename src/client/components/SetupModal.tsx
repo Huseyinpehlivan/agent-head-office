@@ -1,6 +1,17 @@
-import React, { useState } from 'react';
-import { CheckCircle2, FolderSearch, Plug, Radar, ShieldCheck, Trash2, X } from 'lucide-react';
-import type { DetectedAiProcess, HookStatusInfo } from '@shared/types';
+import React, { useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  FileCode2,
+  FolderSearch,
+  Plug,
+  Plus,
+  Radar,
+  ShieldCheck,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { AgentProvider, CustomAiExecutable, DetectedAiProcess, HookStatusInfo } from '@shared/types';
 import { type Locale, t } from '../i18n';
 import { getProviderMeta } from '../utils/format';
 
@@ -27,8 +38,83 @@ export const SetupModal: React.FC<Props> = ({
 }) => {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [customExes, setCustomExes] = useState<CustomAiExecutable[]>([]);
+  const [exePathDraft, setExePathDraft] = useState('');
+  const [exeLabelDraft, setExeLabelDraft] = useState('');
+  const [exeProviderDraft, setExeProviderDraft] = useState<AgentProvider>('custom');
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    fetch('/api/custom-executables')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && Array.isArray(data?.executables)) {
+          setCustomExes(data.executables);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   if (!open) return null;
+
+  const handleAddCustomExe = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!exePathDraft.trim()) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/custom-executables', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          executablePath: exePathDraft.trim(),
+          label: exeLabelDraft.trim() || undefined,
+          provider: exeProviderDraft,
+        }),
+      });
+      const data = await res.json();
+      if (data.ok && Array.isArray(data.executables)) {
+        setCustomExes(data.executables);
+        setExePathDraft('');
+        setExeLabelDraft('');
+        await onScanProcesses();
+        setFeedback(
+          locale === 'tr'
+            ? `Özel AI programı eklendi: ${data.executable?.label ?? ''}`
+            : `Custom AI executable added: ${data.executable?.label ?? ''}`
+        );
+      } else {
+        setFeedback(data.error || (locale === 'tr' ? 'Eklenemedi' : 'Could not add executable'));
+      }
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Request failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRemoveCustomExe = async (id: string) => {
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/custom-executables/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (Array.isArray(data.executables)) {
+        setCustomExes(data.executables);
+      }
+      await onScanProcesses();
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Request failed');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleAction = async (endpoint: string, successTr: string, successEn: string) => {
     setBusy(true);
@@ -293,6 +379,120 @@ export const SetupModal: React.FC<Props> = ({
                 ? 'Hermes Agent çalıştığında ~/.hermes/sessions altındaki oturum dosyaları ek kurulum gerektirmeden otomatik olarak izlenir.'
                 : 'Hermes Agent sessions under ~/.hermes/sessions are automatically watched with zero extra configuration.'}
             </p>
+          </div>
+
+          {/* 4. Custom AI Executable (.exe / Binary Path) Radar */}
+          <div className="rounded-xl border border-indigo-500/35 bg-indigo-950/20 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <FileCode2 className="h-4 w-4 text-indigo-300" />
+                <span className="rounded-md bg-indigo-500/25 px-2 py-0.5 font-mono text-[10px] font-bold text-indigo-200 border border-indigo-400/40">
+                  {locale === 'tr' ? 'ÖZEL AI .EXE / PROGRAM EKLE' : 'CUSTOM AI .EXE / BINARY'}
+                </span>
+              </div>
+              <span className="font-mono text-[10px] text-slate-400">
+                ~/.claude-pulse/custom-executables.json
+              </span>
+            </div>
+            <p className="mt-2 text-[11px] text-slate-300">
+              {locale === 'tr'
+                ? 'Bilgisayarınızda herhangi bir klasörde bulunan özel AI .exe veya CLI programının tam yolunu ya da dosya adını ekleyin; çalıştığında ofisteki radarda otomatik görünür.'
+                : 'Register the full path or filename of any local AI .exe or CLI binary on your machine; whenever it runs, it is automatically detected in the 3D office.'}
+            </p>
+
+            <form onSubmit={handleAddCustomExe} className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-12">
+              <input
+                type="text"
+                value={exePathDraft}
+                onChange={(e) => setExePathDraft(e.target.value)}
+                placeholder={
+                  locale === 'tr'
+                    ? 'Tam yol veya ad (örn. D:\\AI\\goose.exe)'
+                    : 'Full path or binary name (e.g. D:\\AI\\goose.exe)'
+                }
+                className="sm:col-span-6 rounded-lg border border-slate-700 bg-slate-950/90 px-2.5 py-1.5 font-mono text-[11px] text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+              />
+              <input
+                type="text"
+                value={exeLabelDraft}
+                onChange={(e) => setExeLabelDraft(e.target.value)}
+                placeholder={locale === 'tr' ? 'Görünen ad (isteğe bağlı)' : 'Display label (optional)'}
+                className="sm:col-span-3 rounded-lg border border-slate-700 bg-slate-950/90 px-2.5 py-1.5 text-[11px] text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+              />
+              <select
+                value={exeProviderDraft}
+                onChange={(e) => setExeProviderDraft(e.target.value as AgentProvider)}
+                className="sm:col-span-2 rounded-lg border border-slate-700 bg-slate-950/90 px-2 py-1.5 text-[11px] text-slate-100 focus:border-indigo-400 focus:outline-none"
+              >
+                <option value="custom">Custom AI</option>
+                <option value="claude">Claude</option>
+                <option value="codex">Codex</option>
+                <option value="hermes">Hermes</option>
+                <option value="gemini">Gemini</option>
+              </select>
+              <button
+                type="submit"
+                disabled={busy || !exePathDraft.trim()}
+                className="sm:col-span-1 flex items-center justify-center gap-1 rounded-lg bg-indigo-500 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-400 disabled:opacity-45 transition cursor-pointer"
+                title={locale === 'tr' ? 'Programı ekle' : 'Add executable'}
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            </form>
+
+            {customExes.length > 0 && (
+              <div className="mt-3 space-y-1.5">
+                {customExes.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/80 px-2.5 py-1.5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-semibold text-slate-100 truncate">
+                          {item.label}
+                        </span>
+                        <span className="rounded bg-indigo-500/20 px-1.5 py-0.5 font-mono text-[9px] uppercase text-indigo-300">
+                          {item.provider}
+                        </span>
+                        {item.exists === true && (
+                          <span
+                            className="inline-flex items-center gap-0.5 text-[9px] text-emerald-400"
+                            title={locale === 'tr' ? 'Dosya diskte doğrulandı' : 'File verified on disk'}
+                          >
+                            <CheckCircle2 className="h-3 w-3" />
+                          </span>
+                        )}
+                        {item.exists === false && (
+                          <span
+                            className="inline-flex items-center gap-0.5 text-[9px] text-amber-400"
+                            title={
+                              locale === 'tr'
+                                ? 'Dosya şu an bu yolda bulunamadı (çalıştığında yine dosya adıyla izlenir)'
+                                : 'File not currently found at this path'
+                            }
+                          >
+                            <AlertCircle className="h-3 w-3" />
+                          </span>
+                        )}
+                      </div>
+                      <div className="truncate font-mono text-[10px] text-slate-400">
+                        {item.executablePath}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleRemoveCustomExe(item.id)}
+                      className="rounded-md border border-rose-500/35 bg-rose-500/10 p-1 text-rose-300 hover:bg-rose-500/20 transition cursor-pointer"
+                      title={locale === 'tr' ? 'Kaldır' : 'Remove'}
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {feedback && (

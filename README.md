@@ -54,6 +54,7 @@ Plain terminal logs make it hard to answer simple questions at a glance:
 | **Hermes Agent** (`hermes.exe` / Python) | ⚡ Webhook (`POST /api/events?provider=hermes`) | ✅ Read-only SQLite `state.db` + `~/.hermes/sessions/` | — | ✅ Auto-detected |
 | **Gemini CLI** (`gemini.exe` / `gemini`) | 🔜 Planned | 🔜 Planned | — | ✅ Auto-detected |
 | **Aider / OpenCode / Ollama** (`.exe` / CLI) | 🔜 Planned | 🔜 Planned | — | ✅ Auto-detected |
+| **Custom Local AI `.exe` / Binary** (any path) | ⚡ Webhook (`POST /api/events`) | — | — | ✅ Add any `.exe` path in **Hooks Setup** |
 
 ---
 

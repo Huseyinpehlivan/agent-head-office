@@ -73,6 +73,14 @@ npm run hooks:uninstall
   http://127.0.0.1:1453/api/events?provider=hermes
   ```
 
+### Custom Local AI Executables (`.exe` / Binary Path)
+
+If you run a custom or non-standard local AI binary anywhere on your machine (for example `D:\AI\goose.exe`, `C:\Tools\qwen-code.exe`, or `/usr/local/bin/my-agent`):
+
+1. Open **Hooks Setup** in the top bar.
+2. Scroll to **Custom AI `.exe` / Binary** and enter the full path or filename, optional display label, and provider badge.
+3. Entries are stored privately in `~/.claude-pulse/custom-executables.json` (never inside the repository) and scanned automatically by the process radar.
+
 ---
 
 ## 5. Security Recommendations

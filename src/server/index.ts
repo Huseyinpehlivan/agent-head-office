@@ -6,6 +6,11 @@ import { fileURLToPath } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { AgentProvider, ServerWsMessage } from '../shared/types.js';
 import {
+  addCustomExecutable,
+  loadCustomExecutables,
+  removeCustomExecutable,
+} from './customExecutables.js';
+import {
   getHookStatus,
   installCodexHook,
   installHooks,
@@ -343,6 +348,42 @@ export function startServer(port = DEFAULT_PORT): {
     if (method === 'POST' && pathname === '/api/processes/scan') {
       const processes = await processScanner.scanNow();
       respondJson(200, { ok: true, processes });
+      return;
+    }
+
+    // Custom user-registered AI executables (.exe / binary paths) stored in ~/.claude-pulse/custom-executables.json
+    if (method === 'GET' && pathname === '/api/custom-executables') {
+      const executables = loadCustomExecutables();
+      processScanner.setCustomExecutables(executables);
+      respondJson(200, { executables });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/custom-executables') {
+      try {
+        const body = await readJsonBody(req);
+        const executablePath = typeof body.executablePath === 'string' ? body.executablePath : '';
+        const label = typeof body.label === 'string' ? body.label : undefined;
+        const provider = typeof body.provider === 'string' ? (body.provider as AgentProvider) : undefined;
+        const { executable, list } = addCustomExecutable({ label, executablePath, provider });
+        processScanner.setCustomExecutables(list);
+        void processScanner.scanNow(true);
+        respondJson(201, { ok: true, executable, executables: list });
+      } catch (err) {
+        respondJson(400, {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Invalid executable entry',
+        });
+      }
+      return;
+    }
+
+    if (method === 'DELETE' && pathname.match(/^\/api\/custom-executables\/([^\/]+)$/)) {
+      const id = decodeURIComponent(pathname.split('/')[3]);
+      const { removed, list } = removeCustomExecutable(id);
+      processScanner.setCustomExecutables(list);
+      void processScanner.scanNow(true);
+      respondJson(removed ? 200 : 404, { ok: removed, executables: list });
       return;
     }
 

@@ -27,6 +27,17 @@ export type EventSource = 'hook' | 'transcript' | 'simulator' | 'process';
 
 export type AgentProvider = 'claude' | 'codex' | 'hermes' | 'gemini' | 'custom';
 
+export interface CustomAiExecutable {
+  id: string;
+  label: string;
+  /** Full path (e.g. D:\AI\my-agent.exe) or executable filename (e.g. my-agent.exe, goose) */
+  executablePath: string;
+  provider: AgentProvider;
+  addedAt: number;
+  /** True when executablePath points to an existing file on disk (informational) */
+  exists?: boolean;
+}
+
 export interface DetectedAiProcess {
   pid: number;
   name: string;

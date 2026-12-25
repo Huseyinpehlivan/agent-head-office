@@ -1,6 +1,11 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import type { AgentProvider, DetectedAiProcess } from '../shared/types.js';
+import type { AgentProvider, CustomAiExecutable, DetectedAiProcess } from '../shared/types.js';
+import {
+  loadCustomExecutables,
+  matchCustomExecutable,
+  toSafeWindowsExeName,
+} from './customExecutables.js';
 import type { TelemetryStore } from './store.js';
 
 const execFileAsync = promisify(execFile);
@@ -71,11 +76,24 @@ const AI_SIGNATURES: AiSignature[] = [
 ];
 
 export function matchAiProcess(
-  entry: RawProcessEntry
+  entry: RawProcessEntry,
+  customExecutables: CustomAiExecutable[] = []
 ): Omit<DetectedAiProcess, 'firstSeenAt' | 'lastSeenAt' | 'active'> | null {
   if (!entry.pid || entry.pid === process.pid) return null;
   const combined = `${entry.name} ${entry.commandLine}`.trim();
   if (!combined || SELF_EXCLUDE.test(combined)) return null;
+
+  const customMatch = matchCustomExecutable(entry.name, entry.commandLine, customExecutables);
+  if (customMatch) {
+    return {
+      pid: entry.pid,
+      name: entry.name,
+      provider: customMatch.provider,
+      label: customMatch.label,
+      commandLine: entry.commandLine.trim().slice(0, 260) || entry.name,
+      ...(entry.startedAt ? { startedAt: entry.startedAt } : {}),
+    };
+  }
 
   for (const sig of AI_SIGNATURES) {
     if (sig.exclude && sig.exclude.test(combined)) continue;
@@ -102,7 +120,10 @@ export function matchAiProcess(
  */
 export type ProcessTree = Map<number, { ppid: number; name: string }>;
 
-async function listWindowsProcesses(includeScriptHosts: boolean): Promise<{
+async function listWindowsProcesses(
+  includeScriptHosts: boolean,
+  customExecutables: CustomAiExecutable[] = []
+): Promise<{
   entries: RawProcessEntry[];
   allPids: Set<number>;
   tree?: ProcessTree;
@@ -111,6 +132,16 @@ async function listWindowsProcesses(includeScriptHosts: boolean): Promise<{
   const allPids = new Set<number>();
   const tree: ProcessTree = new Map();
   let hasScriptHosts = false;
+
+  const customExeNames = new Set<string>();
+  const customSafeRegexParts: string[] = [];
+  for (const item of customExecutables) {
+    const safeExe = toSafeWindowsExeName(item.executablePath);
+    if (safeExe) {
+      customExeNames.add(safeExe.toLowerCase());
+      customSafeRegexParts.push(safeExe.replace(/\.exe$/i, '').replace(/\./g, '\\.'));
+    }
+  }
 
   try {
     const { stdout } = await execFileAsync('tasklist.exe', ['/FO', 'CSV', '/NH'], {
@@ -124,7 +155,10 @@ async function listWindowsProcesses(includeScriptHosts: boolean): Promise<{
       const pid = Number(match[2]);
       allPids.add(pid);
 
-      if (/^(?:claude|codex|hermes|gemini|aider|opencode|ollama)\.exe$/i.test(name)) {
+      if (
+        /^(?:claude|codex|hermes|gemini|aider|opencode|ollama)\.exe$/i.test(name) ||
+        customExeNames.has(name.toLowerCase())
+      ) {
         entries.push({ pid, name, commandLine: name });
         hasScriptHosts = true; // CIM sorgusu komut satırı + başlangıç zamanı için de gerekli
       } else if (/^(?:node|python|python3|py|uv|uvx|bun|deno)\.exe$/i.test(name)) {
@@ -142,8 +176,9 @@ async function listWindowsProcesses(includeScriptHosts: boolean): Promise<{
 
   try {
     // Tüm süreçlerin pid/ppid/ad ağacı (pencere tespiti için) + yalnızca AI/script süreçleri için komut satırı ve başlangıç zamanı
+    const extraRe = customSafeRegexParts.length > 0 ? `|${customSafeRegexParts.join('|')}` : '';
     const psScript =
-      "$re='^(claude|codex|hermes|gemini|aider|opencode|ollama|node|python|python3|py|uv|uvx|bun|deno)\\.exe$'; " +
+      `$re='^(claude|codex|hermes|gemini|aider|opencode|ollama|node|python|python3|py|uv|uvx|bun|deno${extraRe})\\.exe$'; ` +
       "Get-CimInstance Win32_Process | ForEach-Object { $ai = $_.Name -match $re; " +
       "[pscustomobject]@{ p=[int]$_.ProcessId; pp=[int]$_.ParentProcessId; n=$_.Name; " +
       "c=$(if($ai){$_.CommandLine}else{$null}); " +
@@ -242,13 +277,16 @@ export function classifyByAncestry(
   return { terminal, childOfSameAi };
 }
 
-export async function scanRunningAiProcesses(includeScriptHosts = true): Promise<{
+export async function scanRunningAiProcesses(
+  includeScriptHosts = true,
+  customExecutables: CustomAiExecutable[] = []
+): Promise<{
   matches: Array<Omit<DetectedAiProcess, 'firstSeenAt' | 'lastSeenAt' | 'active'>>;
   allPids: Set<number>;
 }> {
   const { entries, allPids, tree } =
     process.platform === 'win32'
-      ? await listWindowsProcesses(includeScriptHosts)
+      ? await listWindowsProcesses(includeScriptHosts, customExecutables)
       : await listUnixProcesses();
 
   const rawMatches: Array<{
@@ -257,7 +295,7 @@ export async function scanRunningAiProcesses(includeScriptHosts = true): Promise
   }> = [];
 
   for (const entry of entries) {
-    const matched = matchAiProcess(entry);
+    const matched = matchAiProcess(entry, customExecutables);
     if (!matched) continue;
     rawMatches.push({ matched, ppid: entry.ppid });
   }
@@ -298,8 +336,19 @@ export class LiveProcessScanner {
   private scanning = false;
   private tickCount = 0;
   private listeners = new Set<(processes: DetectedAiProcess[]) => void>();
+  private customExecutables: CustomAiExecutable[] = [];
 
-  constructor(_store?: TelemetryStore) {}
+  constructor(_store?: TelemetryStore) {
+    this.customExecutables = loadCustomExecutables();
+  }
+
+  setCustomExecutables(list: CustomAiExecutable[]): void {
+    this.customExecutables = list;
+  }
+
+  getCustomExecutables(): CustomAiExecutable[] {
+    return this.customExecutables;
+  }
 
   onChange(listener: (processes: DetectedAiProcess[]) => void): () => void {
     this.listeners.add(listener);
@@ -336,7 +385,10 @@ export class LiveProcessScanner {
     if (this.scanning) return this.getDetectedProcesses();
     this.scanning = true;
     try {
-      const { matches, allPids } = await scanRunningAiProcesses(includeScriptHosts);
+      const { matches, allPids } = await scanRunningAiProcesses(
+        includeScriptHosts,
+        this.customExecutables
+      );
       return this.reconcile(matches, Date.now(), allPids);
     } finally {
       this.scanning = false;
