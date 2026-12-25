@@ -7,7 +7,8 @@
 [🇬🇧 **English**](README.md) · [🇹🇷 **Türkçe**](README.tr.md) · [Kurulum Rehberi](docs/INSTALLATION.md) · [Mimari](docs/ARCHITECTURE.md) · [Geliştirici Rehberi](docs/DEVELOPMENT.md) · [Katkı Rehberi](CONTRIBUTING.md)
 
 [![Lisans: MIT](https://img.shields.io/badge/Lisans-MIT-06b6d4.svg)](LICENSE)
-[![CI](https://github.com/huseyinpehlivan/agent-head-office/actions/workflows/ci.yml/badge.svg)](https://github.com/huseyinpehlivan/agent-head-office/actions/workflows/ci.yml)
+[![Sürüm](https://img.shields.io/github/v/release/Huseyinpehlivan/agent-head-office?color=10b981)](https://github.com/Huseyinpehlivan/agent-head-office/releases)
+[![CI](https://github.com/Huseyinpehlivan/agent-head-office/actions/workflows/ci.yml/badge.svg)](https://github.com/Huseyinpehlivan/agent-head-office/actions/workflows/ci.yml)
 [![Node.js >= 20](https://img.shields.io/badge/Node.js-%3E%3D20.0.0-10b981.svg)](https://nodejs.org)
 [![Three.js WebGL](https://img.shields.io/badge/3D-Three.js%20WebGL-6366f1.svg)](https://threejs.org)
 [![%100 Yerel](https://img.shields.io/badge/Gizlilik-%25100%20Yerel-14b8a6.svg)](SECURITY.md)
@@ -124,9 +125,15 @@ Detaylı sistem tasarımı için [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) do
 ### 1. Klonla ve Bağımlılıkları Kur
 
 ```bash
-git clone https://github.com/huseyinpehlivan/agent-head-office.git
+git clone https://github.com/Huseyinpehlivan/agent-head-office.git
 cd agent-head-office
 npm install
+```
+
+Veya **GitHub Packages** üzerinden kurun (`@huseyinpehlivan/agent-head-office`):
+
+```bash
+npm install @huseyinpehlivan/agent-head-office --registry=https://npm.pkg.github.com
 ```
 
 ### 2. Derle ve Başlat

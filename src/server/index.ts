@@ -32,7 +32,28 @@ import { terminalManager } from './terminalManager.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const VERSION = '1.0.0';
+function readPackageVersion(): string {
+  const candidates = [
+    path.resolve(__dirname, '../../../package.json'),
+    path.resolve(__dirname, '../../package.json'),
+    path.resolve(process.cwd(), 'package.json'),
+  ];
+  for (const p of candidates) {
+    try {
+      if (fs.existsSync(p)) {
+        const parsed = JSON.parse(fs.readFileSync(p, 'utf8')) as { version?: string };
+        if (typeof parsed.version === 'string' && parsed.version.trim()) {
+          return parsed.version.trim();
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return '1.0.0';
+}
+
+const VERSION = readPackageVersion();
 const DEFAULT_PORT = Number(process.env.PORT ?? 1453);
 const DEFAULT_HOST = process.env.HOST?.trim() || '127.0.0.1';
 
