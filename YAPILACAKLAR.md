@@ -45,6 +45,12 @@ Yapı: Patron (tek masa, arka) → Ekip Müdürleri (açık terminal pencereleri
 18. [x] Sunucu OOM çökmesi düzeltildi (her ~30 sn'de "JavaScript heap out of memory").
        → `store.ts`: olay kayıtları ve araç girdi/çıktıları kırpılarak saklanıyor (`compactEvent`), `events` 300, `prompts` 100, `tools` 400 ile sınırlı (eski tamamlananlar `pruneTools`).
        → `index.ts`: oturum güncellemeleri 150 ms'de bir toplanıp yayınlanıyor, terminal WS'leri telemetri yayınlarını almıyor.
+19. [x] Limitler/Kota her görünümde: seçili oturum Hermes/NVIDIA olsa bile Claude Code'un canlı 5s/7g/bağlam/$ verisi panelde görünür (`OfficeQuotaBar`: `liveClaude` artık oturum sağlayıcısına bağlı değil; bayat veri için "SON VERİ" rozeti, canlı veri yoksa "Limit verisi bekleniyor"). Bağlam çubuğu Claude dışı oturumda o oturumun token'ını kullanır.
+       → Üst menüye ayrıca canlı limit çipi eklendi (5sa / 7g mini barlar, bağlam %, $) — her sekmede görünür.
+20. [x] İsimlendirme ve kurallar kalıcı: `OfficeSettings.managerProfiles: ManagerProfile[]` (ad + bölüm) eklendi.
+       → `App.tsx`: `setManagerName` / `setManagerTeam` müdürün aktif sırasına göre slotu günceller (`managerKeys`); yeni pencere/eski oturum açıldığında `managerTeams[key]` yoksa profildeki ad ve bölüm kuralı uygulanır (`profile.sectionId`). Otomatik bölüm ataması da profildeki bölümü öncelikler.
+21. [x] Üst tasarım/menü yenilendi: tek satırlık kompakt başlık (marka + bağlantı noktası, oturum seçici, canlı limit çipi, gruplanmış eylem çubuğu, Ofis Ayarları, Hook Kurulumu, tema, TR/EN) + sekme satırında sağda kompakt KPI hapları (5 kalın kart yerine tek satır). `App.tsx` (`quotaChip`, `actionBtnCls`, `pillBtnCls`).
+22. [x] Karakterler LEGO minifig tarzına geçirildi (`Office3DScene.tsx` `buildRealisticHuman`): sarı silindir kafa + stud + saç parçası (kadında uzun saç), nokta göz + gülümseme, müdürlerde LEGO gözlük, trapez gövde (yaka + kravat baskısı, rozet), blok bacaklar, silindir kollar + C şeklinde eller. Rig pivotları korundu (oturma/yürüme/çalışma animasyonları aynı).
 
 ## Notlar
 - Görsel doğrulama zorunlu: tsc/test/build yeşil olsa da tarayıcıda ekran görüntüsü al (`Page.bringToFront`, aksi halde 3D canvas çizilmez).

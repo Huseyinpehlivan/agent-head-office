@@ -199,21 +199,41 @@ const processedManagerRef = useRef<Set<string>>(new Set());
       return { ...prev, teamSections: list };
     });
   };
-  /** Ekip müdürüne (CMD oturumu) ad ver; boş bırakılırsa oturum adı kullanılır */
+  /** Ekip müdürüne (CMD oturumu) ad ver; boş bırakılırsa oturum adı kullanılır.
+   *  Aynı zamanda kalıcı slota yazılır → pencere kapanıp açılınca ad geri gelir. */
   const setManagerName = (sessionId: string, name: string) => {
+    const clean = name.trim();
+    const slot = managerKeys.indexOf(sessionId);
     setSettings((prev) => {
       const next = { ...prev.managerNames };
-      if (name.trim()) next[sessionId] = name;
+      if (clean) next[sessionId] = clean;
       else delete next[sessionId];
-      return { ...prev, managerNames: next };
+      const profiles = [...(prev.managerProfiles ?? [])];
+      if (slot >= 0) {
+        while (profiles.length <= slot) profiles.push({ name: '' });
+        profiles[slot] = { ...profiles[slot], name: clean };
+      } else if (clean && !profiles.some((p) => p.name === clean)) {
+        profiles.push({ name: clean });
+      }
+      return { ...prev, managerNames: next, managerProfiles: profiles };
     });
   };
+  /** Müdürü bölüme bağla; eşleme kalıcı slota da yazılır (kural korunur) */
   const setManagerTeam = (sessionId: string, sectionId: string) => {
+    const slot = managerKeys.indexOf(sessionId);
     setSettings((prev) => {
       const next = { ...prev.managerTeams };
       if (sectionId) next[sessionId] = sectionId;
       else delete next[sessionId];
-      return { ...prev, managerTeams: next };
+      const profiles = [...(prev.managerProfiles ?? [])];
+      if (slot >= 0) {
+        while (profiles.length <= slot) profiles.push({ name: '' });
+        const updated = { ...profiles[slot] };
+        if (sectionId) updated.sectionId = sectionId;
+        else delete updated.sectionId;
+        profiles[slot] = updated;
+      }
+      return { ...prev, managerTeams: next, managerProfiles: profiles };
     });
   };
   const updateTeamSection = (idx: number, patch: Partial<TeamSection>) => {
@@ -462,7 +482,9 @@ const processedManagerRef = useRef<Set<string>>(new Set());
         boss.tokens.cacheWrite += main.tokens.cacheWrite;
       }
 
-      const preferredSectionId = settings.managerTeams?.[key];
+      // Kalıcı müdür slotu: pencere kapansa da atanan ad + bölüm kuralı korunur
+      const profile = picked ? undefined : settings.managerProfiles?.[teamIndex];
+      const preferredSectionId = settings.managerTeams?.[key] ?? profile?.sectionId;
       const preferredIdx =
         preferredSectionId
           ? settings.teamSections.findIndex((s) => s.id === preferredSectionId)
@@ -471,7 +493,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
         preferredIdx >= 0 ? settings.teamSections[preferredIdx] : settings.teamSections[teamIndex];
       const teamName = section?.name ?? `${locale === 'tr' ? 'Ajan Ekibi' : 'Agent Team'} ${teamIndex + 1}`;
       const teamColor = section?.color ?? SECTION_COLOR_PALETTE[teamIndex % SECTION_COLOR_PALETTE.length];
-      const custom = settings.managerNames[key]?.trim();
+      const custom = settings.managerNames[key]?.trim() || profile?.name?.trim();
       const managerName = custom || procLabel || sess?.projectName || main?.name || 'CMD';
 
       // CMD açık ama şu an komut çalıştırmıyorsa müdür "beklemede" (koltuğunda oturur)
@@ -571,23 +593,28 @@ const processedManagerRef = useRef<Set<string>>(new Set());
     [activeSession]
   );
 
+  const managerKeys = useMemo(() => managerList.map((m) => m.sessionId), [managerList]);
+
   // Yeni müdür penceresi açıldığında oturum kimliğine bağlı sabit bir ekip bölümü ata.
   // Bu sayfa müdür penceresi kapanıp yeniden açıldığında diğer müdürlerin rengi/numarası değişmez.
   useEffect(() => {
     let changed = false;
     const next = { ...settings.managerTeams };
-    for (const m of managerList) {
+    managerList.forEach((m, idx) => {
       if (!next[m.sessionId] && !processedManagerRef.current.has(m.sessionId)) {
+        // Kalıcı slotta bölüm kuralı varsa onu kullan, yoksa kimliğe göre sabit seç
+        const savedSection = settings.managerProfiles?.[idx]?.sectionId;
+        const savedValid = savedSection && settings.teamSections.some((s) => s.id === savedSection);
         const stableIdx = hashString(m.sessionId) % settings.teamSections.length;
-        next[m.sessionId] = settings.teamSections[stableIdx].id;
+        next[m.sessionId] = savedValid ? savedSection! : settings.teamSections[stableIdx].id;
         processedManagerRef.current.add(m.sessionId);
         changed = true;
       }
-    }
+    });
     if (changed) {
       setSettings((prev) => ({ ...prev, managerTeams: next }));
     }
-  }, [managerList, settings.teamSections]);
+  }, [managerList, settings.teamSections, settings.managerProfiles]);
 
   const metrics = useMemo(
     () => (activeSession ? computeClientMetrics(activeSession) : null),
@@ -806,41 +833,111 @@ const processedManagerRef = useRef<Set<string>>(new Set());
 
   const activeCmdCount = detectedProcesses.filter((p) => p.active).length;
 
+  // Üst menü yardımcıları
+  const fmtReset = (ts?: number) => {
+    if (!ts) return '';
+    const d = new Date(ts);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleString(locale === 'tr' ? 'tr-TR' : 'en-US', {
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
+
+  const quotaChip = (label: string, pct: number | undefined, reset: number | undefined, accent: string) => {
+    if (typeof pct !== 'number') return null;
+    const tone =
+      pct >= 80
+        ? isLight
+          ? 'text-rose-600'
+          : 'text-rose-400'
+        : pct >= 55
+          ? isLight
+            ? 'text-amber-600'
+            : 'text-amber-300'
+          : isLight
+            ? 'text-sky-700'
+            : 'text-cyan-300';
+    const barTone = pct >= 80 ? 'bg-rose-500' : pct >= 55 ? 'bg-amber-400' : accent;
+    return (
+      <div className="flex items-center gap-1.5" title={fmtReset(reset)}>
+        <span className={`font-mono text-[10px] font-semibold ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+          {label}
+        </span>
+        <div className={`h-1.5 w-10 overflow-hidden rounded-full ${isLight ? 'bg-slate-200' : 'bg-slate-800'}`}>
+          <div
+            className={`h-full rounded-full ${barTone}`}
+            style={{ width: `${Math.max(4, Math.min(100, pct))}%` }}
+          />
+        </div>
+        <span className={`font-mono text-[11px] font-bold ${tone}`}>{Math.round(pct)}%</span>
+      </div>
+    );
+  };
+
+  const actionBtnCls = (tone: 'default' | 'accent' | 'danger') => {
+    if (tone === 'accent') {
+      return `flex h-7 items-center gap-1.5 rounded-lg px-2 text-[11px] font-semibold transition cursor-pointer ${
+        isLight ? 'bg-sky-600 text-white hover:bg-sky-500' : 'bg-cyan-500 text-slate-950 hover:bg-cyan-400'
+      }`;
+    }
+    if (tone === 'danger') {
+      return `flex h-7 items-center gap-1.5 rounded-lg px-1.5 text-[11px] transition cursor-pointer ${
+        isLight ? 'text-slate-500 hover:bg-rose-50 hover:text-rose-600' : 'text-slate-400 hover:bg-rose-500/15 hover:text-rose-300'
+      }`;
+    }
+    return `flex h-7 items-center gap-1.5 rounded-lg px-2 text-[11px] font-medium transition cursor-pointer ${
+      isLight ? 'text-slate-600 hover:bg-white hover:text-slate-900' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+    }`;
+  };
+
+  const pillBtnCls = (active: boolean) =>
+    `flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-medium transition cursor-pointer ${
+      active
+        ? isLight
+          ? 'border-sky-600 bg-sky-600 text-white hover:bg-sky-500'
+          : 'border-cyan-400 bg-cyan-500 text-slate-950 hover:bg-cyan-400'
+        : isLight
+          ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+          : 'border-slate-800 bg-slate-950/70 text-slate-200 hover:bg-slate-800'
+    }`;
+
   return (
     <div
       className={`theme-shell flex h-screen w-screen flex-col overflow-hidden transition-colors ${
         isLight ? 'bg-slate-100 text-slate-900' : 'bg-[#090b10] text-slate-100'
       }`}
     >
-      {/* Top Command Bar */}
+      {/* Üst Menü — marka, oturum, canlı limitler ve eylemler */}
       <header
-        className={`flex shrink-0 flex-wrap items-center justify-between gap-3 border-b px-4 py-2.5 backdrop-blur-md transition-colors ${
-          isLight
-            ? 'border-slate-200 bg-white/95'
-            : 'border-slate-800/90 bg-[#0c1018]/95'
+        className={`relative z-20 flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2 backdrop-blur-xl transition-colors ${
+          isLight ? 'border-slate-200 bg-white/95' : 'border-slate-800/80 bg-[#0b0f18]/95'
         }`}
       >
-        <div className="flex items-center gap-3">
+        {/* Marka */}
+        <div className="mr-1 flex items-center gap-2.5">
           <div
-            className={`flex h-9 w-9 items-center justify-center rounded-xl border shadow-sm ${
+            className={`relative flex h-9 w-9 items-center justify-center rounded-2xl border shadow-lg ${
               isLight
-                ? 'bg-gradient-to-br from-sky-50 to-indigo-100 border-sky-200'
-                : 'bg-gradient-to-br from-cyan-400/25 to-indigo-500/25 border-cyan-500/40'
+                ? 'border-sky-200 bg-gradient-to-br from-sky-100 to-indigo-100'
+                : 'border-cyan-500/40 bg-gradient-to-br from-cyan-400/25 to-indigo-500/25'
             }`}
           >
-            <Activity className={`h-5 w-5 ${isLight ? 'text-sky-600' : 'text-cyan-300'}`} />
+            <Activity className={`h-[18px] w-[18px] ${isLight ? 'text-sky-600' : 'text-cyan-300'}`} />
+            <span
+              className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 ${
+                connected ? 'bg-emerald-400' : 'bg-rose-500'
+              } ${isLight ? 'border-white' : 'border-[#0b0f18]'}`}
+            />
           </div>
-          <div>
+          <div className="leading-tight">
             <div className="flex items-center gap-2">
-              <h1
-                className={`text-sm font-bold tracking-tight ${
-                  isLight ? 'text-slate-900' : 'text-white'
-                }`}
-              >
+              <h1 className={`text-[13px] font-bold tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
                 {settings.officeName.trim() || DEFAULT_OFFICE_SETTINGS.officeName}
               </h1>
               <span
-                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                className={`hidden items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold sm:inline-flex ${
                   connected
                     ? isLight
                       ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
@@ -854,153 +951,158 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                 {connected ? t(locale, 'connected') : t(locale, 'disconnected')}
               </span>
             </div>
-            <p className={`text-[11px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+            <p className={`hidden text-[10px] sm:block ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
               {t(locale, 'brandSubtitle')}
             </p>
           </div>
         </div>
 
-        {/* Session & Controls */}
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={activeSessionId}
-            onChange={(e) => {
-              setActiveSessionId(e.target.value);
-              setSelected(null);
-            }}
-            className={`max-w-[240px] rounded-xl border px-3 py-1.5 font-mono text-xs focus:outline-none ${
-              isLight
-                ? 'border-slate-300 bg-slate-50 text-slate-800 focus:border-sky-500'
-                : 'border-slate-800 bg-slate-950 text-slate-200 focus:border-cyan-500'
-            }`}
-          >
-            {sessions.length === 0 ? (
-              <option value={ALL_SESSIONS_ID}>{t(locale, 'noSession')}</option>
-            ) : (
-              <>
-                <option value={ALL_SESSIONS_ID}>
-                  🏢 {locale === 'tr' ? `Tüm Ofis (${activeCmdCount} aktif CMD)` : `All Office (${activeCmdCount} active CMD)`}
+        {/* Oturum seçici */}
+        <select
+          value={activeSessionId}
+          onChange={(e) => {
+            setActiveSessionId(e.target.value);
+            setSelected(null);
+          }}
+          className={`h-9 max-w-[230px] rounded-xl border px-2.5 font-mono text-[11px] focus:outline-none ${
+            isLight
+              ? 'border-slate-300 bg-slate-50 text-slate-800 focus:border-sky-500'
+              : 'border-slate-800 bg-slate-950 text-slate-200 focus:border-cyan-500'
+          }`}
+        >
+          {sessions.length === 0 ? (
+            <option value={ALL_SESSIONS_ID}>{t(locale, 'noSession')}</option>
+          ) : (
+            <>
+              <option value={ALL_SESSIONS_ID}>
+                🏢 {locale === 'tr' ? `Tüm Ofis (${activeCmdCount} aktif CMD)` : `All Office (${activeCmdCount} active CMD)`}
+              </option>
+              {sessions.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.status === 'running' ? '● ' : '○ '}
+                  [{s.provider.toUpperCase()}] {s.projectName} ({s.id.slice(0, 8)})
                 </option>
-                {sessions.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.status === 'running' ? '● ' : '○ '}
-                    [{s.provider.toUpperCase()}] {s.projectName} ({s.id.slice(0, 8)})
-                  </option>
-                ))}
-              </>
-            )}
-          </select>
-
-          {controlBtn(
-            <Play className="h-3.5 w-3.5 fill-current" />,
-            t(locale, 'simulateRun'),
-            false,
-            handleSimulate
+              ))}
+            </>
           )}
+        </select>
 
-          {controlBtn(
-            <Radar className={`h-3.5 w-3.5 ${detectedProcesses.some((p) => p.active) ? 'text-emerald-400 animate-spin' : 'text-cyan-400'}`} />,
-            <span className="hidden md:inline">{locale === 'tr' ? 'CMD AI Tara' : 'Scan CMD AI'}</span>,
-            detectedProcesses.some((p) => p.active),
-            handleScanProcesses,
-            `flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
-              detectedProcesses.some((p) => p.active)
-                ? isLight
-                  ? 'border-emerald-400 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                  : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                : isLight
-                  ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                  : 'border-slate-700/80 bg-slate-900 text-slate-200 hover:bg-slate-800'
-            } ${detectedProcesses.filter((p) => p.active).length > 0 ? 'relative after:[content:attr(data-count)] after:absolute after:-top-1 after:-right-1 after:bg-emerald-500 after:text-white after:text-[9px] after:font-bold after:rounded-full after:min-w-[1.2rem] after:h-[1.2rem] after:flex after:items-center after:justify-center' : ''}`
-          )}
+        {/* Canlı limit özeti (Claude Code statusLine) — her sekmede görünür */}
+        {liveQuota ? (
+          <div
+            className={`flex h-9 items-center gap-2.5 rounded-xl border px-2.5 ${
+              isLight ? 'border-slate-200 bg-slate-50' : 'border-slate-800 bg-slate-950/70'
+            }`}
+            title={locale === 'tr' ? 'Claude Code canlı limitleri' : 'Claude Code live limits'}
+          >
+            <Gauge className={`h-3.5 w-3.5 ${isLight ? 'text-sky-600' : 'text-cyan-400'}`} />
+            {quotaChip(locale === 'tr' ? '5sa' : '5h', liveQuota.fiveHourPct, liveQuota.fiveHourResetsAt, 'bg-cyan-400')}
+            {quotaChip(locale === 'tr' ? '7g' : '7d', liveQuota.sevenDayPct, liveQuota.sevenDayResetsAt, 'bg-indigo-400')}
+            {typeof liveQuota.contextUsedPct === 'number' ? (
+              <span className={`font-mono text-[10px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                {locale === 'tr' ? 'bağlam' : 'ctx'}{' '}
+                <span className={`font-bold ${isLight ? 'text-violet-700' : 'text-violet-300'}`}>
+                  %{Math.round(liveQuota.contextUsedPct)}
+                </span>
+              </span>
+            ) : null}
+            {typeof liveQuota.sessionCostUsd === 'number' ? (
+              <span
+                className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                  isLight
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                    : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                }`}
+              >
+                ${liveQuota.sessionCostUsd.toFixed(2)}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
 
-          <button
-            onClick={handleImportTranscripts}
-            className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
-              isLight
-                ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                : 'border-slate-700/80 bg-slate-900 text-slate-200 hover:bg-slate-800'
+        {/* Sağ araç çubuğu */}
+        <div className="ml-auto flex items-center gap-1.5">
+          <div
+            className={`flex items-center gap-0.5 rounded-xl border p-1 ${
+              isLight ? 'border-slate-200 bg-slate-50' : 'border-slate-800 bg-slate-950/70'
             }`}
           >
-            <FolderDown className="h-3.5 w-3.5 text-indigo-500" />
-            <span className="hidden md:inline">{t(locale, 'importLogs')}</span>
+            <button onClick={handleSimulate} title={t(locale, 'simulateRun')} className={actionBtnCls('accent')}>
+              <Play className="h-3.5 w-3.5 fill-current" />
+              <span className="hidden xl:inline">{t(locale, 'simulateRun')}</span>
+            </button>
+            <button
+              onClick={handleScanProcesses}
+              title={locale === 'tr' ? 'CMD AI Tara' : 'Scan CMD AI'}
+              className={actionBtnCls('default')}
+            >
+              <Radar
+                className={`h-3.5 w-3.5 ${
+                  activeCmdCount > 0 ? 'animate-spin text-emerald-400' : isLight ? 'text-sky-600' : 'text-cyan-400'
+                }`}
+              />
+              <span className="hidden xl:inline">{locale === 'tr' ? 'Tara' : 'Scan'}</span>
+              {activeCmdCount > 0 ? (
+                <span
+                  className={`rounded-full px-1 font-mono text-[9px] font-bold ${
+                    isLight ? 'bg-emerald-100 text-emerald-700' : 'bg-emerald-500/20 text-emerald-300'
+                  }`}
+                >
+                  {activeCmdCount}
+                </span>
+              ) : null}
+            </button>
+            <button onClick={handleImportTranscripts} title={t(locale, 'importLogs')} className={actionBtnCls('default')}>
+              <FolderDown className={`h-3.5 w-3.5 ${isLight ? 'text-indigo-500' : 'text-indigo-400'}`} />
+              <span className="hidden xl:inline">{t(locale, 'importLogs')}</span>
+            </button>
+            <button
+              onClick={handleDownloadSessions}
+              title={locale === 'tr' ? 'Oturumları İndir' : 'Export Sessions'}
+              className={actionBtnCls('default')}
+            >
+              <Download className="h-3.5 w-3.5" />
+            </button>
+            {sessions.length > 0 ? (
+              <button onClick={handleClear} title={t(locale, 'clear')} className={actionBtnCls('danger')}>
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
+          </div>
+
+          <button onClick={() => setCustomizeOpen((v) => !v)} className={pillBtnCls(customizeOpen)}>
+            <SlidersHorizontal className="h-3.5 w-3.5 text-amber-500" />
+            <span className="hidden lg:inline">{t(locale, 'customizeOffice')}</span>
           </button>
 
-          {controlBtn(
-            <Download className="h-3.5 w-3.5" />,
-            <span className="hidden sm:inline">{locale === 'tr' ? 'Oturumları İndir' : 'Export Sessions'}</span>,
-            false,
-            handleDownloadSessions,
-            `flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition cursor-pointer shadow-sm ${
-              isLight
-                ? 'border-emerald-400 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-            }`
-          )}
+          <button onClick={() => setSetupOpen(true)} className={pillBtnCls(Boolean(hookStatus?.installed))}>
+            <Plug className="h-3.5 w-3.5" />
+            <span className="hidden lg:inline">{t(locale, 'setupHooks')}</span>
+          </button>
 
-          {controlBtn(
-            <SlidersHorizontal className="h-3.5 w-3.5 text-amber-500" />,
-            <span className="hidden sm:inline">{t(locale, 'customizeOffice')}</span>,
-            customizeOpen,
-            () => setCustomizeOpen((v) => !v)
-          )}
+          <div className={`mx-0.5 h-5 w-px ${isLight ? 'bg-slate-200' : 'bg-slate-800'}`} />
 
-          {controlBtn(
-            <Plug className="h-3.5 w-3.5" />,
-            <span className="hidden md:inline">{t(locale, 'setupHooks')}</span>,
-            hookStatus?.installed ?? false,
-            () => setSetupOpen(true),
-            `flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
-              hookStatus?.installed
-                ? isLight
-                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                  : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
-                : isLight
-                  ? 'border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100'
-                  : 'border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20'
-            }`
-          )}
-
-          {sessions.length > 0 && (
-            <button
-              onClick={handleClear}
-              title={t(locale, 'clear')}
-              className={`rounded-xl border p-1.5 transition cursor-pointer ${
-                isLight
-                  ? 'border-slate-300 bg-white text-slate-500 hover:border-rose-300 hover:text-rose-600'
-                  : 'border-slate-800 bg-slate-900 text-slate-400 hover:border-rose-500/40 hover:text-rose-300'
-              }`}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          )}
-
-          {/* Theme Toggle (Light / Dark) */}
           <button
             onClick={() => updateSetting('theme', isLight ? 'dark' : 'light')}
             title={isLight ? t(locale, 'themeDark') : t(locale, 'themeLight')}
-            className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition cursor-pointer ${
+            className={`flex h-8 w-8 items-center justify-center rounded-xl border transition cursor-pointer ${
               isLight
-                ? 'border-slate-300 bg-amber-50 text-amber-700 hover:bg-amber-100'
-                : 'border-slate-800 bg-slate-950 text-cyan-300 hover:border-slate-600'
+                ? 'border-slate-200 bg-white text-amber-600 hover:bg-slate-50'
+                : 'border-slate-800 bg-slate-950/70 text-cyan-300 hover:border-slate-600'
             }`}
           >
-            {isLight ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-            <span className="hidden lg:inline">
-              {isLight ? t(locale, 'themeLight') : t(locale, 'themeDark')}
-            </span>
+            {isLight ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
 
-          {/* Language Mode Switcher with Symbols (TR default | EN) */}
           <div
             className={`flex items-center rounded-xl border p-0.5 ${
-              isLight ? 'border-slate-300 bg-slate-100' : 'border-slate-800 bg-slate-950'
+              isLight ? 'border-slate-200 bg-slate-100' : 'border-slate-800 bg-slate-950/70'
             }`}
             title="Dil Modu / Language Mode (TR / EN)"
           >
             <button
               onClick={() => updateSetting('locale', 'tr')}
-              className={`flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-[11px] font-bold transition cursor-pointer ${
+              className={`flex items-center gap-1 rounded-lg px-1.5 py-1 font-mono text-[10px] font-bold transition cursor-pointer ${
                 locale === 'tr'
                   ? isLight
                     ? 'bg-white text-slate-900 shadow-xs'
@@ -1015,7 +1117,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
             </button>
             <button
               onClick={() => updateSetting('locale', 'en')}
-              className={`flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-[11px] font-bold transition cursor-pointer ${
+              className={`flex items-center gap-1 rounded-lg px-1.5 py-1 font-mono text-[10px] font-bold transition cursor-pointer ${
                 locale === 'en'
                   ? isLight
                     ? 'bg-white text-slate-900 shadow-xs'
@@ -1106,108 +1208,9 @@ const processedManagerRef = useRef<Set<string>>(new Set());
         </main>
       ) : (
         <div className="flex flex-1 flex-col overflow-hidden">
-          {/* KPI Summary Strip */}
-          <section
-            className={`grid shrink-0 grid-cols-2 gap-2.5 border-b px-4 py-2.5 md:grid-cols-5 ${
-              isLight ? 'border-slate-200 bg-slate-50' : 'border-slate-800/80 bg-[#0b0e16]'
-            }`}
-          >
-            {[
-              {
-                icon: Bot,
-                iconCls: isLight ? 'bg-emerald-100 text-emerald-700' : 'bg-emerald-500/15 text-emerald-300',
-                label: t(locale, 'activeAgents'),
-                value: `${metrics.totalAgents}`,
-                sub: `(${metrics.activeAgents} ${t(locale, 'activeSuffix')})`,
-              },
-              {
-                icon: Wrench,
-                iconCls: isLight ? 'bg-sky-100 text-sky-700' : 'bg-cyan-500/15 text-cyan-300',
-                label: t(locale, 'toolCalls'),
-                value: `${metrics.totalTools}`,
-                sub:
-                  metrics.runningTools > 0
-                    ? `(${metrics.runningTools} ${t(locale, 'runningSuffix')})`
-                    : '',
-              },
-              {
-                icon: Clock,
-                iconCls: isLight ? 'bg-amber-100 text-amber-700' : 'bg-amber-500/15 text-amber-300',
-                label: t(locale, 'avgLatency'),
-                value: formatDuration(metrics.avgToolDurationMs),
-                sub: '',
-              },
-              {
-                icon: ShieldCheck,
-                iconCls: isLight ? 'bg-indigo-100 text-indigo-700' : 'bg-indigo-500/15 text-indigo-300',
-                label: t(locale, 'successRate'),
-                value: `${metrics.successRate}%`,
-                sub: '',
-                emeraldVal: true,
-              },
-              {
-                icon: Coins,
-                iconCls: isLight ? 'bg-violet-100 text-violet-700' : 'bg-violet-500/15 text-violet-300',
-                label: t(locale, 'tokensCost'),
-                value: formatTokens(metrics.totalInputTokens + metrics.totalOutputTokens),
-                sub: `~$${metrics.estimatedCostUsd.toFixed(3)}`,
-                span2: true,
-              },
-            ].map((kpi, idx) => {
-              const Icon = kpi.icon;
-              return (
-                <div
-                  key={idx}
-                  className={`${kpi.span2 ? 'col-span-2 md:col-span-1' : ''} flex items-center gap-3 rounded-xl border px-3 py-2 ${
-                    isLight
-                      ? 'border-slate-200 bg-white shadow-2xs'
-                      : 'border-slate-800/90 bg-[#0f1420]'
-                  }`}
-                >
-                  <div
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${kpi.iconCls}`}
-                  >
-                    <Icon className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div
-                      className={`truncate text-[10px] uppercase tracking-wider ${
-                        isLight ? 'text-slate-500' : 'text-slate-400'
-                      }`}
-                    >
-                      {kpi.label}
-                    </div>
-                    <div
-                      className={`truncate font-mono text-sm font-bold ${
-                        kpi.emeraldVal
-                          ? isLight
-                            ? 'text-emerald-600'
-                            : 'text-emerald-300'
-                          : isLight
-                            ? 'text-slate-900'
-                            : 'text-white'
-                      }`}
-                    >
-                      {kpi.value}{' '}
-                      {kpi.sub && (
-                        <span
-                          className={`text-[11px] font-normal ${
-                            isLight ? 'text-sky-600' : 'text-cyan-300'
-                          }`}
-                        >
-                          {kpi.sub}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </section>
-
-          {/* View Tabs */}
+          {/* Görünüm sekmeleri + kompakt KPI şeridi */}
           <div
-            className={`flex shrink-0 items-center justify-between border-b px-4 ${
+            className={`flex shrink-0 items-center gap-2 border-b px-3 ${
               isLight ? 'border-slate-200 bg-white' : 'border-slate-800/80 bg-[#0c1018]'
             }`}
           >
@@ -1226,7 +1229,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                 <button
                   key={id}
                   onClick={() => setActiveTab(id)}
-                  className={`flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-2.5 text-xs font-medium transition cursor-pointer ${
+                  className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-medium transition cursor-pointer ${
                     activeTab === id
                       ? isLight
                         ? 'border-sky-600 text-sky-700'
@@ -1242,18 +1245,69 @@ const processedManagerRef = useRef<Set<string>>(new Set());
               ))}
             </nav>
 
-            {activeSession.prompts[0] && (
-              <div
-                className={`hidden max-w-md truncate font-mono text-[11px] lg:block ${
-                  isLight ? 'text-slate-500' : 'text-slate-400'
-                }`}
-              >
-                {t(locale, 'promptPrefix')}:{' '}
-                <span className={isLight ? 'text-slate-800' : 'text-slate-200'}>
-                  {activeSession.prompts[0].text}
-                </span>
-              </div>
-            )}
+            <div className="ml-auto hidden items-center gap-1.5 py-1 lg:flex">
+              {[
+                {
+                  icon: Bot,
+                  iconCls: isLight ? 'bg-emerald-100 text-emerald-700' : 'bg-emerald-500/15 text-emerald-300',
+                  label: t(locale, 'activeAgents'),
+                  value: `${metrics.totalAgents}`,
+                  sub: `${metrics.activeAgents} ${t(locale, 'activeSuffix')}`,
+                },
+                {
+                  icon: Wrench,
+                  iconCls: isLight ? 'bg-sky-100 text-sky-700' : 'bg-cyan-500/15 text-cyan-300',
+                  label: t(locale, 'toolCalls'),
+                  value: `${metrics.totalTools}`,
+                  sub: metrics.runningTools > 0 ? `${metrics.runningTools} ${t(locale, 'runningSuffix')}` : '',
+                },
+                {
+                  icon: Clock,
+                  iconCls: isLight ? 'bg-amber-100 text-amber-700' : 'bg-amber-500/15 text-amber-300',
+                  label: t(locale, 'avgLatency'),
+                  value: formatDuration(metrics.avgToolDurationMs),
+                  sub: '',
+                },
+                {
+                  icon: ShieldCheck,
+                  iconCls: isLight ? 'bg-indigo-100 text-indigo-700' : 'bg-indigo-500/15 text-indigo-300',
+                  label: t(locale, 'successRate'),
+                  value: `${metrics.successRate}%`,
+                  sub: '',
+                  emeraldVal: true,
+                },
+                {
+                  icon: Coins,
+                  iconCls: isLight ? 'bg-violet-100 text-violet-700' : 'bg-violet-500/15 text-violet-300',
+                  label: t(locale, 'tokensCost'),
+                  value: formatTokens(metrics.totalInputTokens + metrics.totalOutputTokens),
+                  sub: `~$${metrics.estimatedCostUsd.toFixed(3)}`,
+                },
+              ].map((kpi, idx) => {
+                const Icon = kpi.icon;
+                return (
+                  <div
+                    key={idx}
+                    title={kpi.label}
+                    className={`flex items-center gap-2 rounded-xl border px-2 py-1 ${
+                      isLight ? 'border-slate-200 bg-slate-50' : 'border-slate-800/90 bg-[#0f1420]'
+                    }`}
+                  >
+                    <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${kpi.iconCls}`}>
+                      <Icon className="h-3 w-3" />
+                    </span>
+                    <span className="whitespace-nowrap font-mono text-[11px] font-bold">
+                      <span className={isLight ? 'text-slate-900' : 'text-white'}>{kpi.value}</span>
+                      {kpi.sub ? (
+                        <span className={`ml-1 text-[10px] font-normal ${isLight ? 'text-sky-600' : 'text-cyan-300'}`}>
+                          {kpi.sub}
+                        </span>
+                      ) : null}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           {/* Workspace + Inspector */}

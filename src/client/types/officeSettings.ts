@@ -64,6 +64,12 @@ export function getDeskName(settings: Pick<OfficeSettings, 'deskNames'>, key: st
   return v && v.trim() ? v.trim() : getDefaultDeskName(key, slotIndex);
 }
 
+/** Müdür adı + bölüm eşlemesi kalıcı slotu (pencere kapansa da ad/bölüm korunur) */
+export interface ManagerProfile {
+  name: string;
+  sectionId?: string;
+}
+
 export interface OfficeSettings {
   officeName: string;
   bossName: string;
@@ -89,6 +95,8 @@ export interface OfficeSettings {
   managerNames: Record<string, string>;
   /** Ekip müdürü (CMD oturum kimliği) → ekip bölümü sabit eşleme (pencere kapalıyaldı renk/numara değişmesin) */
   managerTeams: Record<string, string>;
+  /** Kalıcı müdür slotları: kapanan pencerenin adı ve bölümü yeni pencereye geri verilir */
+  managerProfiles: ManagerProfile[];
 }
 
 export const DEFAULT_CHARACTER_ASSIGNMENTS: CharacterAssignment[] = [
@@ -118,6 +126,7 @@ export const DEFAULT_OFFICE_SETTINGS: OfficeSettings = {
   deskNames: {},
   managerNames: {},
   managerTeams: {},
+  managerProfiles: [],
 };
 
 export const COUNTRY_FLAG_OPTIONS: Array<{ code: CountryFlagCode; labelTr: string; labelEn: string }> = [
@@ -246,6 +255,17 @@ export function loadOfficeSettings(): OfficeSettings {
               Object.entries(parsed.managerTeams).filter(([, v]) => typeof v === 'string')
             ) as Record<string, string>)
           : {},
+      managerProfiles: Array.isArray(parsed.managerProfiles)
+        ? (parsed.managerProfiles
+            .filter(
+              (p): p is ManagerProfile =>
+                !!p && typeof p === 'object' && typeof (p as ManagerProfile).name === 'string'
+            )
+            .map((p) => ({
+              name: p.name,
+              ...(typeof p.sectionId === 'string' && p.sectionId ? { sectionId: p.sectionId } : {}),
+            })) as ManagerProfile[])
+        : [],
     };
   } catch {
     return { ...DEFAULT_OFFICE_SETTINGS };

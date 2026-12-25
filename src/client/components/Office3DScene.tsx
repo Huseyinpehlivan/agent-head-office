@@ -565,6 +565,10 @@ function paintDeskPlate(slot: DeskSlot, name: string, color: string): void {
   slot.plateTex.needsUpdate = true;
 }
 
+/**
+ * LEGO minifig tarzı karakter: sarı silindir kafa + saç parçası, trapez gövde,
+ * blok bacaklar, C şeklinde eller. Eski gerçekçi insan modelinin yerini alır.
+ */
 function buildRealisticHuman(
   agentId: string,
   paletteIndex: number,
@@ -579,145 +583,165 @@ function buildRealisticHuman(
   root.add(bodyGroup);
 
   const isManager = roleTitle === 'manager';
-  const isGM = roleTitle === 'generalManager';
-  const isLead = isManager || isGM;
+  const isLead = isManager || roleTitle === 'generalManager';
   const isFemale = characterType === 'female';
 
-  const shirtMat = new THREE.MeshStandardMaterial({ color: palette.shirt, roughness: 0.65 });
-  const innerShirtMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.7 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: palette.skin, roughness: 0.5 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: palette.hair, roughness: 0.72 });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: palette.pants, roughness: 0.75 });
-  const shoeMat = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.45 });
+  const plastic = (color: string, roughness = 0.35) =>
+    new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.05 });
 
-  // Organic Tailored Torso (rounded capsule/cylinder silhouette instead of blocky box!)
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.34, 8, 16), shirtMat);
-  torso.scale.set(1.12, 1, 0.72);
-  torso.position.y = 0.98;
-  torso.castShadow = true;
-  torso.userData = { agentId };
+  const torsoMat = plastic(palette.shirt, 0.3);
+  const legMat = plastic(palette.pants, 0.4);
+  const yellowMat = plastic('#f6c40f', 0.28); // klasik LEGO sarısı
+  const hairMat = plastic(palette.hair, 0.42);
+  const accentMat = plastic(palette.accent, 0.25);
+  const whiteMat = plastic('#f8fafc', 0.45);
+  const faceMat = new THREE.MeshBasicMaterial({ color: '#111827' });
+
+  const tag = (mesh: THREE.Mesh) => {
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.userData = { agentId };
+    return mesh;
+  };
+
+  // ---- Gövde: LEGO trapezoid (4 kenarlı silindir, 45° döndürülüp kare prizma olur) ----
+  const torsoGeo = new THREE.CylinderGeometry(0.34, 0.27, 0.52, 4, 1);
+  const torso = tag(new THREE.Mesh(torsoGeo, torsoMat));
+  torso.rotation.y = Math.PI / 4;
+  torso.scale.set(1, 1, 0.62);
+  torso.position.y = 0.97;
   bodyGroup.add(torso);
 
-  // Shirt collar / tie detail for Lead
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.09, 14), innerShirtMat);
-  collar.position.set(0, 1.24, -0.01);
+  // Gömlek baskısı: beyaz yaka + kravat (ön yüz -Z)
+  const collar = tag(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, 0.02), whiteMat));
+  collar.position.set(0, 1.16, -0.178);
   bodyGroup.add(collar);
+  const tie = tag(new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.22, 0.02), accentMat));
+  tie.position.set(0, 1.03, -0.172);
+  bodyGroup.add(tie);
+  const knot = tag(new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.02), accentMat));
+  knot.position.set(0, 1.14, -0.176);
+  bodyGroup.add(knot);
 
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.075, 0.11, 14), skinMat);
-  neck.position.set(0, 1.31, 0);
+  // Kalça bloğu
+  const hips = tag(new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.12, 0.3), legMat));
+  hips.position.y = 0.67;
+  bodyGroup.add(hips);
+
+  // Ekip müdürü rozeti
+  if (isManager) {
+    const pin = tag(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.015, 12), plastic('#fbbf24', 0.2)));
+    pin.rotation.x = Math.PI / 2;
+    pin.position.set(0.16, 1.07, -0.182);
+    bodyGroup.add(pin);
+  }
+
+  // ---- Boyun + Kafa ----
+  const neck = tag(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.08, 16), yellowMat));
+  neck.position.y = 1.27;
   bodyGroup.add(neck);
 
-  // Sculpted Rounded Head
   const head = new THREE.Group();
-  head.position.set(0, 1.49, 0);
+  head.position.set(0, 1.46, 0);
   bodyGroup.add(head);
 
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.185, 20, 18), skinMat);
-  skull.scale.set(0.95, 1.05, 0.96);
-  skull.castShadow = true;
-  skull.userData = { agentId };
+  const skull = tag(new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.175, 0.3, 24), yellowMat));
   head.add(skull);
 
-  // Sculpted Hair Volume
-  const hairCrown = new THREE.Mesh(
-    new THREE.SphereGeometry(0.195, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.58),
-    hairMat
-  );
-  hairCrown.position.set(0, 0.025, 0.015);
-  hairCrown.castShadow = true;
-  head.add(hairCrown);
+  // Tepedeki LEGO sapı (stud)
+  const stud = tag(new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.055, 18), yellowMat));
+  stud.position.y = 0.175;
+  head.add(stud);
 
-  // Ears
+  // Yüz (ön -Z): iki nokta göz + gülümseme
   for (const sx of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), skinMat);
-    ear.position.set(sx * 0.175, -0.01, 0);
-    head.add(ear);
-  }
-
-  // Expressive Eyes & Subtle Eyebrows (facing -Z)
-  const eyeMat = new THREE.MeshBasicMaterial({ color: '#0f172a' });
-  for (const sx of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.021, 10, 10), eyeMat);
-    eye.position.set(sx * 0.068, 0.015, -0.165);
+    const eye = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.02, 12), faceMat);
+    eye.rotation.x = Math.PI / 2;
+    eye.position.set(sx * 0.062, 0.035, -0.172);
     head.add(eye);
   }
+  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.013, 8, 18, Math.PI), faceMat);
+  smile.rotation.z = Math.PI;
+  smile.position.set(0, -0.03, -0.168);
+  head.add(smile);
 
-  // Ekip Müdürü / Genel Müdür gözlüklü, ajanlar kulaklıklı
-  // Female characters get a hair accessory instead of headphones
-  if (isLead) {
-    const frameMat = new THREE.MeshStandardMaterial({ color: '#0f172a', metalness: 0.7, roughness: 0.25 });
-    for (const sx of [-1, 1]) {
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.008, 8, 16), frameMat);
-      rim.position.set(sx * 0.068, 0.015, -0.178);
-      head.add(rim);
-    }
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.01, 0.01), frameMat);
-    bridge.position.set(0, 0.022, -0.178);
-    head.add(bridge);
-    // Ekip Müdürü rozeti (sol yaka)
-    if (isManager) {
-      const pin = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 10), new THREE.MeshStandardMaterial({ color: '#fbbf24', metalness: 0.8, roughness: 0.2 }));
-      pin.position.set(-0.12, 1.16, 0.02);
-      bodyGroup.add(pin);
-    }
-  } else if (isFemale) {
-    // Female accessory: hair clip on right side
-    const clip = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.08, 8), new THREE.MeshStandardMaterial({ color: '#f59e0b', metalness: 0.7, roughness: 0.2 }));
-    clip.rotation.z = Math.PI / 6;
-    clip.position.set(0.14, 0.05, -0.02);
-    head.add(clip);
-  } else {
-    const band = new THREE.Mesh(
-      new THREE.TorusGeometry(0.205, 0.018, 8, 20, Math.PI),
-      new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.5, roughness: 0.35 })
+  // Saç parçası
+  const hairCap = tag(
+    new THREE.Mesh(new THREE.SphereGeometry(0.196, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat)
+  );
+  hairCap.scale.set(1, 1.08, 1.05);
+  hairCap.position.set(0, 0.045, 0.012);
+  head.add(hairCap);
+
+  if (isFemale) {
+    // Uzun saç: arka ve yanlara inen parça
+    const longHairMat = hairMat.clone();
+    longHairMat.side = THREE.DoubleSide;
+    const longHair = tag(
+      new THREE.Mesh(
+        new THREE.CylinderGeometry(0.185, 0.2, 0.3, 18, 1, true, Math.PI * 0.55, Math.PI * 0.9),
+        longHairMat
+      )
     );
-    band.position.set(0, 0.02, 0);
-    head.add(band);
-    for (const sx of [-1, 1]) {
-      const cup = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.055, 0.055, 0.045, 14),
-        new THREE.MeshStandardMaterial({
-          color: '#0f172a',
-          emissive: palette.accent,
-          emissiveIntensity: 0.35,
-          roughness: 0.2,
-        })
-      );
-      cup.rotation.z = Math.PI / 2;
-      cup.position.set(sx * 0.205, 0.0, 0);
-      head.add(cup);
-    }
+    longHair.position.set(0, -0.05, 0.02);
+    head.add(longHair);
   }
 
-  // Articulated Organic Arms (pivoting at shoulders y = 1.2)
+  // Müdür / Genel müdür: LEGO gözlük
+  if (isLead) {
+    const frameMat = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.25, metalness: 0.5 });
+    for (const sx of [-1, 1]) {
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.01, 8, 18), frameMat);
+      rim.position.set(sx * 0.066, 0.035, -0.176);
+      head.add(rim);
+    }
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.012), frameMat);
+    bridge.position.set(0, 0.042, -0.176);
+    head.add(bridge);
+  }
+
+  // ---- Kollar: silindir kol + LEGO C-şekli el ----
   const makeArm = (side: -1 | 1) => {
     const armPivot = new THREE.Group();
-    armPivot.position.set(side * 0.285, 1.19, 0);
-    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.32, 6, 12), shirtMat);
-    sleeve.position.y = -0.2;
-    sleeve.castShadow = true;
+    armPivot.position.set(side * 0.31, 1.16, 0);
+
+    const shoulder = tag(new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), torsoMat));
+    armPivot.add(shoulder);
+
+    const sleeve = tag(new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.072, 0.36, 14), torsoMat));
+    sleeve.position.set(side * 0.02, -0.2, -0.03);
+    sleeve.rotation.x = -0.22;
     armPivot.add(sleeve);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), skinMat);
-    hand.position.y = -0.42;
+
+    // LEGO eli: yarım halka (C)
+    const hand = tag(
+      new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.03, 8, 14, Math.PI * 1.35), yellowMat)
+    );
+    hand.rotation.y = Math.PI / 2;
+    hand.rotation.z = side === 1 ? Math.PI * 0.18 : Math.PI * 0.62;
+    hand.position.set(side * 0.02, -0.42, -0.11);
     armPivot.add(hand);
+
     return armPivot;
   };
   const leftArm = makeArm(-1);
   const rightArm = makeArm(1);
   bodyGroup.add(leftArm, rightArm);
 
-  // Articulated Organic Legs (pivoting at hips y = 0.68)
+  // ---- Bacaklar: blok bacaklar (kalça pivotunda döner) ----
   const makeLeg = (side: -1 | 1) => {
     const legPivot = new THREE.Group();
-    legPivot.position.set(side * 0.115, 0.68, 0);
-    const limb = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.44, 6, 12), pantsMat);
-    limb.position.y = -0.28;
-    limb.castShadow = true;
+    legPivot.position.set(side * 0.135, 0.62, 0);
+
+    const limb = tag(new THREE.Mesh(new THREE.BoxGeometry(0.245, 0.62, 0.3), legMat));
+    limb.position.y = -0.31;
     legPivot.add(limb);
-    const shoe = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.1, 6, 10), shoeMat);
-    shoe.rotation.x = Math.PI / 2;
-    shoe.position.set(0, -0.59, -0.04);
-    legPivot.add(shoe);
+
+    // Ayak burnu (ön çıkıntı)
+    const foot = tag(new THREE.Mesh(new THREE.BoxGeometry(0.245, 0.1, 0.08), legMat));
+    foot.position.set(0, -0.56, -0.185);
+    legPivot.add(foot);
+
     return legPivot;
   };
   const leftLeg = makeLeg(-1);

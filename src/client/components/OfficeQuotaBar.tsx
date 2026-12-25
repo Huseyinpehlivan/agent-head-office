@@ -55,9 +55,13 @@ export const OfficeQuotaBar: React.FC<Props> = ({
   const [collapsed, setCollapsed] = useState(false);
   const isLight = settings.theme === 'light';
 
-  // Claude-specific limits only apply to Claude Code sessions
+  // Claude limitleri (5s / 7g / bağlam) could come from Claude Code's live statusLine.
+  // Seçili oturum Hermes/NVIDIA olsa bile Claude penceresi açıksa limitler görünür.
   const isClaude =
     activeSession.provider === 'claude' || /claude/i.test(activeSession.model ?? '');
+  const isSimulated = activeSession.source === 'simulator';
+  const liveClaude = Boolean(liveQuota) && !isSimulated;
+  const stale = Boolean(liveQuota && Date.now() - liveQuota.updatedAt > 15 * 60 * 1000);
 
   const summary = useMemo(() => {
     const now = Date.now();
@@ -76,14 +80,12 @@ export const OfficeQuotaBar: React.FC<Props> = ({
     }
 
     const activeMetrics = computeClientMetrics(activeSession);
-    const isSimulated = activeSession.source === 'simulator';
-    const useLiveClaude = isClaude && Boolean(liveQuota && !isSimulated);
 
     // Exact 5-hour & 7-day percentages directly from Claude Code statusLine when available!
-    const hasExact5h = useLiveClaude && typeof liveQuota?.fiveHourPct === 'number';
-    const hasExact7d = useLiveClaude && typeof liveQuota?.sevenDayPct === 'number';
-    const hasExactCtx = useLiveClaude && typeof liveQuota?.contextUsedPct === 'number';
-    const hasExactCost = useLiveClaude && typeof liveQuota?.sessionCostUsd === 'number';
+    const hasExact5h = liveClaude && typeof liveQuota?.fiveHourPct === 'number';
+    const hasExact7d = liveClaude && typeof liveQuota?.sevenDayPct === 'number';
+    const hasExactCtx = isClaude && liveClaude && typeof liveQuota?.contextUsedPct === 'number';
+    const hasExactCost = liveClaude && typeof liveQuota?.sessionCostUsd === 'number';
 
     const hourlyPct = hasExact5h
       ? liveQuota!.fiveHourPct!
@@ -95,15 +97,15 @@ export const OfficeQuotaBar: React.FC<Props> = ({
 
     // Detect 1M context window for Opus 5.x / 4.6 or use liveQuota.contextWindowSize
     const inferredWindow =
-      liveQuota?.contextWindowSize ??
-      (/opus-5|opus-4-6|sonnet-4-6/i.test(activeSession.model ?? '')
-        ? 1_000_000
-        : settings.contextLimitTokens);
+      isClaude && liveQuota?.contextWindowSize
+        ? liveQuota.contextWindowSize
+        : /opus-5|opus-4-6|sonnet-4-6/i.test(activeSession.model ?? '')
+          ? 1_000_000
+          : settings.contextLimitTokens;
 
-    const contextUsedTokens =
-      useLiveClaude && typeof liveQuota?.contextUsedTokens === 'number'
-        ? liveQuota.contextUsedTokens
-        : activeMetrics.contextTokens;
+    const contextUsedTokens = hasExactCtx
+      ? liveQuota!.contextUsedTokens ?? activeMetrics.contextTokens
+      : activeMetrics.contextTokens;
 
     const contextPct = hasExactCtx
       ? liveQuota!.contextUsedPct!
@@ -113,8 +115,12 @@ export const OfficeQuotaBar: React.FC<Props> = ({
 
     return {
       isClaude,
-      isLiveClaude: isClaude && (hasExact5h || hasExact7d || hasExactCtx),
-      modelLabel: useLiveClaude ? liveQuota?.modelName : activeSession.model,
+      liveClaude,
+      stale,
+      isLiveClaude: liveClaude && (hasExact5h || hasExact7d || hasExactCtx),
+      modelLabel: liveClaude
+        ? liveQuota?.modelName
+        : activeSession.model,
       sessionCost,
       hourlyCost,
       weeklyCost,
@@ -127,9 +133,9 @@ export const OfficeQuotaBar: React.FC<Props> = ({
       hasExact7d,
       fiveHourReset: formatResetTime(liveQuota?.fiveHourResetsAt, locale),
       sevenDayReset: formatResetTime(liveQuota?.sevenDayResetsAt, locale),
-      bedrockTotal: useLiveClaude ? liveQuota?.bedrockTotalCreditUsd : undefined,
-      bedrockRemaining: useLiveClaude ? liveQuota?.bedrockRemainingUsd : undefined,
-      bedrockSpent: useLiveClaude ? liveQuota?.bedrockSpentUsd : undefined,
+      bedrockTotal: liveClaude ? liveQuota?.bedrockTotalCreditUsd : undefined,
+      bedrockRemaining: liveClaude ? liveQuota?.bedrockRemainingUsd : undefined,
+      bedrockSpent: liveClaude ? liveQuota?.bedrockSpentUsd : undefined,
     };
   }, [activeSession, allSessions, liveQuota, settings, locale]);
 
@@ -160,8 +166,20 @@ export const OfficeQuotaBar: React.FC<Props> = ({
                 {t(locale, 'quotaPanelTitle')}
               </span>
               {summary.isLiveClaude && (
-                <span className="shrink-0 rounded bg-emerald-500/20 px-1.5 py-0.2 font-mono text-[8px] font-bold text-emerald-400 border border-emerald-500/35">
-                  {locale === 'tr' ? 'GERÇEK' : 'EXACT'}
+                <span
+                  className={`shrink-0 rounded border px-1.5 py-0.2 font-mono text-[8px] font-bold ${
+                    summary.stale
+                      ? 'border-amber-500/35 bg-amber-500/15 text-amber-400'
+                      : 'border-emerald-500/35 bg-emerald-500/20 text-emerald-400'
+                  }`}
+                >
+                  {summary.stale
+                    ? locale === 'tr'
+                      ? 'SON VERİ'
+                      : 'LAST KNOWN'
+                    : locale === 'tr'
+                      ? 'GERÇEK'
+                      : 'EXACT'}
                 </span>
               )}
             </div>
@@ -169,7 +187,7 @@ export const OfficeQuotaBar: React.FC<Props> = ({
         </div>
 
         <div className="flex items-center gap-1.5">
-          {summary.isClaude && (
+          {summary.isClaude || summary.liveClaude ? (
             <>
               <span
                 className={`inline-flex items-center gap-0.5 rounded-lg border px-2 py-0.5 font-mono text-[11px] font-bold ${
@@ -182,12 +200,12 @@ export const OfficeQuotaBar: React.FC<Props> = ({
                 {summary.sessionCost.toFixed(2)}
               </span>
             </>
-          )}
-          {!summary.isClaude && (
+          ) : null}
+          {!summary.isClaude && !summary.liveClaude ? (
             <span className="text-[11px] text-slate-400 dark:text-slate-500 font-mono">
-              {locale === 'tr' ? 'Kota Claude için özeldir' : 'Quota is Claude-only'}
+              {locale === 'tr' ? 'Limit verisi bekleniyor' : 'Waiting for limit data'}
             </span>
-          )}
+          ) : null}
           {collapsed ? (
             <ChevronUp className="h-4 w-4 opacity-60" />
           ) : (
@@ -199,8 +217,8 @@ export const OfficeQuotaBar: React.FC<Props> = ({
       {/* Progress Bars Body */}
       {!collapsed && (
         <div className="space-y-3 p-3.5 text-[11px]">
-          {/* 1. 5 Saatlik Kota */}
-          {summary.isClaude && (
+          {/* 1. 5 Saatlik Kota (Claude canlı verisi varsa her görünümde gösterilir) */}
+          {(summary.isClaude || summary.hasExact5h) && (
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 font-medium opacity-90">
@@ -234,7 +252,7 @@ export const OfficeQuotaBar: React.FC<Props> = ({
           )}
 
           {/* 2. Haftalık Kota (7g) */}
-          {summary.isClaude && (
+          {(summary.isClaude || summary.hasExact7d) && (
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 font-medium opacity-90">
@@ -340,15 +358,19 @@ export const OfficeQuotaBar: React.FC<Props> = ({
                 ${summary.sessionCost.toFixed(2)}
               </div>
               <div className="text-[10px] opacity-65">
-                {summary.isLiveClaude
-                  ? locale === 'tr'
-                    ? 'Claude Canlı'
-                    : 'Claude Live'
+                {summary.liveClaude
+                  ? summary.stale
+                    ? locale === 'tr'
+                      ? 'Claude Canlı (eski veri)'
+                      : 'Claude Live (stale)'
+                    : locale === 'tr'
+                      ? 'Claude Canlı'
+                      : 'Claude Live'
                   : summary.isClaude
                     ? `7g: ~$${summary.weeklyCost.toFixed(2)}`
                     : locale === 'tr'
-                      ? 'Kota Claude için özeldir'
-                      : 'Quota is Claude-only'}
+                      ? 'Limit verisi bekleniyor'
+                      : 'Waiting for limit data'}
               </div>
             </div>
           </div>
