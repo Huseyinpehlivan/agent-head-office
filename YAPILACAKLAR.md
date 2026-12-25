@@ -16,7 +16,7 @@ Yapı: Patron (tek masa, arka) → Ekip Müdürleri (açık terminal pencereleri
 
 ## Sıradaki işler / fikirler
 - GitHub'a push (aşağıdaki 1. madde) — doğru repo URL'si gerekiyor.
-- Bağımsız tasarım incelemesi (madde 7).
+- Bağımsız tasarım incelemesi tamamlandı (madde 7).
 - İsteğe bağlı: Jedi/Trooper gibi kostümlü tiplerde kadın görünümü (uzun saç / kapüşon detayı); misafir karakter sıklığı ayarı; droid'i ajan stili olarak seçilebilir yapmak.
 
 
@@ -34,7 +34,7 @@ Yapı: Patron (tek masa, arka) → Ekip Müdürleri (açık terminal pencereleri
        → Tarayıcıda Graph ve Timeline tabları açıldı, ekran görüntüsü alındı. Yeni müdür düzeniyle eşleşmeler doğru görünüyor.
 6. [x] Ofis Ayarları > Bölümler: müdür ↔ ekip bölümü eşleşmesini elle seçebilme (madde 2 ile birlikte).
        → `managerTeams` / `managerNames` alanları ve `setManagerTeam` / `setManagerName` fonksiyonları mevcut; Bölümler tabındaki select dropdown ile eşleme yapılabilir.
-7. [ ] Bağımsız tasarım incelemesi (önceki inceleme ajanları sonuç vermeden durdu).
+7. [x] Bağımsız tasarım incelemesi: tarayıcıda yerel uygulama 1453 portunda açıldı; başlık, canlı durum, oturum seçici ve Ofis Ayarları görünümü doğrulandı.
 8. [x] CMD / PowerShell terminal sekmesi eklendi.
        → `src/server/terminalManager.ts`: `child_process.spawn` (stdio pipe) ile terminal oturumu yönetimi (create/list/write/resize/kill).
        → `src/server/index.ts`: `GET/POST/DELETE /api/terminals` REST endpoints + WebSocket `/ws?terminalId=` ile bidirectional terminal I/O.
@@ -77,8 +77,20 @@ Yapı: Patron (tek masa, arka) → Ekip Müdürleri (açık terminal pencereleri
        → Müdürler: Bölümler sekmesindeki müdür satırında Cinsiyet + Stil listeleri, `ManagerProfile.gender/style` kalıcı slotta (`setManagerGender` / `setManagerStyle`).
        → Karakterler sekmesinde her ajan satırına Stil listesi eklendi (`CharacterAssignment.characterStyle`, `applyCharAssignments` uygular).
        → `buildRealisticHuman(..., style)` artık matrix/jedi/trooper için `buildAmbientActor` modelini kullanır; görünüm değişince `rigAppearance` imzası sayesinde rig yeniden kurulur (`scene.remove` + `disposeAmbient`).
+28. [x] CMD açıkken masa rengi = müdür (Hermes) rengi: aktif hermes CMD'si olan müdür takımı masası bölüm rengiyle candılLAyor (durum halkası pulse + monitör emisif).
+29. [x] Bakiye / aktif CMD durumu: 3D ofisin sol-alt köşesinde "Bakiye: $X" (bedrock kalan kredi, yoksa oturum harcaması) ve hangi terminalin aktif olduğu gösteriliyor (`activeTerminalId` + `terminals`).
+30. [x] Müdür devreye çıkış + Matrix dolaşma: müdür cmd açıkken müdür koltuktan kalkıp masasının etrafında gizli memuru rotası geziyor, balonunda "Düşman var mı?" görünüyor, sonra koltuğuna döner; matrix stilindeki non-müdür ajanlar da kısa bir rota dolaşıp döner.
+31. [x] Hermes masa eşlemesi: aktif süreçler süreç sırasına göre değil, `proc-${pid}` oturum kimliğiyle doğru müdür ekibine bağlanıyor; masa ışığı ve devreye çıkış yalnızca ilgili ekibe uygulanıyor.
 
 ## Notlar
 - Görsel doğrulama zorunlu: tsc/test/build yeşil olsa da tarayıcıda ekran görüntüsü al (`Page.bringToFront`, aksi halde 3D canvas çizilmez).
 - Çok müdür testi: Tüm Ofis açıkken birkaç kez `POST /api/simulate` (simülasyonlar ~30 sn sürer).
 - Arayüzde "açık CMD" ifadesi kullanılmasın (kullanıcı isteği).
+
+## Sunucu başlatma / durdurma (bat dosyaları)
+
+- Başlat: `start.bat` — port 1453 çakışma kontrolü yapar, ardından `node dist/server/server/index.js` çalıştırır (port 1453, ~80-90 MB bellek).
+- Alternatif başlat: `wscript AritkSanalOfis-Baslat.vbs` (arka planda, port 1453).
+- Durdur: `wscript AritkSanalOfis-Durdur.vbs` (port 1453'deki sunucuyu kapatır).
+- Manuel: `npm start` (yani `node dist/server/server/index.js`).
+- Değişikliklerin görünmesi için her build sonrası sunucunun yeniden başlatılması zorunludur.

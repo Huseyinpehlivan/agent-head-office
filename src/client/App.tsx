@@ -30,6 +30,9 @@ import {
   LayoutGrid,
   Building2,
   Monitor,
+  X,
+  Wallet,
+  ChevronDown,
 } from 'lucide-react';
 import type {
   AgentNode,
@@ -72,6 +75,7 @@ import {
   hashString,
 } from './types/officeSettings';
 import { computeClientMetrics, formatDuration, formatTokens } from './utils/format';
+import { findDetectedProcessForCommand, findSessionForProcess } from './utils/processSessions';
 
 type ActiveTab = 'office' | 'graph' | 'timeline' | 'analytics' | 'events' | 'terminal' | 'history';
 
@@ -79,12 +83,35 @@ const ALL_SESSIONS_ID = '__ALL_LIVE__';
 
 type CustomizeTab = 'genel' | 'bolumler' | 'karakterler' | 'gorunum';
 
+function isOfficeProcess(process: DetectedAiProcess): boolean {
+  return (
+    process.active &&
+    process.provider !== 'custom' &&
+    typeof process.terminal === 'string' &&
+    !/--(output|input)-format\s+stream-json/i.test(process.commandLine)
+  );
+}
+
+function processTerminalName(process: DetectedAiProcess): string {
+  const terminal = process.terminal?.replace(/\.exe$/i, '').toLowerCase();
+  if (terminal === 'cmd' || terminal === 'conhost') return 'CMD';
+  if (terminal === 'powershell' || terminal === 'pwsh') return 'PowerShell';
+  if (terminal === 'windowsterminal' || terminal === 'wt' || terminal === 'openconsole') {
+    return 'Windows Terminal';
+  }
+  if (terminal === 'code' || terminal === 'cursor' || terminal === 'windsurf') {
+    return terminal.toUpperCase();
+  }
+  return process.terminal?.replace(/\.exe$/i, '') ?? 'Terminal';
+}
+
 export default function App() {
   const [sessions, setSessions] = useState<SessionState[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string>(ALL_SESSIONS_ID);
   const [hookStatus, setHookStatus] = useState<HookStatusInfo | null>(null);
   const [detectedProcesses, setDetectedProcesses] = useState<DetectedAiProcess[]>([]);
   const [liveQuota, setLiveQuota] = useState<LiveQuotaSnapshot | null>(null);
+  const [processDetailsPid, setProcessDetailsPid] = useState<number | null>(null);
   const [connected, setConnected] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('office');
   const [selected, setSelected] = useState<SelectedItem>(null);
@@ -109,6 +136,82 @@ const processedManagerRef = useRef<Set<string>>(new Set());
   const [toast, setToast] = useState<string | null>(null);
   const [terminals, setTerminals] = useState<{ id: string; shell: 'cmd' | 'powershell'; label: string }[]>([]);
   const [activeTerminalId, setActiveTerminalId] = useState<string | null>(null);
+  const hasUserSelectedScopeRef = useRef(false);
+  const didAutoSelectProcessRef = useRef(false);
+
+  const officeProcesses = useMemo(
+    () =>
+      detectedProcesses
+        .filter(isOfficeProcess)
+        .sort((a, b) => b.lastSeenAt - a.lastSeenAt),
+    [detectedProcesses]
+  );
+  const selectedProcess =
+    officeProcesses.find((process) => activeSessionId === `proc-${process.pid}`) ?? null;
+
+  useEffect(() => {
+    if (
+      hasUserSelectedScopeRef.current ||
+      didAutoSelectProcessRef.current ||
+      activeSessionId !== ALL_SESSIONS_ID ||
+      officeProcesses.length === 0
+    ) {
+      return;
+    }
+    didAutoSelectProcessRef.current = true;
+    if (officeProcesses.length === 1) {
+      setActiveSessionId(`proc-${officeProcesses[0].pid}`);
+    }
+  }, [activeSessionId, officeProcesses]);
+
+  useEffect(() => {
+    if (
+      hasUserSelectedScopeRef.current ||
+      !didAutoSelectProcessRef.current ||
+      officeProcesses.length < 2 ||
+      !activeSessionId.startsWith('proc-')
+    ) {
+      return;
+    }
+    setActiveSessionId(ALL_SESSIONS_ID);
+    setProcessDetailsPid(null);
+  }, [activeSessionId, officeProcesses.length]);
+
+  useEffect(() => {
+    if (activeSessionId.startsWith('proc-') && !selectedProcess) {
+      setActiveSessionId(ALL_SESSIONS_ID);
+    }
+  }, [activeSessionId, selectedProcess]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/quota')
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Quota request failed: ${response.status}`);
+        return (await response.json()) as { liveQuota: LiveQuotaSnapshot | null };
+      })
+      .then(({ liveQuota: quota }) => {
+        if (cancelled || !quota) return;
+        setLiveQuota((current) => {
+          if (!current || quota.updatedAt >= current.updatedAt) return quota;
+          if (current.bedrockRemainingUsd == null && typeof quota.bedrockRemainingUsd === 'number') {
+            return {
+              ...current,
+              bedrockTotalCreditUsd: quota.bedrockTotalCreditUsd,
+              bedrockSpentUsd: quota.bedrockSpentUsd,
+              bedrockRemainingUsd: quota.bedrockRemainingUsd,
+            };
+          }
+          return current;
+        });
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) console.error('Unable to load the live quota snapshot', error);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Sayfa yenilendiğinde sunucudaki açık terminalleri geri yükle
   useEffect(() => {
@@ -211,7 +314,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
    *  Aynı zamanda kalıcı slota yazılır → pencere kapanıp açılınca ad geri gelir. */
   const setManagerName = (sessionId: string, name: string) => {
     const clean = name.trim();
-    const slot = managerKeys.indexOf(sessionId);
+    const slot = managerList.find((manager) => manager.sessionId === sessionId)?.teamIndex ?? -1;
     setSettings((prev) => {
       const next = { ...prev.managerNames };
       if (clean) next[sessionId] = clean;
@@ -228,7 +331,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
   };
   /** Müdürü bölüme bağla; eşleme kalıcı slota da yazılır (kural korunur) */
   const setManagerTeam = (sessionId: string, sectionId: string) => {
-    const slot = managerKeys.indexOf(sessionId);
+    const slot = managerList.find((manager) => manager.sessionId === sessionId)?.teamIndex ?? -1;
     setSettings((prev) => {
       const next = { ...prev.managerTeams };
       if (sectionId) next[sessionId] = sectionId;
@@ -246,7 +349,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
   };
   /** Müdürün karakter cinsiyeti (kalıcı slotta saklanır) */
   const setManagerGender = (sessionId: string, gender: CharacterType) => {
-    const slot = managerKeys.indexOf(sessionId);
+    const slot = managerList.find((manager) => manager.sessionId === sessionId)?.teamIndex ?? -1;
     setSettings((prev) => {
       const profiles = [...(prev.managerProfiles ?? [])];
       if (slot < 0) return prev;
@@ -257,7 +360,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
   };
   /** Müdürün karakter stili (klasik LEGO / Matrix / Jedi / Trooper) */
   const setManagerStyle = (sessionId: string, style: CharacterStyle) => {
-    const slot = managerKeys.indexOf(sessionId);
+    const slot = managerList.find((manager) => manager.sessionId === sessionId)?.teamIndex ?? -1;
     setSettings((prev) => {
       const profiles = [...(prev.managerProfiles ?? [])];
       if (slot < 0) return prev;
@@ -419,53 +522,49 @@ const processedManagerRef = useRef<Set<string>>(new Set());
     };
   }, []);
 
-  // Ofis hiyerarşisi: Patron → her CMD ajanı (Claude/Codex/Hermes oturumu) bir Ekip Müdürü → o oturumun alt ajanları ekip üyesi.
+  // Ofis hiyerarşisi: Patron → her CMD ajanı bir Ekip Müdürü → o oturumun alt ajanları ekip üyesi.
   // Tek oturum seçiliyken de aynı yapı kullanılır (1 ekip).
   const activeSession = useMemo(() => {
-    if (sessions.length === 0) return null;
+    if (sessions.length === 0 && officeProcesses.length === 0) return null;
     const customBoss = settings.bossName.trim() || DEFAULT_OFFICE_SETTINGS.bossName;
+    const bossChar = charAssignments.find((a) => a.agentId === 'unified:main');
 
-    const unifiedView = activeSessionId === ALL_SESSIONS_ID;
+    const unifiedView = activeSessionId === ALL_SESSIONS_ID || Boolean(selectedProcess);
     const picked = unifiedView ? null : sessions.find((s) => s.id === activeSessionId) ?? sessions[0];
+    const processTeamOrder = officeProcesses
+      .slice()
+      .sort(
+        (a, b) =>
+          (a.startedAt ?? a.firstSeenAt) - (b.startedAt ?? b.firstSeenAt) ||
+          a.pid - b.pid
+      );
 
     // ── Ekipler = açık CMD pencereleri ──
     // Her açık CMD ajanı (Hermes / Claude / Codex / Gemini süreci) bir Ekip Müdürü olur; önce açılan 1. müdür.
     // Süreç, aynı sağlayıcının en son güncellenen oturumuyla eşleşir; o oturumun API ile açtığı alt ajanlar ekip üyesidir.
     type Team = { sess?: SessionState; proc?: DetectedAiProcess };
-    const STALE_MS = 6 * 60 * 60 * 1000;
-    // Yalnızca gerçek bir terminal penceresinde (cmd, PowerShell, Windows Terminal, VS Code...) açık CLI'lar
-    const isCmdProcess = (p: DetectedAiProcess) =>
-      p.active &&
-      p.provider !== 'custom' &&
-      typeof p.terminal === 'string' &&
-      !/--(output|input)-format\s+stream-json/i.test(p.commandLine);
     let teams: Team[];
     if (picked) {
       teams = [{ sess: picked }];
     } else {
-      const procs = detectedProcesses.filter(isCmdProcess);
+      const procs = processTeamOrder.filter(
+        (process) => !selectedProcess || process.pid === selectedProcess.pid
+      );
       if (procs.length > 0) {
         const used = new Set<string>();
         const nowTs = Date.now();
         teams = procs.map((proc) => {
-          // Yalnızca bu pencere AÇILDIKTAN SONRA etkinlik gösteren oturum bu pencereye aittir (dünkü oturumlar bağlanmaz)
-          const openedAt = proc.startedAt ?? proc.firstSeenAt;
-          const sess = sessions
-            .filter(
-              (s) =>
-                s.provider === proc.provider &&
-                s.source !== 'simulator' &&
-                !used.has(s.id) &&
-                s.updatedAt >= openedAt - 60_000 &&
-                nowTs - s.updatedAt < STALE_MS
-            )
-            .sort((x, y) => y.updatedAt - x.updatedAt)[0];
+          const sess = findSessionForProcess(proc, sessions, nowTs, used);
           if (sess) used.add(sess.id);
           return { sess, proc };
         });
         // Ofis simülasyonu çalışıyorsa onun da bir müdürü olur
-        for (const s of sessions) {
-          if (s.source === 'simulator' && s.status === 'running' && !used.has(s.id)) teams.push({ sess: s });
+        if (!selectedProcess) {
+          for (const s of sessions) {
+            if (s.source === 'simulator' && s.status === 'running' && !used.has(s.id)) {
+              teams.push({ sess: s });
+            }
+          }
         }
         teams.sort(
           (x, y) =>
@@ -497,12 +596,17 @@ const processedManagerRef = useRef<Set<string>>(new Set());
         name: customBoss,
         agentType: 'orchestrator',
         role: 'main',
-        provider: 'claude',
+        provider:
+          selectedProcess?.provider ??
+          picked?.provider ??
+          (teams.length === 1 ? teams[0].proc?.provider ?? teams[0].sess?.provider ?? 'claude' : 'custom'),
         status: anyRunning ? 'running' : 'completed',
         startedAt: earliest,
         endedAt: anyRunning ? undefined : latest,
         toolIds: [],
         tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        ...(bossChar?.characterType ? { characterType: bossChar.characterType } : {}),
+        ...(bossChar?.characterStyle ? { characterStyle: bossChar.characterStyle } : {}),
       },
     };
     const tools: SessionState['tools'] = {};
@@ -511,6 +615,9 @@ const processedManagerRef = useRef<Set<string>>(new Set());
     const sameProviderCount: Record<string, number> = {};
 
     teams.forEach(({ sess, proc }, teamIndex) => {
+      const teamSlot = proc
+        ? Math.max(0, processTeamOrder.findIndex((process) => process.pid === proc.pid))
+        : teamIndex;
       const key = sess?.id ?? `proc-${proc!.pid}`;
       const mgrId = `${key}:mgr`;
       const provider = proc?.provider ?? sess!.provider;
@@ -535,16 +642,16 @@ const processedManagerRef = useRef<Set<string>>(new Set());
       }
 
       // Kalıcı müdür slotu: pencere kapansa da atanan ad + bölüm kuralı korunur
-      const profile = picked ? undefined : settings.managerProfiles?.[teamIndex];
+      const profile = picked ? undefined : settings.managerProfiles?.[teamSlot];
       const preferredSectionId = settings.managerTeams?.[key] ?? profile?.sectionId;
       const preferredIdx =
         preferredSectionId
           ? settings.teamSections.findIndex((s) => s.id === preferredSectionId)
           : -1;
       const section =
-        preferredIdx >= 0 ? settings.teamSections[preferredIdx] : settings.teamSections[teamIndex];
-      const teamName = section?.name ?? `${locale === 'tr' ? 'Ajan Ekibi' : 'Agent Team'} ${teamIndex + 1}`;
-      const teamColor = section?.color ?? SECTION_COLOR_PALETTE[teamIndex % SECTION_COLOR_PALETTE.length];
+        preferredIdx >= 0 ? settings.teamSections[preferredIdx]         : settings.teamSections[teamSlot];
+      const teamName = section?.name ?? `${locale === 'tr' ? 'Ajan Ekibi' : 'Agent Team'} ${teamSlot + 1}`;
+      const teamColor = section?.color ?? SECTION_COLOR_PALETTE[teamSlot % SECTION_COLOR_PALETTE.length];
       const custom = settings.managerNames[key]?.trim() || profile?.name?.trim();
       const managerName = custom || procLabel || sess?.projectName || main?.name || 'CMD';
 
@@ -580,7 +687,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
         customName: custom || null,
         ...(profile?.gender ? { characterType: profile.gender } : {}),
         ...(profile?.style ? { characterStyle: profile.style } : {}),
-        teamIndex,
+        teamIndex: teamSlot,
         teamName,
         teamColor,
       } as AgentNode;
@@ -602,25 +709,47 @@ const processedManagerRef = useRef<Set<string>>(new Set());
     });
 
     events.sort((x, y) => x.timestamp - y.timestamp);
-    const base = picked ?? sourceList[0] ?? sessions[0];
+    const processOnlyBase: SessionState | undefined = selectedProcess
+      ? {
+          id: `proc-${selectedProcess.pid}`,
+          projectName: selectedProcess.label,
+          source: 'process',
+          provider: selectedProcess.provider,
+          status: selectedProcess.active ? 'running' : 'idle',
+          startedAt: selectedProcess.startedAt ?? selectedProcess.firstSeenAt,
+          updatedAt: selectedProcess.lastSeenAt,
+          contextTokens: 0,
+          prompts: [],
+          agents: {},
+          tools: {},
+          events: [],
+        }
+      : undefined;
+    const base = picked ?? sourceList[0] ?? processOnlyBase ?? sessions[0];
+    if (!base) return null;
+    const sessionModel =
+      sourceList[0]?.model ??
+      [...events].reverse().find((event) => Boolean(event.model))?.model;
 
     return {
-      id: picked?.id ?? ALL_SESSIONS_ID,
+      id: picked?.id ?? (selectedProcess ? `proc-${selectedProcess.pid}` : ALL_SESSIONS_ID),
       projectName: picked
         ? picked.projectName
-        : locale === 'tr'
-          ? 'Tüm Aktif AI Ofisi'
-          : 'All Active AI Office',
-      cwd: picked?.cwd,
+        : selectedProcess
+          ? sourceList[0]?.projectName ?? selectedProcess.label
+          : locale === 'tr'
+            ? 'Tüm Aktif AI Ofisi'
+            : 'All Active AI Office',
+      cwd: picked?.cwd ?? sourceList[0]?.cwd,
       source: base.source,
-      provider: base.provider,
-      model: picked?.model,
+      provider: selectedProcess?.provider ?? base.provider,
+      model: picked?.model ?? (selectedProcess ? sessionModel : undefined),
       status: anyRunning ? 'running' : 'completed',
       startedAt: earliest,
       updatedAt: latest,
       endedAt: anyRunning ? undefined : latest,
       contextTokens: Math.max(0, ...sourceList.map((s) => s.contextTokens || 0)),
-      reportedCostUsd: picked?.reportedCostUsd,
+      reportedCostUsd: picked?.reportedCostUsd ?? (selectedProcess ? sourceList[0]?.reportedCostUsd : undefined),
       prompts,
       agents: applyCharAssignments(agents),
       tools,
@@ -633,7 +762,10 @@ const processedManagerRef = useRef<Set<string>>(new Set());
     settings.teamSections,
     settings.managerNames,
     settings.managerTeams,
+    settings.managerProfiles,
     detectedProcesses,
+    officeProcesses,
+    selectedProcess,
     locale,
     charAssignments,
   ]);
@@ -647,8 +779,6 @@ const processedManagerRef = useRef<Set<string>>(new Set());
     [activeSession]
   );
 
-  const managerKeys = useMemo(() => managerList.map((m) => m.sessionId), [managerList]);
-
   // Yeni müdür penceresi açıldığında oturum kimliğine bağlı sabit bir ekip bölümü ata.
   // Bu sayfa müdür penceresi kapanıp yeniden açıldığında diğer müdürlerin rengi/numarası değişmez.
   useEffect(() => {
@@ -657,7 +787,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
     managerList.forEach((m, idx) => {
       if (!next[m.sessionId] && !processedManagerRef.current.has(m.sessionId)) {
         // Kalıcı slotta bölüm kuralı varsa onu kullan, yoksa kimliğe göre sabit seç
-        const savedSection = settings.managerProfiles?.[idx]?.sectionId;
+        const savedSection = settings.managerProfiles?.[m.teamIndex ?? idx]?.sectionId;
         const savedValid = savedSection && settings.teamSections.some((s) => s.id === savedSection);
         const stableIdx = hashString(m.sessionId) % settings.teamSections.length;
         next[m.sessionId] = savedValid ? savedSection! : settings.teamSections[stableIdx].id;
@@ -678,6 +808,25 @@ const processedManagerRef = useRef<Set<string>>(new Set());
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3200);
+  };
+
+  const selectOfficeProcess = (process: DetectedAiProcess) => {
+    hasUserSelectedScopeRef.current = true;
+    setActiveSessionId(`proc-${process.pid}`);
+    setSelected(null);
+    setProcessDetailsPid(process.pid);
+  };
+
+  const handleDetectedProcessShortcut = (command: string): string | null => {
+    const process = findDetectedProcessForCommand(command, officeProcesses);
+    if (!process) return null;
+    selectOfficeProcess(process);
+    setActiveTab('office');
+    const message = locale === 'tr'
+      ? `${process.label} (PID ${process.pid}) ofiste seçildi. Bu yalnızca mevcut süreç telemetrisini açar; dış terminale komut aktarmaz.`
+      : `${process.label} (PID ${process.pid}) selected in the office. This opens existing process telemetry; it does not send input to the external terminal.`;
+    showToast(message);
+    return message;
   };
 
   const handleSimulate = async () => {
@@ -868,7 +1017,12 @@ const processedManagerRef = useRef<Set<string>>(new Set());
     className?: string;
   }) => (
     <div className="space-y-1">
-      <label className="text-[10px] font-medium text-slate-400 uppercase tracking-wider">{props.label}</label>
+      <label
+        htmlFor={props.id}
+        className={`text-[10px] font-medium uppercase tracking-wider ${isLight ? 'text-slate-600' : 'text-slate-400'}`}
+      >
+        {props.label}
+      </label>
       <input
         id={props.id}
         type={props.type ?? 'text'}
@@ -885,7 +1039,51 @@ const processedManagerRef = useRef<Set<string>>(new Set());
     </div>
   );
 
-  const activeCmdCount = detectedProcesses.filter((p) => p.active).length;
+  const activeCmdCount = officeProcesses.length;
+  const selectedSourceSession = selectedProcess
+    ? findSessionForProcess(selectedProcess, sessions, Date.now())
+    : sessions.find((session) => session.id === activeSessionId);
+  const activeSessionQuota =
+    liveQuota?.source === 'claude-statusline' &&
+    liveQuota.sessionId &&
+    selectedSourceSession?.provider === 'claude' &&
+    selectedSourceSession.id === liveQuota.sessionId
+      ? liveQuota
+      : null;
+  const processDetails = officeProcesses.find((process) => process.pid === processDetailsPid) ?? null;
+  const processDetailsSession = processDetails
+    ? findSessionForProcess(processDetails, sessions, Date.now())
+    : undefined;
+  const processDetailsQuota =
+    liveQuota?.source === 'claude-statusline' &&
+    processDetailsSession?.provider === 'claude' &&
+    processDetailsSession.id === liveQuota?.sessionId
+      ? liveQuota
+      : null;
+  const processDetailsModel =
+    processDetailsQuota?.modelName ??
+    processDetailsSession?.model ??
+    [...(processDetailsSession?.events ?? [])].reverse().find((event) => Boolean(event.model))?.model;
+  const processDetailsManager = processDetails
+    ? Object.values(activeSession?.agents ?? {}).find(
+        (agent) =>
+          agent.roleTitle === 'manager' &&
+          agent.sessionId === (processDetailsSession?.id ?? `proc-${processDetails.pid}`)
+      )
+    : undefined;
+  const bedrockTotalUsd = liveQuota?.bedrockTotalCreditUsd;
+  const bedrockSpentUsd = liveQuota?.bedrockSpentUsd;
+  const bedrockRemainingUsd =
+    liveQuota?.bedrockRemainingUsd ??
+    (typeof bedrockTotalUsd === 'number' && typeof bedrockSpentUsd === 'number'
+      ? bedrockTotalUsd - bedrockSpentUsd
+      : undefined);
+  const bedrockRemainingPct =
+    typeof bedrockRemainingUsd === 'number' &&
+    typeof bedrockTotalUsd === 'number' &&
+    bedrockTotalUsd > 0
+      ? Math.max(0, Math.min(100, (bedrockRemainingUsd / bedrockTotalUsd) * 100))
+      : null;
 
   // Üst menü yardımcıları
   const fmtReset = (ts?: number) => {
@@ -965,12 +1163,12 @@ const processedManagerRef = useRef<Set<string>>(new Set());
     >
       {/* Üst Menü — marka, oturum, canlı limitler ve eylemler */}
       <header
-        className={`relative z-20 flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2 backdrop-blur-xl transition-colors ${
+        className={`relative z-20 flex shrink-0 flex-wrap items-center gap-x-2 gap-y-2 border-b px-3 py-2 backdrop-blur-xl transition-colors ${
           isLight ? 'border-slate-200 bg-white/95' : 'border-slate-800/80 bg-[#0b0f18]/95'
         }`}
       >
         {/* Marka */}
-        <div className="mr-1 flex items-center gap-2.5">
+        <div className="order-1 mr-auto flex items-center gap-2.5">
           <div
             className={`relative flex h-9 w-9 items-center justify-center rounded-2xl border shadow-lg ${
               isLight
@@ -1012,55 +1210,200 @@ const processedManagerRef = useRef<Set<string>>(new Set());
         </div>
 
         {/* Oturum seçici */}
+        <div
+          className={`order-3 flex w-full min-w-0 flex-wrap items-center gap-2 border-t pt-2 ${
+            isLight ? 'border-slate-100' : 'border-slate-800/70'
+          }`}
+        >
         <select
           value={activeSessionId}
           onChange={(e) => {
-            setActiveSessionId(e.target.value);
+            const value = e.target.value;
+            hasUserSelectedScopeRef.current = true;
+            setActiveSessionId(value);
             setSelected(null);
+            setProcessDetailsPid(value.startsWith('proc-') ? Number(value.slice(5)) : null);
           }}
+          aria-label={locale === 'tr' ? 'Terminal veya oturum seç' : 'Choose terminal or session'}
           className={`h-9 max-w-[230px] rounded-xl border px-2.5 font-mono text-[11px] focus:outline-none ${
             isLight
               ? 'border-slate-300 bg-slate-50 text-slate-800 focus:border-sky-500'
               : 'border-slate-800 bg-slate-950 text-slate-200 focus:border-cyan-500'
           }`}
         >
-          {sessions.length === 0 ? (
+          {sessions.length === 0 && officeProcesses.length === 0 ? (
             <option value={ALL_SESSIONS_ID}>{t(locale, 'noSession')}</option>
           ) : (
             <>
               <option value={ALL_SESSIONS_ID}>
-                🏢 {locale === 'tr' ? `Tüm Ofis (${activeCmdCount} aktif CMD)` : `All Office (${activeCmdCount} active CMD)`}
+                {locale === 'tr'
+                  ? `Tüm Ofis · ${activeCmdCount} açık terminal`
+                  : `All Office · ${activeCmdCount} open terminal${activeCmdCount === 1 ? '' : 's'}`}
               </option>
-              {sessions.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.status === 'running' ? '● ' : '○ '}
-                  [{s.provider.toUpperCase()}] {s.projectName} ({s.id.slice(0, 8)})
-                </option>
-              ))}
+              {officeProcesses.length > 0 && (
+                <optgroup label={locale === 'tr' ? 'Açık AI terminalleri' : 'Open AI terminals'}>
+                  {officeProcesses.map((process) => {
+                    const owner = findSessionForProcess(process, sessions, Date.now());
+                    const label = [
+                      processTerminalName(process),
+                      process.label,
+                      owner?.projectName,
+                      `PID ${process.pid}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ');
+                    return (
+                      <option key={process.pid} value={`proc-${process.pid}`}>
+                        ● {label}
+                      </option>
+                    );
+                  })}
+                </optgroup>
+              )}
+              {sessions.length > 0 && (
+                <optgroup label={locale === 'tr' ? 'Oturumlar' : 'Sessions'}>
+                  {sessions.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.status === 'running' ? '● ' : '○ '}
+                      [{s.provider.toUpperCase()}] {s.projectName} ({s.id.slice(0, 8)})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </>
           )}
         </select>
 
-        {/* Canlı limit özeti (Claude Code statusLine) — her sekmede görünür */}
-        {liveQuota ? (
+        {officeProcesses.length > 0 && (
+          <div className="relative min-w-0 max-w-[calc(100vw-24px)] sm:max-w-[min(42vw,620px)]">
+            <div
+              aria-label={locale === 'tr' ? 'Açık AI terminalleri' : 'Open AI terminals'}
+              className="flex min-w-0 items-center gap-1.5 overflow-x-auto py-0.5"
+            >
+              {officeProcesses.map((process) => {
+                const isSelected = activeSessionId === `proc-${process.pid}`;
+                return (
+                  <button
+                    key={process.pid}
+                    type="button"
+                    onClick={() => selectOfficeProcess(process)}
+                    aria-pressed={isSelected}
+                    aria-label={`${processTerminalName(process)} · ${process.label} · PID ${process.pid}`}
+                    className={`flex h-11 shrink-0 items-center gap-1.5 rounded-lg border px-2 transition-colors sm:h-8 ${
+                      isSelected
+                        ? isLight
+                          ? 'border-sky-400 bg-sky-50 text-sky-900'
+                          : 'border-cyan-400/60 bg-cyan-400/10 text-cyan-100'
+                        : isLight
+                          ? 'border-slate-200 bg-white text-slate-700 hover:border-sky-300'
+                          : 'border-slate-700 bg-slate-900/80 text-slate-300 hover:border-cyan-500/50'
+                    }`}
+                  >
+                    <Monitor className={`h-3 w-3 shrink-0 ${isSelected ? 'text-cyan-400' : 'text-slate-400'}`} />
+                    <span className="font-mono text-[9px] font-semibold">{processTerminalName(process)}</span>
+                    <span className="max-w-[96px] truncate text-[10px]">{process.label}</span>
+                    <span className={`font-mono text-[9px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                      {process.pid}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {processDetails && (
+              <section
+                aria-label={t(locale, 'processDetailsTitle')}
+                className={`absolute left-0 top-full z-50 mt-2 w-[min(92vw,400px)] rounded-2xl border p-3 shadow-2xl ${
+                  isLight
+                    ? 'border-slate-200 bg-white text-slate-900 shadow-slate-900/20'
+                    : 'border-slate-700 bg-[#0d1524] text-slate-100 shadow-black/50'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className={`text-[9px] font-bold uppercase tracking-[0.16em] ${isLight ? 'text-sky-700' : 'text-cyan-300'}`}>
+                      {t(locale, 'processDetailsTitle')}
+                    </p>
+                    <h2 className="mt-1 truncate text-sm font-semibold">
+                      {processTerminalName(processDetails)} · {processDetails.label}
+                    </h2>
+                    <p className={`mt-0.5 font-mono text-[10px] ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+                      {processDetails.provider.toUpperCase()} · PID {processDetails.pid}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={locale === 'tr' ? 'Ayrıntıları kapat' : 'Close details'}
+                    onClick={() => setProcessDetailsPid(null)}
+                    className={`flex min-h-11 min-w-11 items-center justify-center rounded-lg sm:min-h-0 sm:min-w-0 sm:p-1.5 ${isLight ? 'text-slate-600 hover:bg-slate-100' : 'text-slate-300 hover:bg-slate-800'}`}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <div className={`mt-3 grid grid-cols-2 gap-2 border-t pt-3 text-[10px] ${isLight ? 'border-slate-200' : 'border-slate-800'}`}>
+                  <div>
+                    <p className={isLight ? 'text-slate-500' : 'text-slate-400'}>{t(locale, 'model')}</p>
+                    <p className="mt-0.5 truncate font-mono font-semibold">
+                      {processDetailsModel ?? t(locale, 'notAvailable')}
+                    </p>
+                  </div>
+                  <div>
+                    <p className={isLight ? 'text-slate-500' : 'text-slate-400'}>
+                      {locale === 'tr' ? 'Ofis karakteri' : 'Office character'}
+                    </p>
+                    <p className="mt-0.5 truncate font-semibold">
+                      {processDetailsManager?.name ?? t(locale, 'notAvailable')}
+                    </p>
+                    {processDetailsManager?.characterType && (
+                      <p className={isLight ? 'text-slate-500' : 'text-slate-400'}>
+                        {processDetailsManager.characterType === 'female'
+                          ? t(locale, 'charFemale')
+                          : processDetailsManager.characterType === 'male'
+                            ? t(locale, 'charMale')
+                            : t(locale, 'charNeutral')}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                {processDetailsQuota ? (
+                  <div className={`mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t pt-3 ${isLight ? 'border-slate-200' : 'border-slate-800'}`}>
+                    {quotaChip(locale === 'tr' ? '5 saat' : '5h', processDetailsQuota.fiveHourPct, processDetailsQuota.fiveHourResetsAt, 'bg-cyan-400')}
+                    {quotaChip(locale === 'tr' ? '7 gün' : '7d', processDetailsQuota.sevenDayPct, processDetailsQuota.sevenDayResetsAt, 'bg-indigo-400')}
+                    {typeof processDetailsQuota.contextUsedPct === 'number' && (
+                      <span className="font-mono text-[10px] text-violet-400">
+                        {locale === 'tr' ? 'Bağlam' : 'Context'} %{Math.round(processDetailsQuota.contextUsedPct)}
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <p className={`mt-3 border-t pt-3 text-[10px] leading-relaxed ${isLight ? 'border-slate-200 text-slate-600' : 'border-slate-800 text-slate-400'}`}>
+                    {t(locale, processDetailsSession ? 'processQuotaUnavailable' : 'processSessionUnavailable')}
+                  </p>
+                )}
+              </section>
+            )}
+          </div>
+        )}
+
+        {/* Claude limits are scoped to the selected transcript session only. */}
+        {activeSessionQuota ? (
           <div
             className={`flex h-9 items-center gap-2.5 rounded-xl border px-2.5 ${
               isLight ? 'border-slate-200 bg-slate-50' : 'border-slate-800 bg-slate-950/70'
             }`}
-            title={locale === 'tr' ? 'Claude Code canlı limitleri' : 'Claude Code live limits'}
+            title={locale === 'tr' ? 'Seçili Claude Code oturumunun canlı limitleri' : 'Live limits for the selected Claude Code session'}
           >
             <Gauge className={`h-3.5 w-3.5 ${isLight ? 'text-sky-600' : 'text-cyan-400'}`} />
-            {quotaChip(locale === 'tr' ? '5sa' : '5h', liveQuota.fiveHourPct, liveQuota.fiveHourResetsAt, 'bg-cyan-400')}
-            {quotaChip(locale === 'tr' ? '7g' : '7d', liveQuota.sevenDayPct, liveQuota.sevenDayResetsAt, 'bg-indigo-400')}
-            {typeof liveQuota.contextUsedPct === 'number' ? (
+            {quotaChip(locale === 'tr' ? '5sa' : '5h', activeSessionQuota.fiveHourPct, activeSessionQuota.fiveHourResetsAt, 'bg-cyan-400')}
+            {quotaChip(locale === 'tr' ? '7g' : '7d', activeSessionQuota.sevenDayPct, activeSessionQuota.sevenDayResetsAt, 'bg-indigo-400')}
+            {typeof activeSessionQuota.contextUsedPct === 'number' ? (
               <span className={`font-mono text-[10px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                 {locale === 'tr' ? 'bağlam' : 'ctx'}{' '}
                 <span className={`font-bold ${isLight ? 'text-violet-700' : 'text-violet-300'}`}>
-                  %{Math.round(liveQuota.contextUsedPct)}
+                  %{Math.round(activeSessionQuota.contextUsedPct)}
                 </span>
               </span>
             ) : null}
-            {typeof liveQuota.sessionCostUsd === 'number' ? (
+            {typeof activeSessionQuota.sessionCostUsd === 'number' ? (
               <span
                 className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold ${
                   isLight
@@ -1068,14 +1411,78 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                     : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                 }`}
               >
-                ${liveQuota.sessionCostUsd.toFixed(2)}
+                ${activeSessionQuota.sessionCostUsd.toFixed(2)}
               </span>
             ) : null}
           </div>
         ) : null}
 
+        {typeof bedrockRemainingUsd === 'number' && (
+          <details className="group relative">
+            <summary
+              aria-label={t(locale, 'bedrockAccountBalance')}
+              title={locale === 'tr' ? 'Hesap genelindeki Bedrock bakiyesi · ayrıntılar için açın' : 'Account-wide Bedrock balance · expand for details'}
+              className={`flex h-11 cursor-pointer list-none items-center gap-1.5 rounded-xl border px-2 transition-colors sm:h-8 [&::-webkit-details-marker]:hidden ${
+                isLight
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900 hover:border-emerald-300'
+                  : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200 hover:border-emerald-400/50'
+              }`}
+            >
+              <Wallet className="h-3 w-3 shrink-0" />
+              <span className="font-mono text-[10px] font-bold">${bedrockRemainingUsd.toFixed(2)}</span>
+              {bedrockRemainingPct !== null && (
+                <span className={`h-1.5 w-12 overflow-hidden rounded-full ${isLight ? 'bg-emerald-200' : 'bg-emerald-950'}`}>
+                  <span
+                    className="block h-full rounded-full bg-emerald-500"
+                    style={{ width: `${bedrockRemainingPct}%` }}
+                  />
+                </span>
+              )}
+              <ChevronDown className="h-3 w-3 opacity-70 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className={`absolute right-0 top-full z-50 mt-2 w-56 rounded-2xl border p-3 shadow-2xl ${
+              isLight ? 'border-slate-200 bg-white text-slate-900 shadow-slate-900/20' : 'border-slate-700 bg-[#0d1524] text-slate-100 shadow-black/50'
+            }`}>
+              <p className={`text-[9px] font-bold uppercase tracking-[0.16em] ${isLight ? 'text-emerald-700' : 'text-emerald-300'}`}>
+                {t(locale, 'bedrockAccountBalance')}
+              </p>
+              <p className={`mt-1 text-[9px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                {locale === 'tr' ? 'Terminale değil, hesaba aittir' : 'Account-wide, not terminal-specific'}
+              </p>
+              <div className="mt-3 space-y-2 text-[11px]">
+                <div className="flex justify-between gap-3">
+                  <span className={isLight ? 'text-slate-600' : 'text-slate-400'}>{locale === 'tr' ? 'Kalan' : 'Remaining'}</span>
+                  <b className="font-mono">${bedrockRemainingUsd.toFixed(2)}</b>
+                </div>
+                {typeof bedrockSpentUsd === 'number' && (
+                  <div className="flex justify-between gap-3">
+                    <span className={isLight ? 'text-slate-600' : 'text-slate-400'}>{locale === 'tr' ? 'Harcanan' : 'Spent'}</span>
+                    <b className="font-mono">${bedrockSpentUsd.toFixed(2)}</b>
+                  </div>
+                )}
+                {typeof bedrockTotalUsd === 'number' && (
+                  <div className="flex justify-between gap-3">
+                    <span className={isLight ? 'text-slate-600' : 'text-slate-400'}>{locale === 'tr' ? 'Toplam kredi' : 'Total credit'}</span>
+                    <b className="font-mono">${bedrockTotalUsd.toFixed(2)}</b>
+                  </div>
+                )}
+                {liveQuota?.updatedAt && (
+                  <div className={`border-t pt-2 text-[9px] ${isLight ? 'border-slate-200 text-slate-500' : 'border-slate-800 text-slate-400'}`}>
+                    {locale === 'tr' ? 'Güncellendi' : 'Updated'} ·{' '}
+                    {new Date(liveQuota.updatedAt).toLocaleTimeString(locale === 'tr' ? 'tr-TR' : 'en-US', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </details>
+        )}
+        </div>
+
         {/* Sağ araç çubuğu */}
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="order-2 ml-auto flex items-center gap-1.5">
           <div
             className={`flex items-center gap-0.5 rounded-xl border p-1 ${
               isLight ? 'border-slate-200 bg-slate-50' : 'border-slate-800 bg-slate-950/70'
@@ -1191,7 +1598,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
       {/* Main Content */}
       {!activeSession || !metrics ? (
         <main
-          className={`flex flex-1 flex-col items-center justify-center bg-dot-grid p-6 text-center ${
+          className={`flex flex-1 flex-col items-center justify-center p-6 text-center ${
             isLight ? 'bg-slate-100' : 'bg-[#090b10]'
           }`}
         >
@@ -1370,8 +1777,6 @@ const processedManagerRef = useRef<Set<string>>(new Set());
               {activeTab === 'office' && (
                 <Office3DScene
                   session={activeSession}
-                  allSessions={sessions}
-                  liveQuota={liveQuota}
                   now={now}
                   selected={selected}
                   onSelect={setSelected}
@@ -1379,6 +1784,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                   settings={settings}
                   onRenameDesk={setDeskName}
                   onRenameSection={setSectionName}
+                  detectedProcesses={detectedProcesses}
                 />
               )}
               {activeTab === 'graph' && (
@@ -1388,6 +1794,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                   selected={selected}
                   onSelect={setSelected}
                   locale={locale}
+                  terminal={selectedProcess ?? undefined}
                   onRenameManager={setManagerName}
                 />
               )}
@@ -1406,6 +1813,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                   metrics={metrics}
                   now={now}
                   locale={locale}
+                  isLight={isLight}
                 />
               )}
               {activeTab === 'events' && (
@@ -1419,6 +1827,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                   activeTerminalId={activeTerminalId}
                   setActiveTerminalId={setActiveTerminalId}
                   terminals={terminals}
+                  onSelectDetectedProcess={handleDetectedProcessShortcut}
                   wsUrl={`${
                     window.location.protocol === 'https:' ? 'wss:' : 'ws:'
                   }//${window.location.host}/ws`}
@@ -1446,73 +1855,143 @@ const processedManagerRef = useRef<Set<string>>(new Set());
         </div>
       )}
 
-      {/* Office Customization Modal — Modernized */}
+      {/* Office settings workspace */}
       {customizeOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-2 backdrop-blur-sm sm:p-5"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setCustomizeOpen(false);
+          }}
+        >
           <div
-            className={`max-h-[92vh] w-full max-w-2xl flex flex-col rounded-3xl border shadow-2xl ${
-              isLight ? 'border-slate-200 bg-white text-slate-900' : 'border-slate-800 bg-[#0d111a] text-slate-100'
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="customize-title"
+            className={`grid h-[min(900px,calc(100dvh-16px))] w-full max-w-6xl grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden rounded-[26px] border shadow-[0_28px_90px_rgba(0,0,0,0.55)] ${
+              isLight
+                ? 'border-slate-200 bg-white text-slate-900'
+                : 'border-slate-700/80 bg-[#0d1118] text-slate-100'
             }`}
           >
-            {/* Header */}
-            <div className={isLight ? 'flex items-center justify-between border-b border-slate-200 bg-slate-50 px-6 py-4 rounded-t-3xl' : 'flex items-center justify-between border-b border-slate-800 bg-slate-950/70 px-6 py-4 rounded-t-3xl'}>
-              <div className="flex items-center gap-3">
-                <div className={isLight ? 'flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600' : 'flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/20 text-amber-400'}>
-                  <SlidersHorizontal className="h-5 w-5" />
+            <div
+              className={`flex min-w-0 items-center justify-between gap-4 border-b px-4 py-3.5 sm:px-6 ${
+                isLight ? 'border-slate-200 bg-white' : 'border-slate-800 bg-[#101722]'
+              }`}
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <div
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                    isLight ? 'bg-amber-100 text-amber-800' : 'bg-amber-400/15 text-amber-300'
+                  }`}
+                >
+                  <SlidersHorizontal className="h-[18px] w-[18px]" />
                 </div>
-                <div>
-                  <h2 className="text-sm font-bold tracking-tight">{t(locale, 'customizeOffice')}</h2>
-                  <p className="text-[10px] text-slate-500">Ofis düzeni, renkler ve ayarlarınızı yapılandırın.</p>
+                <div className="min-w-0">
+                  <h2 id="customize-title" className="text-base font-bold tracking-tight sm:text-lg">
+                    {t(locale, 'customizeOffice')}
+                  </h2>
+                  <p className={`mt-0.5 truncate text-xs ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+                    {t(locale, 'settingsDescription')}
+                  </p>
                 </div>
               </div>
-              <button
-                onClick={() => {
-                  setSettings({ ...DEFAULT_OFFICE_SETTINGS });
-                  setCharAssignments([...DEFAULT_CHARACTER_ASSIGNMENTS]);
-                  setHexDraft1(DEFAULT_OFFICE_SETTINGS.bannerColor1);
-                  setHexDraft2(DEFAULT_OFFICE_SETTINGS.bannerColor2);
-                }}
-                className={isLight ? 'flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-semibold transition cursor-pointer text-slate-500 hover:bg-slate-100 hover:text-slate-900' : 'flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-semibold transition cursor-pointer text-slate-400 hover:bg-slate-800 hover:text-slate-200'}
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                {t(locale, 'resetDefaults')}
-              </button>
+              <div className="flex shrink-0 items-center gap-2">
+                <span
+                  className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold sm:inline-flex ${
+                    connected
+                      ? isLight
+                        ? 'bg-emerald-50 text-emerald-800'
+                        : 'bg-emerald-400/10 text-emerald-300'
+                      : isLight
+                        ? 'bg-slate-100 text-slate-600'
+                        : 'bg-slate-800 text-slate-300'
+                  }`}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-emerald-500' : 'bg-slate-500'}`} />
+                  {connected ? t(locale, 'connected') : t(locale, 'disconnected')}
+                </span>
+                <button
+                  onClick={() => {
+                    setSettings({ ...DEFAULT_OFFICE_SETTINGS });
+                    setCharAssignments([...DEFAULT_CHARACTER_ASSIGNMENTS]);
+                    setHexDraft1(DEFAULT_OFFICE_SETTINGS.bannerColor1);
+                    setHexDraft2(DEFAULT_OFFICE_SETTINGS.bannerColor2);
+                  }}
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                    isLight
+                      ? 'text-slate-600 hover:bg-slate-100 focus-visible:outline-sky-600'
+                      : 'text-slate-300 hover:bg-slate-800 focus-visible:outline-cyan-300'
+                  }`}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">{t(locale, 'resetDefaults')}</span>
+                </button>
+                <button
+                  onClick={() => setCustomizeOpen(false)}
+                  aria-label={t(locale, 'close')}
+                  className={`flex h-9 w-9 items-center justify-center rounded-lg transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                    isLight
+                      ? 'text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-sky-600'
+                      : 'text-slate-400 hover:bg-slate-800 hover:text-white focus-visible:outline-cyan-300'
+                  }`}
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
-            {/* Tab Strip */}
-            <div className={isLight ? 'flex gap-1 border-b border-slate-200 bg-white px-6 py-2' : 'flex gap-1 border-b border-slate-800 bg-slate-950/40 px-6 py-2'}>
+            <div className="grid min-h-0 grid-cols-1 md:grid-cols-[220px_minmax(0,1fr)]">
+              <nav
+                role="tablist"
+                aria-label={t(locale, 'customizeOffice')}
+                className={`flex gap-1 overflow-x-auto border-b p-2 md:flex-col md:overflow-y-auto md:border-b-0 md:border-r md:p-4 ${
+                  isLight ? 'border-slate-200 bg-slate-50/80' : 'border-slate-800 bg-[#0b111a]'
+                }`}
+              >
               {[
-                { id: 'genel' as CustomizeTab, label: 'Genel', icon: Building2 },
-                { id: 'bolumler' as CustomizeTab, label: 'Bölümler', icon: LayoutGrid },
-                { id: 'karakterler' as CustomizeTab, label: 'Karakterler', icon: User },
-                { id: 'gorunum' as CustomizeTab, label: 'Görünüm', icon: Monitor },
+                { id: 'genel' as CustomizeTab, label: t(locale, 'settingsGeneral'), icon: Building2 },
+                { id: 'bolumler' as CustomizeTab, label: t(locale, 'settingsSections'), icon: LayoutGrid },
+                { id: 'karakterler' as CustomizeTab, label: t(locale, 'settingsCharacters'), icon: User },
+                { id: 'gorunum' as CustomizeTab, label: t(locale, 'settingsAppearance'), icon: Monitor },
               ].map((tab) => (
                 <button
                   key={tab.id}
+                  id={`customize-tab-${tab.id}`}
+                  role="tab"
+                  aria-selected={customizeTab === tab.id}
+                  aria-controls="customize-tabpanel"
                   onClick={() => setCustomizeTab(tab.id)}
-                  className={`flex items-center gap-1.5 px-3 py-2 text-[10px] font-semibold transition-all ${
+                  className={`flex min-h-10 shrink-0 items-center gap-2.5 rounded-lg px-3 text-left text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 md:w-full ${
                     customizeTab === tab.id
                       ? isLight
-                        ? 'bg-white border-b-2 border-sky-600 text-sky-700 shadow-sm'
-                        : 'bg-cyan-500/10 border-b-2 border-cyan-400 text-cyan-300 shadow-sm'
+                        ? 'border border-sky-700/40 bg-white text-sky-800 shadow-sm focus-visible:outline-sky-600'
+                        : 'bg-cyan-300/10 text-cyan-200 focus-visible:outline-cyan-300'
                       : isLight
-                        ? 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'
-                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                        ? 'text-slate-600 hover:bg-white/70 hover:text-slate-900 focus-visible:outline-sky-600'
+                        : 'text-slate-400 hover:bg-slate-800/70 hover:text-slate-100 focus-visible:outline-cyan-300'
                   }`}
                 >
-                  <tab.icon className="h-3.5 w-3.5" />
+                  <tab.icon className="h-4 w-4 shrink-0" />
                   {tab.label}
                 </button>
               ))}
-            </div>
+              </nav>
 
-            {/* Tab Content */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+            <div
+              id="customize-tabpanel"
+              role="tabpanel"
+              aria-labelledby={`customize-tab-${customizeTab}`}
+              className={`min-h-0 overflow-y-auto p-4 sm:p-6 ${
+                isLight ? 'bg-white' : 'bg-[#0d1118]'
+              }`}
+            >
               {/* TAB: Genel */}
               {customizeTab === 'genel' && (
                 <div className="space-y-5">
                   <div className={isLight ? 'rounded-2xl border border-slate-200 bg-slate-50 p-4 shadow-sm' : 'rounded-2xl border border-slate-800 bg-slate-900/60 p-4 shadow-inner'}>
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Ofis & Patron</h3>
+                    <h3 className={`mb-3 text-sm font-semibold ${isLight ? 'text-slate-800' : 'text-slate-100'}`}>
+                      {t(locale, 'officeIdentityTitle')}
+                    </h3>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       {inputField({
                         id: 'officeName',
@@ -1536,19 +2015,13 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                         placeholder: t(locale, 'brandSubtitlePlaceholder'),
                         maxLength: 90,
                       })}
-                      {inputField({
-                        id: 'signboardSubtitle',
-                        label: t(locale, 'signboardSubtitleLabel'),
-                        value: settings.signboardSubtitle,
-                        onChange: (e) => updateSetting('signboardSubtitle', e.target.value),
-                        placeholder: t(locale, 'signboardSubtitlePlaceholder'),
-                        maxLength: 48,
-                      })}
                       <div className="space-y-1">
-                        <label className="text-[10px] font-medium text-slate-400 uppercase tracking-wider">
+                        <label htmlFor="bossCharacterGender" className={`text-[10px] font-medium uppercase tracking-wider ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
                           {t(locale, 'bossCharLabel')} — {t(locale, 'genderLabel')}
                         </label>
                         <select
+                          id="bossCharacterGender"
+                          aria-label={`${t(locale, 'bossCharLabel')} ${t(locale, 'genderLabel')}`}
                           value={charAssignments.find((a) => a.agentId === 'unified:main')?.characterType ?? 'male'}
                           onChange={(e) => updateBossChar('characterType', e.target.value)}
                           className={`w-full rounded-xl border px-3 py-2 font-mono text-xs focus:outline-none ${
@@ -1563,10 +2036,12 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                         </select>
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[10px] font-medium text-slate-400 uppercase tracking-wider">
+                        <label htmlFor="bossCharacterStyle" className={`text-[10px] font-medium uppercase tracking-wider ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
                           {t(locale, 'bossCharLabel')} — {t(locale, 'charStyleLabel')}
                         </label>
                         <select
+                          id="bossCharacterStyle"
+                          aria-label={`${t(locale, 'bossCharLabel')} ${t(locale, 'charStyleLabel')}`}
                           value={charAssignments.find((a) => a.agentId === 'unified:main')?.characterStyle ?? 'classic'}
                           onChange={(e) => updateBossChar('characterStyle', e.target.value)}
                           className={`w-full rounded-xl border px-3 py-2 font-mono text-xs focus:outline-none ${
@@ -1582,19 +2057,18 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                         </select>
                       </div>
                     </div>
-                    <p className="mt-2 text-[10px] text-slate-500">
-                      {locale === 'tr'
-                        ? 'Ofis adı hem üst menüde hem 3D duvar tabelasında görünür. Boş bırakılan alt başlıklar dile göre varsayılan metni kullanır.'
-                        : 'The office name appears in the header and on the 3D wall sign. Empty subtitles fall back to the locale default.'}
+                    <p className={`mt-2 text-[10px] ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+                      {t(locale, 'officeIdentityHint')}
                     </p>
                   </div>
 
                   <div className={isLight ? 'rounded-2xl border border-slate-200 bg-slate-50 p-4 shadow-sm' : 'rounded-2xl border border-slate-800 bg-slate-900/60 p-4 shadow-inner'}>
                     <div className="flex items-center gap-2 mb-3">
                       <Flag className="h-3.5 w-3.5 text-rose-500" />
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">{t(locale, 'countryFlagLabel')}</h3>
+                      <h3 className={`text-xs font-semibold uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>{t(locale, 'countryFlagLabel')}</h3>
                     </div>
                     <select
+                      aria-label={t(locale, 'countryFlagLabel')}
                       value={settings.countryFlag}
                       onChange={(e) => updateSetting('countryFlag', e.target.value as CountryFlagCode)}
                       className={`w-full rounded-xl border px-3 py-2 text-xs focus:outline-none transition-all ${
@@ -1614,7 +2088,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                   <div className={isLight ? 'rounded-2xl border border-slate-200 bg-slate-50 p-4 shadow-sm' : 'rounded-2xl border border-slate-800 bg-slate-900/60 p-4 shadow-inner'}>
                     <div className="flex items-center gap-2 mb-3">
                       <PaletteIcon className="h-3.5 w-3.5 text-amber-500" />
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">{t(locale, 'twoColorFlagLabel')}</h3>
+                      <h3 className={`text-xs font-semibold uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>{t(locale, 'twoColorFlagLabel')}</h3>
                     </div>
                     {/* Live mini flag preview */}
                     <div
@@ -1625,10 +2099,11 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                     />
                     <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-1.5">
-                        <span className="text-[10px] text-slate-500">{t(locale, 'color1Label')}</span>
+                        <span className={`text-[10px] ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>{t(locale, 'color1Label')}</span>
                         <div className="flex items-center gap-2">
                           <input
                             type="color"
+                            aria-label={`${t(locale, 'color1Label')} ${t(locale, 'colorPicker')}`}
                             value={settings.bannerColor1}
                             onChange={(e) => {
                               const v = e.target.value.toUpperCase();
@@ -1639,6 +2114,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                           />
                           <input
                             type="text"
+                            aria-label={`${t(locale, 'color1Label')} HEX`}
                             maxLength={7}
                             value={hexDraft1}
                             onChange={(e) => handleHexInput(1, e.target.value)}
@@ -1652,10 +2128,11 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                         </div>
                       </div>
                       <div className="space-y-1.5">
-                        <span className="text-[10px] text-slate-500">{t(locale, 'color2Label')}</span>
+                        <span className={`text-[10px] ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>{t(locale, 'color2Label')}</span>
                         <div className="flex items-center gap-2">
                           <input
                             type="color"
+                            aria-label={`${t(locale, 'color2Label')} ${t(locale, 'colorPicker')}`}
                             value={settings.bannerColor2}
                             onChange={(e) => {
                               const v = e.target.value.toUpperCase();
@@ -1666,6 +2143,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                           />
                           <input
                             type="text"
+                            aria-label={`${t(locale, 'color2Label')} HEX`}
                             maxLength={7}
                             value={hexDraft2}
                             onChange={(e) => handleHexInput(2, e.target.value)}
@@ -1680,7 +2158,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                       </div>
                     </div>
                     <div className="mt-3">
-                      <span className="mb-2 block text-[10px] uppercase tracking-wider opacity-60">{t(locale, 'quickPresets')}</span>
+                      <span className={`mb-2 block text-[10px] uppercase tracking-wider ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>{t(locale, 'quickPresets')}</span>
                       <div className="flex flex-wrap gap-1.5">
                         {BANNER_PRESETS.map((p) => (
                           <button
@@ -1708,12 +2186,13 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                   <div className={isLight ? 'rounded-2xl border border-slate-200 bg-slate-50 p-4 shadow-sm' : 'rounded-2xl border border-slate-800 bg-slate-900/60 p-4 shadow-inner'}>
                     <div className="flex items-center gap-2 mb-3">
                       <Gauge className="h-3.5 w-3.5 text-cyan-500" />
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">{t(locale, 'quotaSettingsTitle')}</h3>
+                      <h3 className={`text-xs font-semibold uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>{t(locale, 'quotaSettingsTitle')}</h3>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div className="space-y-1.5">
-                        <label className="mb-1 block text-[10px] opacity-70">{t(locale, 'hourlyLimitLabel')}</label>
+                        <label htmlFor="hourlyLimitUsd" className={`mb-1 block text-[10px] ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>{t(locale, 'hourlyLimitLabel')}</label>
                         <input
+                          id="hourlyLimitUsd"
                           type="number"
                           min={1}
                           step={1}
@@ -1729,8 +2208,9 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                         />
                       </div>
                       <div className="space-y-1.5">
-                        <label className="mb-1 block text-[10px] opacity-70">{t(locale, 'weeklyLimitLabel')}</label>
+                        <label htmlFor="weeklyLimitUsd" className={`mb-1 block text-[10px] ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>{t(locale, 'weeklyLimitLabel')}</label>
                         <input
+                          id="weeklyLimitUsd"
                           type="number"
                           min={1}
                           step={5}
@@ -1746,8 +2226,9 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                         />
                       </div>
                       <div className="space-y-1.5">
-                        <label className="mb-1 block text-[10px] opacity-70">{t(locale, 'contextLimitLabel')}</label>
+                        <label htmlFor="contextLimitTokens" className={`mb-1 block text-[10px] ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>{t(locale, 'contextLimitLabel')}</label>
                         <select
+                          id="contextLimitTokens"
                           value={settings.contextLimitTokens}
                           onChange={(e) =>
                             updateSetting('contextLimitTokens', Number(e.target.value))
@@ -1775,7 +2256,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                     <h3 className={`mb-1 text-xs font-semibold uppercase tracking-wider ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
                       {t(locale, 'sectionsTitle')}
                     </h3>
-                    <p className="mb-4 text-[11px] text-slate-500">{t(locale, 'sectionsDesc')}</p>
+                    <p className={`mb-4 text-[11px] ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>{t(locale, 'sectionsDesc')}</p>
 
                     {/* Yönetim + Direktörlük */}
                     <div className="grid grid-cols-1 gap-3">
@@ -1786,10 +2267,10 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                         <div
                           key={sec.key}
                           className={`rounded-xl border p-3 ${isLight ? 'border-slate-200 bg-white' : 'border-slate-800 bg-slate-950/60'}`}
-                          style={{ borderLeft: `4px solid ${sec.color}` }}
                         >
-                          <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-slate-500">{sec.label}</label>
+                          <label htmlFor={`section-name-${sec.key}`} className={`mb-1 block text-[10px] font-medium uppercase tracking-wider ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>{sec.label}</label>
                           <input
+                            id={`section-name-${sec.key}`}
                             value={settings[sec.key]}
                             maxLength={32}
                             onChange={(e) => updateSetting(sec.key, e.target.value)}
@@ -1802,6 +2283,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                               <div key={dk} className="flex items-center gap-2">
                                 <span className="w-16 shrink-0 text-[10px] text-slate-500">{t(locale, 'deskNamesLabel')}</span>
                                 <input
+                                  aria-label={`${sec.label} ${t(locale, 'deskNamesLabel')}`}
                                   value={settings.deskNames[dk] ?? ''}
                                   placeholder={getDefaultDeskName(dk)}
                                   maxLength={28}
@@ -1831,7 +2313,6 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                           <div
                             key={m.id}
                             className={`flex flex-wrap items-center gap-2 rounded-xl border p-2 ${isLight ? 'border-slate-200 bg-white' : 'border-slate-800 bg-slate-950/60'}`}
-                            style={{ borderLeft: `4px solid ${m.teamColor ?? '#34d399'}` }}
                           >
                             <span
                               className="shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold"
@@ -1840,6 +2321,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                               {(m.teamIndex ?? 0) + 1}. {t(locale, 'teamManagerLabel')}
                             </span>
                             <input
+                              aria-label={`${t(locale, 'teamManagerLabel')} ${(m.teamIndex ?? 0) + 1} ${t(locale, 'customNameLabel')}`}
                               value={settings.managerNames[m.sessionId] ?? ''}
                               placeholder={sessions.find((s) => s.id === m.sessionId)?.projectName ?? m.name}
                               maxLength={32}
@@ -1849,9 +2331,10 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                               }`}
                             />
                             <select
+                              aria-label={`${t(locale, 'teamManagerLabel')} ${(m.teamIndex ?? 0) + 1} ${t(locale, 'teamSectionsLabel')}`}
                               value={selectedSectionId}
                               onChange={(e) => setManagerTeam(m.sessionId, e.target.value)}
-                              className="rounded-lg border border-slate-600 px-2 py-1 text-[10px] text-slate-300 focus:border-cyan-400 focus:outline-none bg-slate-900/50"
+                              className={`rounded-lg border px-2 py-1 text-[10px] focus:outline-none ${isLight ? 'border-slate-300 bg-white text-slate-800 focus:border-sky-500' : 'border-slate-600 bg-slate-900/50 text-slate-300 focus:border-cyan-400'}`}
                             >
                               <option value="">{t(locale, 'leaveInQueue')}</option>
                               {settings.teamSections.map((sec) => (
@@ -1862,10 +2345,11 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                             </select>
                             {/* Müdür cinsiyeti: erkek / kadın / nötr */}
                             <select
+                              aria-label={`${t(locale, 'teamManagerLabel')} ${(m.teamIndex ?? 0) + 1} ${t(locale, 'genderLabel')}`}
                               value={settings.managerProfiles?.[m.teamIndex ?? 0]?.gender ?? 'neutral'}
                               onChange={(e) => setManagerGender(m.sessionId, e.target.value as CharacterType)}
                               title={t(locale, 'genderLabel')}
-                              className="rounded-lg border border-slate-600 px-2 py-1 text-[10px] text-slate-300 focus:border-cyan-400 focus:outline-none bg-slate-900/50"
+                              className={`rounded-lg border px-2 py-1 text-[10px] focus:outline-none ${isLight ? 'border-slate-300 bg-white text-slate-800 focus:border-sky-500' : 'border-slate-600 bg-slate-900/50 text-slate-300 focus:border-cyan-400'}`}
                             >
                               <option value="neutral">{t(locale, 'charNeutral')}</option>
                               <option value="male">{t(locale, 'charMale')}</option>
@@ -1873,17 +2357,18 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                             </select>
                             {/* Müdür karakter stili: klasik / Matrix / Jedi / Trooper */}
                             <select
+                              aria-label={`${t(locale, 'teamManagerLabel')} ${(m.teamIndex ?? 0) + 1} ${t(locale, 'charStyleLabel')}`}
                               value={settings.managerProfiles?.[m.teamIndex ?? 0]?.style ?? 'classic'}
                               onChange={(e) => setManagerStyle(m.sessionId, e.target.value as CharacterStyle)}
                               title={t(locale, 'charStyleLabel')}
-                              className="rounded-lg border border-slate-600 px-2 py-1 text-[10px] text-slate-300 focus:border-cyan-400 focus:outline-none bg-slate-900/50"
+                              className={`rounded-lg border px-2 py-1 text-[10px] focus:outline-none ${isLight ? 'border-slate-300 bg-white text-slate-800 focus:border-sky-500' : 'border-slate-600 bg-slate-900/50 text-slate-300 focus:border-cyan-400'}`}
                             >
                               <option value="classic">{t(locale, 'styleClassic')}</option>
                               <option value="matrix">{t(locale, 'styleMatrix')}</option>
                               <option value="jedi">{t(locale, 'styleJedi')}</option>
                               <option value="trooper">{t(locale, 'styleTrooper')}</option>
                             </select>
-                            <span className="shrink-0 text-[10px] text-slate-500">{m.teamName}</span>
+                            <span className={`shrink-0 text-[10px] ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>{m.teamName}</span>
                           </div>
                         );
                       })}
@@ -1894,7 +2379,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                       <span className={`text-[11px] font-semibold ${isLight ? 'text-slate-700' : 'text-slate-200'}`}>{t(locale, 'teamSectionsLabel')}</span>
                       <button
                         onClick={addTeamSection}
-                        className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-semibold text-cyan-400 hover:bg-cyan-500/20 cursor-pointer"
+                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${isLight ? 'border-sky-600/40 bg-sky-600/10 text-sky-800 hover:bg-sky-600/20' : 'border-cyan-500/40 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20'}`}
                       >
                         + {t(locale, 'addSection')}
                       </button>
@@ -1904,7 +2389,6 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                         <div
                           key={sec.id}
                           className={`rounded-xl border p-3 ${isLight ? 'border-slate-200 bg-white' : 'border-slate-800 bg-slate-950/60'}`}
-                          style={{ borderLeft: `4px solid ${sec.color}` }}
                         >
                           <div className="flex items-center gap-2">
                             <span
@@ -1916,11 +2400,13 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                             </span>
                             <input
                               type="color"
+                              aria-label={`${t(locale, 'slotLabel')} ${idx + 1} ${t(locale, 'colorPicker')}`}
                               value={sec.color}
                               onChange={(e) => updateTeamSection(idx, { color: e.target.value })}
                               className="h-7 w-9 shrink-0 cursor-pointer rounded border border-slate-500/40 bg-transparent p-0.5"
                             />
                             <input
+                              aria-label={`${t(locale, 'teamSectionsLabel')} ${idx + 1}`}
                               value={sec.name}
                               maxLength={36}
                               onChange={(e) => updateTeamSection(idx, { name: e.target.value })}
@@ -1932,7 +2418,8 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                               onClick={() => moveTeamSection(idx, -1)}
                               disabled={idx === 0}
                               title={t(locale, 'moveUp')}
-                              className="rounded-md border border-slate-600 px-2 py-1 text-xs text-slate-400 hover:border-cyan-400 hover:text-cyan-300 disabled:opacity-30 cursor-pointer"
+                              aria-label={`${t(locale, 'moveUp')}: ${sec.name}`}
+                              className={`rounded-md border px-2 py-1 text-xs disabled:opacity-30 ${isLight ? 'border-slate-300 text-slate-700 hover:border-sky-500 hover:text-sky-700' : 'border-slate-600 text-slate-400 hover:border-cyan-400 hover:text-cyan-300'}`}
                             >
                               ↑
                             </button>
@@ -1940,7 +2427,8 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                               onClick={() => moveTeamSection(idx, 1)}
                               disabled={idx === settings.teamSections.length - 1}
                               title={t(locale, 'moveDown')}
-                              className="rounded-md border border-slate-600 px-2 py-1 text-xs text-slate-400 hover:border-cyan-400 hover:text-cyan-300 disabled:opacity-30 cursor-pointer"
+                              aria-label={`${t(locale, 'moveDown')}: ${sec.name}`}
+                              className={`rounded-md border px-2 py-1 text-xs disabled:opacity-30 ${isLight ? 'border-slate-300 text-slate-700 hover:border-sky-500 hover:text-sky-700' : 'border-slate-600 text-slate-400 hover:border-cyan-400 hover:text-cyan-300'}`}
                             >
                               ↓
                             </button>
@@ -1948,7 +2436,8 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                               onClick={() => removeTeamSection(idx)}
                               disabled={settings.teamSections.length <= 1}
                               title={t(locale, 'removeSection')}
-                              className="rounded-md border border-rose-500/40 px-2 py-1 text-xs text-rose-400 hover:bg-rose-500/10 disabled:opacity-30 cursor-pointer"
+                              aria-label={`${t(locale, 'removeSection')}: ${sec.name}`}
+                              className={`rounded-md border px-2 py-1 text-xs disabled:opacity-30 ${isLight ? 'border-rose-400 text-rose-700 hover:bg-rose-50' : 'border-rose-500/40 text-rose-400 hover:bg-rose-500/10'}`}
                             >
                               🗑
                             </button>
@@ -1959,6 +2448,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                               return (
                                 <input
                                   key={dk}
+                                  aria-label={`${sec.name} ${t(locale, 'deskNamesLabel')} ${n}`}
                                   value={settings.deskNames[dk] ?? ''}
                                   placeholder={getDefaultDeskName(dk, idx)}
                                   maxLength={28}
@@ -1982,8 +2472,8 @@ const processedManagerRef = useRef<Set<string>>(new Set());
               {customizeTab === 'karakterler' && (
                 <div className="space-y-5">
                   <div className={isLight ? 'rounded-2xl border border-slate-200 bg-slate-50 p-4 shadow-sm' : 'rounded-2xl border border-slate-800 bg-slate-900/60 p-4 shadow-inner'}>
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">{t(locale, 'charPanelTitle')}</h3>
-                    <p className="mb-4 text-[10px] text-slate-400">{t(locale, 'charPanelDesc')}</p>
+                    <h3 className={`mb-3 text-sm font-semibold ${isLight ? 'text-slate-800' : 'text-slate-100'}`}>{t(locale, 'charPanelTitle')}</h3>
+                    <p className={`mb-4 text-[10px] ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>{t(locale, 'charPanelDesc')}</p>
 
                     {/* Existing assignments */}
                     <div className="space-y-2 mb-4">
@@ -1996,7 +2486,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                         >
                           {/* Agent Name (click to edit) */}
                           <div className="flex flex-col sm:flex-row sm:items-center gap-1 w-full sm:w-auto min-w-[140px]">
-                            <label className="text-[10px] font-medium text-slate-400 shrink-0">
+                            <label className={`shrink-0 text-[10px] font-medium ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
                               {t(locale, 'assignToAgent')}
                             </label>
                             {editingAgentIndex === i ? (
@@ -2024,6 +2514,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                                     setEditingAgentIndex(null);
                                   }
                                 }}
+                                aria-label={`${t(locale, 'editAgentName')}: ${ca.agentId}`}
                                 autoFocus
                                 className="w-full sm:w-32 rounded border border-cyan-400 bg-slate-950 px-2 py-1 font-mono text-xs text-white focus:border-cyan-400 focus:outline-none ring-1 ring-cyan-500"
                               />
@@ -2033,8 +2524,9 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                                   setNameDraft(ca.agentId);
                                   setEditingAgentIndex(i);
                                 }}
-                                className="flex items-center gap-1.5 w-full sm:w-auto rounded border border-slate-600 px-2.5 py-1.5 font-mono text-xs font-semibold text-cyan-300 bg-slate-900/60 hover:border-cyan-400 hover:bg-slate-800 transition-all"
-                                title="İsme tıklayarak düzenleyin"
+                                className={`flex w-full items-center gap-1.5 rounded border px-2.5 py-1.5 font-mono text-xs font-semibold transition-all sm:w-auto ${isLight ? 'border-slate-300 bg-white text-sky-700 hover:border-sky-400 hover:bg-sky-50' : 'border-slate-600 bg-slate-900/60 text-cyan-300 hover:border-cyan-400 hover:bg-slate-800'}`}
+                                title={t(locale, 'editAgentName')}
+                                aria-label={`${t(locale, 'editAgentName')}: ${ca.agentId}`}
                               >
                                 <span className="truncate">{ca.agentId}</span>
                                 <span className="text-[9px] opacity-50">✎</span>
@@ -2044,10 +2536,11 @@ const processedManagerRef = useRef<Set<string>>(new Set());
 
                           {/* Custom Name */}
                           <div className="flex flex-col sm:flex-row sm:items-center gap-1 w-full sm:w-auto mt-1 sm:mt-0">
-                            <label className="text-[10px] font-medium text-slate-400 shrink-0">
+                            <label htmlFor={`character-custom-name-${i}`} className={`shrink-0 text-[10px] font-medium ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
                               {t(locale, 'customNameLabel')}
                             </label>
                             <input
+                              id={`character-custom-name-${i}`}
                               type="text"
                               maxLength={24}
                               value={ca.customName ?? ''}
@@ -2059,10 +2552,11 @@ const processedManagerRef = useRef<Set<string>>(new Set());
 
                           {/* Character Gender */}
                           <div className="flex flex-col sm:flex-row sm:items-center gap-1 w-full sm:w-auto mt-1 sm:mt-0">
-                            <label className="text-[10px] font-medium text-slate-400 shrink-0">
+                            <label htmlFor={`character-gender-${i}`} className={`shrink-0 text-[10px] font-medium ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
                               {t(locale, 'charLabel')}
                             </label>
                             <select
+                              id={`character-gender-${i}`}
                               value={ca.characterType}
                               onChange={(e) => updateCharAssignment(i, 'characterType', e.target.value)}
                               className={isLight ? 'w-full sm:w-24 rounded border px-2 py-1 font-mono text-xs text-slate-900 bg-white border-slate-300 focus:border-cyan-400 focus:outline-none' : 'w-full sm:w-24 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none'}
@@ -2075,10 +2569,11 @@ const processedManagerRef = useRef<Set<string>>(new Set());
 
                           {/* Görünüm stili: klasik LEGO / Matrix / Jedi / Trooper */}
                           <div className="flex flex-col sm:flex-row sm:items-center gap-1 w-full sm:w-auto mt-1 sm:mt-0">
-                            <label className="text-[10px] font-medium text-slate-400 shrink-0">
+                            <label htmlFor={`character-style-${i}`} className={`shrink-0 text-[10px] font-medium ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
                               {t(locale, 'charStyleLabel')}
                             </label>
                             <select
+                              id={`character-style-${i}`}
                               value={ca.characterStyle ?? 'classic'}
                               onChange={(e) => updateCharAssignment(i, 'characterStyle', e.target.value)}
                               className={isLight ? 'w-full sm:w-32 rounded border px-2 py-1 font-mono text-xs text-slate-900 bg-white border-slate-300 focus:border-cyan-400 focus:outline-none' : 'w-full sm:w-32 rounded border px-2 py-1 font-mono text-xs text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none'}
@@ -2092,10 +2587,11 @@ const processedManagerRef = useRef<Set<string>>(new Set());
 
                           {/* Role (Yetki) - color coded */}
                           <div className="flex flex-col sm:flex-row sm:items-center gap-1 w-full sm:w-auto mt-1 sm:mt-0">
-                            <label className="text-[10px] font-medium text-slate-400 shrink-0">
+                            <label htmlFor={`character-role-${i}`} className={`shrink-0 text-[10px] font-medium ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
                               {t(locale, 'roleLabel')}
                             </label>
                             <select
+                              id={`character-role-${i}`}
                               value={ca.roleTitle}
                               onChange={(e) => updateCharAssignment(i, 'roleTitle', e.target.value)}
                               className={isLight ? 'w-full sm:w-32 rounded border px-2 py-1 font-mono text-xs font-bold text-slate-900 bg-white border-slate-300 focus:border-cyan-400 focus:outline-none' : 'w-full sm:w-32 rounded border px-2 py-1 font-mono text-xs font-bold text-white bg-slate-950 border-slate-600 focus:border-cyan-400 focus:outline-none'}
@@ -2113,10 +2609,11 @@ const processedManagerRef = useRef<Set<string>>(new Set());
 
                           {/* Task */}
                           <div className="flex flex-col sm:flex-row sm:items-center gap-1 w-full sm:w-auto mt-1 sm:mt-0">
-                            <label className="text-[10px] font-medium text-slate-400 shrink-0">
+                            <label htmlFor={`character-task-${i}`} className={`shrink-0 text-[10px] font-medium ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
                               {t(locale, 'taskLabel')}
                             </label>
                             <input
+                              id={`character-task-${i}`}
                               type="text"
                               maxLength={48}
                               value={ca.task ?? ''}
@@ -2128,17 +2625,21 @@ const processedManagerRef = useRef<Set<string>>(new Set());
 
                           {/* Task Completed toggle */}
                           <div className="flex flex-col sm:flex-row sm:items-center gap-1 w-full sm:w-auto mt-1 sm:mt-0">
-                            <label className="text-[10px] font-medium text-slate-400 shrink-0">
+                            <label className={`shrink-0 text-[10px] font-medium ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
                               {t(locale, 'taskCompletedLabel')}
                             </label>
                             <button
+                              aria-label={`${t(locale, 'taskCompletedLabel')}: ${ca.agentId}`}
+                              aria-pressed={Boolean(ca.taskCompleted)}
                               onClick={() =>
                                 updateCharAssignment(i, 'taskCompleted', String(!ca.taskCompleted))
                               }
                               className={`rounded-lg border px-2 py-1 text-[10px] font-semibold transition cursor-pointer ${
                                 ca.taskCompleted
                                   ? 'border-emerald-500 bg-emerald-500/10 text-emerald-400'
-                                  : 'border-slate-600 bg-slate-900 text-slate-400 hover:border-emerald-500 hover:text-emerald-300'
+                                  : isLight
+                                    ? 'border-slate-300 bg-white text-slate-600 hover:border-emerald-500 hover:text-emerald-700'
+                                    : 'border-slate-600 bg-slate-900 text-slate-400 hover:border-emerald-500 hover:text-emerald-300'
                               }`}
                               title={t(locale, 'taskCompletedHint')}
                             >
@@ -2147,7 +2648,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                           </div>
 
                           {/* Remove */}
-                          <button onClick={() => removeCharAssignment(i)} className="mt-1 sm:mt-0 self-start sm:self-center rounded border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-[10px] text-rose-300 hover:bg-rose-500/20 hover:border-rose-400 transition-all">
+                          <button onClick={() => removeCharAssignment(i)} aria-label={`${t(locale, 'removeCharacter')}: ${ca.agentId}`} className={`mt-1 self-start rounded border px-2 py-1 text-[10px] transition-all sm:mt-0 sm:self-center ${isLight ? 'border-rose-400 bg-rose-50 text-rose-700 hover:border-rose-500 hover:bg-rose-100' : 'border-rose-500/40 bg-rose-500/10 text-rose-300 hover:border-rose-400 hover:bg-rose-500/20'}`}>
                             🗑️
                           </button>
                         </div>
@@ -2158,24 +2659,25 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                     <div className="flex flex-col sm:flex-row gap-2 items-end mt-2">
                       <input
                         type="text"
+                        aria-label={t(locale, 'newAgentPlaceholder')}
                         maxLength={24}
                         value={draftChar.agentId}
                         onChange={(e) => setDraftChar({ ...draftChar, agentId: e.target.value })}
-                        placeholder="yeni ajan kimliği (örn. claude-aws-2)"
-                        className="flex-1 rounded border border-slate-600 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-white focus:border-cyan-400 focus:outline-none"
+                        placeholder={t(locale, 'newAgentPlaceholder')}
+                        className={`flex-1 rounded border px-2.5 py-1.5 font-mono text-xs focus:border-cyan-400 focus:outline-none ${isLight ? 'border-slate-300 bg-white text-slate-900' : 'border-slate-600 bg-slate-950 text-white'}`}
                       />
                       <button
                         onClick={addCharAssignment}
                         disabled={!draftChar.agentId.trim()}
-                        className="rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-[10px] font-semibold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-40 transition-all cursor-pointer"
+                        className={`rounded-lg border px-3 py-1.5 text-[10px] font-semibold transition-all disabled:opacity-40 ${isLight ? 'border-sky-600/40 bg-sky-600/10 text-sky-800 hover:bg-sky-600/20' : 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25'}`}
                       >
-                        Ajan Ekle
+                        {t(locale, 'addAgent')}
                       </button>
                     </div>
 
                     <button
                       onClick={resetCharAssignments}
-                      className="mt-2 w-full rounded border border-slate-600 bg-slate-900/50 px-3 py-1 text-[10px] font-medium text-slate-400 hover:bg-slate-800 hover:border-slate-400 transition-all cursor-pointer"
+                      className={`mt-2 w-full rounded border px-3 py-1 text-[10px] font-medium transition-all ${isLight ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 hover:border-slate-400' : 'border-slate-600 bg-slate-900/50 text-slate-400 hover:bg-slate-800 hover:border-slate-400'}`}
                     >
                       {t(locale, 'resetChars')}
                     </button>
@@ -2187,9 +2689,8 @@ const processedManagerRef = useRef<Set<string>>(new Set());
               {customizeTab === 'gorunum' && (
                 <div className="space-y-5">
                   <div className={isLight ? 'rounded-2xl border border-slate-200 bg-slate-50 p-4 shadow-sm' : 'rounded-2xl border border-slate-800 bg-slate-900/60 p-4 shadow-inner'}>
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Tema</h3>
+                    <h3 className={`mb-3 text-sm font-semibold ${isLight ? 'text-slate-800' : 'text-slate-100'}`}>{t(locale, 'themeLabel')}</h3>
                     <div className="flex items-center justify-between pt-1">
-                      <span className="font-medium opacity-80">{t(locale, 'themeLabel')}</span>
                       <div className="flex gap-1.5">
                         <button
                           onClick={() => updateSetting('theme', 'light')}
@@ -2218,14 +2719,16 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                   </div>
 
                   <div className={isLight ? 'rounded-2xl border border-slate-200 bg-slate-50 p-4 shadow-sm' : 'rounded-2xl border border-slate-800 bg-slate-900/60 p-4 shadow-inner'}>
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Dil</h3>
+                    <h3 className={`mb-3 text-sm font-semibold ${isLight ? 'text-slate-800' : 'text-slate-100'}`}>
+                      {t(locale, 'interfaceLanguage')}
+                    </h3>
                     <div className="flex gap-2">
                       <button
                         onClick={() => updateSetting('locale', 'tr')}
                         className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                           locale === 'tr'
                             ? isLight
-                              ? 'bg-white text-slate-900 shadow-xs'
+                              ? 'bg-white text-slate-900 shadow-xs ring-1 ring-sky-700/40'
                               : 'bg-cyan-500/20 text-cyan-300'
                             : isLight
                               ? 'text-slate-500 hover:text-slate-800'
@@ -2240,7 +2743,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                         className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                           locale === 'en'
                             ? isLight
-                              ? 'bg-white text-slate-900 shadow-xs'
+                              ? 'bg-white text-slate-900 shadow-xs ring-1 ring-sky-700/40'
                               : 'bg-cyan-500/20 text-cyan-300'
                             : isLight
                               ? 'text-slate-500 hover:text-slate-800'
@@ -2254,16 +2757,22 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                   </div>
 
                   <div className={isLight ? 'rounded-2xl border border-slate-200 bg-slate-50 p-4 shadow-sm' : 'rounded-2xl border border-slate-800 bg-slate-900/60 p-4 shadow-inner'}>
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Pencere Görünümü</h3>
+                    <h3 className={`mb-3 text-sm font-semibold ${isLight ? 'text-slate-800' : 'text-slate-100'}`}>{t(locale, 'windowViewTitle')}</h3>
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs text-slate-500">Camdan İstanbul Boğacı</span>
-                        <span className="text-[10px] font-mono text-slate-400">Aktif (sol &amp; sağ kıyı, köprüler, Galata Kulesi)</span>
+                        <div className="flex flex-col">
+                          <span className={`text-xs ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>{t(locale, 'windowViewStatus')}</span>
+                          <span className={`text-[10px] ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>{t(locale, 'windowViewDetails')}</span>
+                        </div>
+                        <span className={`text-[10px] font-mono ${isLight ? 'text-emerald-700' : 'text-emerald-300'}`}>
+                          {t(locale, 'enabledLabel')}
+                        </span>
                       </div>
                     </div>
                   </div>
                 </div>
               )}
+            </div>
             </div>
 
             {/* Footer */}

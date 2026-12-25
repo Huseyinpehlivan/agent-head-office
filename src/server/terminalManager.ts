@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, type IPty } from 'node-pty';
 
 /** Terminal çıktısını dinleyen istemci geri çağrısı */
 type DataListener = (chunk: string) => void;
@@ -8,7 +8,7 @@ type ExitListener = (exitCode: number | null) => void;
 export interface TerminalSession {
   id: string;
   shell: 'cmd' | 'powershell';
-  proc: ReturnType<typeof spawn>;
+  proc: IPty;
   createdAt: number;
   lastActive: number;
   cols: number;
@@ -28,7 +28,7 @@ export class TerminalManager {
   private terminals = new Map<string, TerminalSession>();
   private nextId = 1;
 
-  /** Yeni bir terminal açar: 'cmd' veya 'powershell' */
+  /** Gerçek PTY kullanan etkileşimli cmd veya PowerShell oturumu açar. */
   create(shell: 'cmd' | 'powershell' = 'cmd'): TerminalSession {
     const id = `term-${this.nextId++}`;
     const isWindows = process.platform === 'win32';
@@ -43,10 +43,11 @@ export class TerminalManager {
           : [];
 
     const proc = spawn(cmd, args, {
+      name: 'xterm-256color',
+      cols: 100,
+      rows: 30,
       cwd: process.cwd(),
       env: { ...process.env },
-      stdio: ['pipe', 'pipe', 'pipe'],
-      windowsHide: false,
     });
 
     const session: TerminalSession = {
@@ -67,8 +68,7 @@ export class TerminalManager {
 
     // Çıktıyı TEK yerde dinle: buffer'a yaz + bağlı istemcilere dağıt.
     // (Her WS bağlantısında tekrar listener eklemek çıktıyı çoğaltır.)
-    const handleData = (data: Buffer) => {
-      const chunk = data.toString('utf8');
+    const handleData = (chunk: string) => {
       session.lastActive = Date.now();
       session.buffer += chunk;
       if (session.buffer.length > MAX_BUFFER) {
@@ -83,12 +83,11 @@ export class TerminalManager {
       }
     };
 
-    proc.stdout?.on('data', handleData);
-    proc.stderr?.on('data', handleData);
+    proc.onData(handleData);
 
-    proc.on('exit', (code) => {
+    proc.onExit(({ exitCode }) => {
       session.exited = true;
-      session.exitCode = code ?? null;
+      session.exitCode = exitCode;
       for (const listener of session.exitListeners) {
         try {
           listener(session.exitCode);
@@ -140,7 +139,7 @@ export class TerminalManager {
     const session = this.terminals.get(id);
     if (!session || session.exited) return false;
     try {
-      session.proc.stdin!.write(data);
+      session.proc.write(data);
       session.lastActive = Date.now();
       return true;
     } catch {
@@ -148,12 +147,13 @@ export class TerminalManager {
     }
   }
 
-  /** Terminal boyutunu değiştirir (pipe tabanlıda sadece takip edilir) */
+  /** Terminal boyutunu PTY'ye uygular */
   resize(id: string, cols: number, rows: number): boolean {
     const session = this.terminals.get(id);
     if (!session) return false;
     session.cols = cols;
     session.rows = rows;
+    session.proc.resize(cols, rows);
     return true;
   }
 

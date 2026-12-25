@@ -1,11 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   DEFAULT_OFFICE_SETTINGS,
   DEFAULT_TEAM_SECTIONS,
   getDefaultDeskName,
   getDeskName,
   LEAD_DESK_KEYS,
+  loadOfficeSettings,
   managerDeskKey,
+  saveOfficeSettings,
   teamDeskKey,
 } from '../src/client/types/officeSettings';
 
@@ -17,6 +19,58 @@ describe('Ofis bölümleri ve masa adları', () => {
     }
     expect(DEFAULT_OFFICE_SETTINGS.mgmtSectionName).toBe('Patron');
     expect(DEFAULT_OFFICE_SETTINGS.mgrSectionName).toBe('Ekip Müdürleri');
+  });
+
+  describe('Ortak ofis alt başlığı geçişi', () => {
+    const storageKey = 'claude-pulse-office-settings-v2';
+    const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    let values: Map<string, string>;
+
+    beforeEach(() => {
+      values = new Map();
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: {
+          getItem: (key: string) => values.get(key) ?? null,
+          setItem: (key: string, value: string) => values.set(key, value),
+          removeItem: (key: string) => values.delete(key),
+        },
+      });
+    });
+
+    afterEach(() => {
+      if (previousStorage) {
+        Object.defineProperty(globalThis, 'localStorage', previousStorage);
+      } else {
+        Reflect.deleteProperty(globalThis, 'localStorage');
+      }
+    });
+
+    it('mevcut ofis alt başlığını önceliklendirir ve eski alanı kayıttan kaldırır', () => {
+      values.set(
+        storageKey,
+        JSON.stringify({ officeSubtitle: 'Ortak alt başlık', signboardSubtitle: 'Eski tabela yazısı' })
+      );
+
+      const settings = loadOfficeSettings();
+
+      expect(settings.officeSubtitle).toBe('Ortak alt başlık');
+      expect('signboardSubtitle' in settings).toBe(false);
+
+      saveOfficeSettings(settings);
+      const saved = JSON.parse(values.get(storageKey) ?? '{}') as Record<string, unknown>;
+      expect(saved.officeSubtitle).toBe('Ortak alt başlık');
+      expect(saved).not.toHaveProperty('signboardSubtitle');
+    });
+
+    it('boş ortak alt başlık varsa eski tabela yazısını taşır', () => {
+      values.set(
+        storageKey,
+        JSON.stringify({ officeSubtitle: '  ', signboardSubtitle: 'Eski tabela yazısı' })
+      );
+
+      expect(loadOfficeSettings().officeSubtitle).toBe('Eski tabela yazısı');
+    });
   });
 
   it('işçi masaları Masa 1..n, müdür masaları N. Ekip Müdürü olarak adlanır', () => {

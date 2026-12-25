@@ -28,65 +28,100 @@ function drawFivePointStar(
   ctx.restore();
 }
 
-function overlayFabricFolds(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  // Subtle realistic vertical silk drapery folds and top rod shadow
-  const folds = ctx.createLinearGradient(0, 0, w, 0);
-  folds.addColorStop(0.0, 'rgba(0,0,0,0.16)');
-  folds.addColorStop(0.14, 'rgba(255,255,255,0.12)');
-  folds.addColorStop(0.28, 'rgba(0,0,0,0.12)');
-  folds.addColorStop(0.45, 'rgba(255,255,255,0.11)');
-  folds.addColorStop(0.62, 'rgba(0,0,0,0.13)');
-  folds.addColorStop(0.78, 'rgba(255,255,255,0.1)');
-  folds.addColorStop(0.92, 'rgba(0,0,0,0.14)');
-  folds.addColorStop(1.0, 'rgba(0,0,0,0.2)');
-  ctx.fillStyle = folds;
-  ctx.fillRect(0, 0, w, h);
+function overlayDigitalSurface(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(103, 232, 249, 0.12)';
+  ctx.lineWidth = 1;
+  for (let x = 18; x < w; x += 24) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, h);
+    ctx.stroke();
+  }
+  for (let y = 16; y < h; y += 24) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+  }
 
-  const topShadow = ctx.createLinearGradient(0, 0, 0, h * 0.18);
-  topShadow.addColorStop(0, 'rgba(0,0,0,0.26)');
-  topShadow.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = topShadow;
-  ctx.fillRect(0, 0, w, h * 0.18);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
+  for (let y = 4; y < h; y += 8) ctx.fillRect(0, y, w, 1);
+
+  ctx.strokeStyle = 'rgba(165, 243, 252, 0.76)';
+  ctx.lineWidth = Math.max(2, w / 240);
+  const corner = Math.min(w, h) * 0.11;
+  const inset = Math.min(w, h) * 0.035;
+  ctx.beginPath();
+  ctx.moveTo(inset + corner, inset);
+  ctx.lineTo(inset, inset);
+  ctx.lineTo(inset, inset + corner);
+  ctx.moveTo(w - inset - corner, inset);
+  ctx.lineTo(w - inset, inset);
+  ctx.lineTo(w - inset, inset + corner);
+  ctx.moveTo(inset, h - inset - corner);
+  ctx.lineTo(inset, h - inset);
+  ctx.lineTo(inset + corner, h - inset);
+  ctx.moveTo(w - inset - corner, h - inset);
+  ctx.lineTo(w - inset, h - inset);
+  ctx.lineTo(w - inset, h - inset - corner);
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(165, 243, 252, 0.82)';
+  for (const x of [inset + corner + 8, w - inset - corner - 8]) {
+    ctx.fillRect(x - 2, inset - 2, 4, 4);
+    ctx.fillRect(x - 2, h - inset - 2, 4, 4);
+  }
+  ctx.restore();
 }
 
-export function createWoodFloorTexture(isLight: boolean): THREE.CanvasTexture {
+export function createStudioFloorTexture(isLight: boolean): THREE.CanvasTexture {
   const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = isLight ? '#d6b892' : '#2a221d';
+  ctx.fillStyle = isLight ? '#dce6f1' : '#0b1220';
   ctx.fillRect(0, 0, size, size);
 
-  const plankH = 64;
-  const tones = isLight
-    ? ['#d8bc96', '#cfa97e', '#dec5a4', '#c9a378', '#d4b48c']
-    : ['#2c241e', '#251e19', '#322922', '#211b17', '#2e251f'];
+  const tile = 64;
+  const panels = isLight
+    ? ['#dce6f1', '#d4e0ed', '#e1eaf3', '#d8e3ef']
+    : ['#0b1220', '#0f1a2a', '#0d1726', '#111c2d'];
+  for (let row = 0; row < size / tile; row++) {
+    for (let col = 0; col < size / tile; col++) {
+      ctx.fillStyle = panels[(row + col * 3) % panels.length];
+      ctx.fillRect(col * tile, row * tile, tile, tile);
+    }
+  }
 
-  for (let row = 0; row < size / plankH; row++) {
-    const y = row * plankH;
-    const offset = (row % 2) * 128;
-    for (let col = -1; col < 3; col++) {
-      const x = col * 256 + offset;
-      ctx.fillStyle = tones[(row * 3 + col + 10) % tones.length];
-      ctx.fillRect(x, y, 256, plankH);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = isLight ? 'rgba(71, 105, 137, 0.18)' : 'rgba(125, 170, 206, 0.12)';
+  for (let pos = 0; pos <= size; pos += tile) {
+    ctx.beginPath();
+    ctx.moveTo(pos, 0);
+    ctx.lineTo(pos, size);
+    ctx.moveTo(0, pos);
+    ctx.lineTo(size, pos);
+    ctx.stroke();
+  }
 
-      // Subtle wood grain fibers
-      ctx.strokeStyle = isLight ? 'rgba(120, 82, 42, 0.11)' : 'rgba(255, 225, 195, 0.045)';
-      ctx.lineWidth = 1;
-      for (let g = 0; g < 9; g++) {
-        const gy = y + 5 + g * 6.5;
-        ctx.beginPath();
-        ctx.moveTo(x, gy);
-        ctx.bezierCurveTo(x + 85, gy + (g % 2 ? 2 : -2), x + 170, gy + (g % 2 ? -2 : 2), x + 256, gy);
-        ctx.stroke();
-      }
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = isLight ? 'rgba(2, 132, 199, 0.16)' : 'rgba(34, 211, 238, 0.2)';
+  for (let pos = 0; pos <= size; pos += tile * 4) {
+    ctx.beginPath();
+    ctx.moveTo(pos, 0);
+    ctx.lineTo(pos, size);
+    ctx.moveTo(0, pos);
+    ctx.lineTo(size, pos);
+    ctx.stroke();
+  }
 
-      // Plank bevel seam
-      ctx.strokeStyle = isLight ? 'rgba(92, 61, 30, 0.25)' : 'rgba(0, 0, 0, 0.45)';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(x + 0.5, y + 0.5, 255, plankH - 1);
+  ctx.fillStyle = isLight ? 'rgba(2, 132, 199, 0.24)' : 'rgba(103, 232, 249, 0.4)';
+  for (let y = tile * 2; y <= size; y += tile * 4) {
+    for (let x = tile * 2; x <= size; x += tile * 4) {
+      ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
     }
   }
 
@@ -107,18 +142,28 @@ export function createRugTexture(isLight: boolean): THREE.CanvasTexture {
   ctx.fillStyle = isLight ? '#dce4ee' : '#182438';
   ctx.fillRect(0, 0, 256, 256);
 
-  // Subtle woven textile pattern
-  ctx.fillStyle = isLight ? 'rgba(100,116,139,0.12)' : 'rgba(148,163,184,0.08)';
-  for (let y = 0; y < 256; y += 6) {
-    for (let x = (y % 12 === 0 ? 0 : 3); x < 256; x += 6) {
-      ctx.fillRect(x, y, 3, 2);
-    }
+  ctx.strokeStyle = isLight ? 'rgba(2,132,199,0.2)' : 'rgba(34,211,238,0.16)';
+  ctx.lineWidth = 1;
+  for (let pos = 24; pos < 256; pos += 24) {
+    ctx.beginPath();
+    ctx.moveTo(pos, 18);
+    ctx.lineTo(pos, 238);
+    ctx.moveTo(18, pos);
+    ctx.lineTo(238, pos);
+    ctx.stroke();
   }
 
-  // Architectural inset border
-  ctx.strokeStyle = isLight ? '#94a3b8' : '#2b3e5c';
-  ctx.lineWidth = 6;
+  ctx.strokeStyle = isLight ? '#0284c7' : '#22d3ee';
+  ctx.lineWidth = 3;
   ctx.strokeRect(12, 12, 232, 232);
+  ctx.strokeStyle = isLight ? 'rgba(99,102,241,0.45)' : 'rgba(167,139,250,0.52)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(20, 20, 216, 216);
+
+  ctx.fillStyle = isLight ? '#0284c7' : '#67e8f9';
+  for (const [x, y] of [[20, 20], [236, 20], [20, 236], [236, 236]]) {
+    ctx.fillRect(x - 2, y - 2, 4, 4);
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -317,45 +362,80 @@ export function paintWallSign(
   texture: THREE.CanvasTexture,
   officeName: string,
   isLight: boolean,
-  locale: 'tr' | 'en' = 'tr',
-  subtitle?: string
+  subtitle: string
 ): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
   const title = (officeName.trim() || 'Arıtk Sanal Ofis').toUpperCase();
-  const tagline = (
-    subtitle?.trim() || (locale === 'tr' ? 'CANLI 3D AJAN OFİSİ' : 'LIVE 3D AGENT OFFICE')
-  ).toUpperCase();
+  const tagline = subtitle.trim().toUpperCase();
 
-  ctx.fillStyle = isLight ? '#f8fafc' : '#0a101e';
+  const panel = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  panel.addColorStop(0, '#0b1730');
+  panel.addColorStop(1, '#030914');
+  ctx.fillStyle = panel;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   const grad = ctx.createLinearGradient(0, 0, canvas.width, 0);
-  if (isLight) {
-    grad.addColorStop(0, '#0284c7');
-    grad.addColorStop(0.5, '#0ea5e9');
-    grad.addColorStop(1, '#4f46e5');
-  } else {
-    grad.addColorStop(0, '#0ea5e9');
-    grad.addColorStop(0.5, '#22d3ee');
-    grad.addColorStop(1, '#818cf8');
+  grad.addColorStop(0, '#22d3ee');
+  grad.addColorStop(0.52, '#38bdf8');
+  grad.addColorStop(1, '#a78bfa');
+
+  const ambientGlow = ctx.createRadialGradient(
+    canvas.width / 2,
+    canvas.height / 2,
+    12,
+    canvas.width / 2,
+    canvas.height / 2,
+    canvas.width * 0.62
+  );
+  ambientGlow.addColorStop(0, 'rgba(14, 165, 233, 0.16)');
+  ambientGlow.addColorStop(1, 'rgba(3, 9, 20, 0)');
+  ctx.fillStyle = ambientGlow;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.fillStyle = 'rgba(103, 232, 249, 0.045)';
+  for (let y = 9; y < canvas.height - 8; y += 7) {
+    for (let x = 12; x < canvas.width - 12; x += 9) {
+      ctx.fillRect(x, y, 1, 1);
+    }
   }
 
   ctx.strokeStyle = grad;
-  ctx.lineWidth = 6;
-  ctx.strokeRect(5, 5, canvas.width - 10, canvas.height - 10);
+  ctx.lineWidth = 3;
+  ctx.shadowColor = isLight ? 'rgba(34, 211, 238, 0.9)' : 'rgba(34, 211, 238, 0.72)';
+  ctx.shadowBlur = isLight ? 14 : 18;
+  ctx.strokeRect(6, 6, canvas.width - 12, canvas.height - 12);
+  ctx.shadowBlur = 0;
+
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(191, 219, 254, 0.35)';
+  ctx.strokeRect(13, 13, canvas.width - 26, canvas.height - 26);
+
+  ctx.fillStyle = '#34d399';
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.arc(25 + i * 12, 22, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = 'rgba(34, 211, 238, 0.75)';
+  ctx.fillRect(canvas.width - 75, 20, 44, 2);
+  ctx.fillRect(canvas.width - 58, 25, 27, 2);
 
   const fontSize = title.length > 18 ? 30 : title.length > 13 ? 38 : 44;
-  ctx.fillStyle = isLight ? '#0f172a' : '#f0f9ff';
+  ctx.fillStyle = '#f0fdff';
+  ctx.shadowColor = 'rgba(34, 211, 238, 0.85)';
+  ctx.shadowBlur = isLight ? 10 : 13;
   ctx.font = `800 ${fontSize}px Inter, system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`⚡ ${title}`, canvas.width / 2, 52);
+  ctx.fillText(`⚡ ${title}`, canvas.width / 2, 52, canvas.width - 54);
 
-  ctx.fillStyle = isLight ? '#0284c7' : '#67e8f9';
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#67e8f9';
   ctx.font = `600 ${tagline.length > 38 ? 11 : tagline.length > 26 ? 13 : 15}px monospace`;
-  ctx.fillText(tagline, canvas.width / 2, 92);
+  ctx.fillText(tagline, canvas.width / 2, 94, canvas.width - 64);
 
   texture.needsUpdate = true;
 }
@@ -382,18 +462,24 @@ export function paintCountryFlag(
     const innerR = G * 0.2;
 
     ctx.fillStyle = '#FFFFFF';
+    ctx.shadowColor = 'rgba(255, 255, 255, 0.68)';
+    ctx.shadowBlur = h * 0.045;
     ctx.beginPath();
     ctx.arc(outerCx, outerCy, outerR, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#E30A17';
+    ctx.shadowBlur = 0;
     ctx.beginPath();
     ctx.arc(innerCx, outerCy, innerR, 0, Math.PI * 2);
     ctx.fill();
 
     const starR = G * 0.125;
     const starCx = innerCx + innerR - starR * 0.15 + G * 0.125;
+    ctx.shadowColor = 'rgba(255, 255, 255, 0.7)';
+    ctx.shadowBlur = h * 0.04;
     drawFivePointStar(ctx, starCx, outerCy, starR, starR * 0.39, -Math.PI / 10, '#FFFFFF');
+    ctx.shadowBlur = 0;
   } else if (code === 'AZ') {
     ctx.fillStyle = '#00B5E2';
     ctx.fillRect(0, 0, w, h / 3);
@@ -473,7 +559,7 @@ export function paintCountryFlag(
     ctx.fill();
   }
 
-  overlayFabricFolds(ctx, w, h);
+  overlayDigitalSurface(ctx, w, h);
   texture.needsUpdate = true;
 }
 
@@ -490,7 +576,7 @@ export function paintDualColorBanner(
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  // Elegant diagonal dual-color silk flag (Color 1 top-left, Color 2 bottom-right)
+  // Keep the two-color split legible while giving it a luminous interface-panel finish.
   ctx.fillStyle = color1;
   ctx.fillRect(0, 0, w, h);
 
@@ -503,20 +589,17 @@ export function paintDualColorBanner(
   ctx.closePath();
   ctx.fill();
 
-  // Crisp subtle diagonal seam shimmer between the two colors
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
-  ctx.lineWidth = 4;
+  ctx.shadowColor = 'rgba(103, 232, 249, 0.8)';
+  ctx.shadowBlur = 12;
+  ctx.strokeStyle = 'rgba(224, 242, 254, 0.92)';
+  ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(w * 0.68, 0);
   ctx.lineTo(w * 0.32, h);
   ctx.stroke();
+  ctx.shadowBlur = 0;
 
-  // Subtle stitched fabric trim along outer edges
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(10, 10, w - 20, h - 20);
-
-  overlayFabricFolds(ctx, w, h);
+  overlayDigitalSurface(ctx, w, h);
   texture.needsUpdate = true;
 }
 

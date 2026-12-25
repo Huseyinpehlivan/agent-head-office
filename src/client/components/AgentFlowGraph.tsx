@@ -17,8 +17,9 @@ import {
   Crown,
   UserCog,
 } from 'lucide-react';
-import type { AgentNode, SessionState, ToolExecutionNode } from '@shared/types';
+import type { AgentNode, DetectedAiProcess, SessionState, ToolExecutionNode } from '@shared/types';
 import { formatDuration, getProviderMeta, getStatusColor, getToolAccent } from '../utils/format';
+import { buildAgentHierarchy } from '../utils/agentGraph';
 import { type Locale, t } from '../i18n';
 
 export type SelectedItem =
@@ -32,6 +33,7 @@ interface Props {
   selected: SelectedItem;
   onSelect: (item: SelectedItem) => void;
   locale: Locale;
+  terminal?: DetectedAiProcess;
   /** Ekip müdürüne ad ver (CMD oturum kimliği → ad) */
   onRenameManager?: (sessionId: string, name: string) => void;
 }
@@ -60,6 +62,7 @@ interface AgentCard {
   agent: AgentNode;
   x: number;
   y: number;
+  unlinked: boolean;
 }
 
 interface TeamFrame {
@@ -84,6 +87,7 @@ interface GraphEdge {
   toY: number;
   active: boolean;
   failed: boolean;
+  unlinked: boolean;
   color: string;
 }
 
@@ -98,7 +102,7 @@ const COMPACT_LIMIT = 6;
 const COMPACT_COLS = 3;
 const FULL_COLS = 6;
 
-export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSelect, locale, onRenameManager }) => {
+export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSelect, locale, terminal, onRenameManager }) => {
   const [renaming, setRenaming] = useState<{ sessionId: string; value: string; x: number; y: number } | null>(null);
   const startRename = (agent: AgentNode, x: number, y: number) => {
     if (!onRenameManager) return;
@@ -125,17 +129,15 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
     const frames: TeamFrame[] = [];
     if (!mainAgent) return { cards, panels, edges, frames, width: 800, height: 400 };
 
+    const { children, parentById, unlinkedIds } = buildAgentHierarchy(agents, mainAgent.id);
+
     // Ağaç sırası: ana ajanın altındaki ajanlar derinlik-öncelikli
-    const children = new Map<string, AgentNode[]>();
-    for (const a of agents) {
-      if (a.id === mainAgent.id) continue;
-      const parent = a.parentAgentId && session.agents[a.parentAgentId] ? a.parentAgentId : mainAgent.id;
-      if (!children.has(parent)) children.set(parent, []);
-      children.get(parent)!.push(a);
-    }
     const ordered: Array<{ agent: AgentNode; depth: number }> = [];
+    const visited = new Set<string>([mainAgent.id]);
     const walk = (id: string, depth: number) => {
       for (const c of children.get(id) ?? []) {
+        if (visited.has(c.id)) continue;
+        visited.add(c.id);
         ordered.push({ agent: c, depth });
         walk(c.id, depth + 1);
       }
@@ -223,6 +225,7 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
         toY: panel.y + Math.min(panel.height, AGENT_H) / 2,
         active: panel.running > 0,
         failed: false,
+        unlinked: false,
         color: panel.running > 0 ? '#22d3ee' : '#475569',
       });
     };
@@ -244,8 +247,11 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
 
       // Ekip üyeleri (ve onların alt ajanları)
       const desc: Array<{ agent: AgentNode; depth: number }> = [];
+      const collected = new Set<string>([top.id]);
       const collect = (id: string, depth: number) => {
         for (const c of children.get(id) ?? []) {
+          if (collected.has(c.id)) continue;
+          collected.add(c.id);
           desc.push({ agent: c, depth });
           collect(c.id, depth + 1);
         }
@@ -256,7 +262,7 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
         const panel = buildPanel(agent, cx + AGENT_W + 44, ry);
         const rowH = Math.max(AGENT_H, panel?.height ?? 0);
         const cy = ry + (rowH - AGENT_H) / 2;
-        cards.push({ agent, x: cx, y: cy });
+        cards.push({ agent, x: cx, y: cy, unlinked: unlinkedIds.has(agent.id) });
         cardPos.set(agent.id, { x: cx, y: cy });
         blockRight = Math.max(blockRight, cx + AGENT_W);
         if (panel) {
@@ -269,7 +275,7 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
 
       const blockBottom = Math.max(blockTop + AGENT_H, ry - ROW_GAP);
       const my = (blockTop + blockBottom) / 2 - AGENT_H / 2;
-      cards.push({ agent: top, x: X1, y: my });
+      cards.push({ agent: top, x: X1, y: my, unlinked: unlinkedIds.has(top.id) });
       cardPos.set(top.id, { x: X1, y: my });
       if (mgrPanel) panelEdge(top, X1, my, mgrPanel);
 
@@ -296,18 +302,19 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
 
     // Patron kartı en üstte, 1. ekibin hizasında (çok ekip olduğunda ekran dışına kaymaz)
     const mainY = level1.length <= 1 ? Math.max(30, (rowsTop + rowsBottom) / 2 - AGENT_H / 2) : rowsTop + FRAME_HEAD;
-    cards.unshift({ agent: mainAgent, x: X0, y: mainY });
+    cards.unshift({ agent: mainAgent, x: X0, y: mainY, unlinked: false });
     cardPos.set(mainAgent.id, { x: X0, y: mainY });
     if (mainPanel) panelEdge(mainAgent, X0, mainY, mainPanel);
 
     // Bağlantı çizgileri: Patron → Müdür → Üye (ekip renginde)
     for (const { agent } of ordered) {
-      const parentId = agent.parentAgentId && cardPos.has(agent.parentAgentId) ? agent.parentAgentId : mainAgent.id;
+      const parentId = parentById.get(agent.id) ?? mainAgent.id;
       const from = cardPos.get(parentId);
       const to = cardPos.get(agent.id);
       if (!from || !to) continue;
       const sideways = to.x - from.x > AGENT_W / 2;
       const teamColor = agent.teamColor;
+      const unlinked = unlinkedIds.has(agent.id);
       edges.push({
         id: `e-agent-${parentId}-${agent.id}`,
         fromX: sideways ? from.x + AGENT_W : from.x + 18,
@@ -316,8 +323,11 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
         toY: to.y + AGENT_H / 2,
         active: agent.status === 'running',
         failed: agent.status === 'failed',
+        unlinked,
         color:
-          agent.status === 'failed'
+          unlinked
+            ? '#94a3b8'
+            : agent.status === 'failed'
             ? '#fb7185'
             : teamColor ?? (agent.status === 'running' ? '#22d3ee' : '#34d399'),
       });
@@ -400,7 +410,7 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
   };
   const handlePointerUp = () => setDragging(false);
 
-  const renderAgentCard = ({ agent, x, y }: AgentCard) => {
+  const renderAgentCard = ({ agent, x, y, unlinked }: AgentCard) => {
     const isSelected = selected?.kind === 'agent' && selected.id === agent.id;
     const statusStyle = getStatusColor(agent.status);
     const elapsed =
@@ -421,6 +431,7 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
         data-graph-node="true"
         onClick={() => onSelect({ kind: 'agent', id: agent.id })}
         onDoubleClick={() => isMgr && startRename(agent, x, y)}
+        title={unlinked ? t(locale, 'graphUnlinkedAgent') : undefined}
         style={{
           left: x,
           top: y,
@@ -469,6 +480,15 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
               <span className={`shrink-0 rounded border px-1 font-mono text-[8px] font-bold uppercase ${provider.badgeDark}`}>
                 {provider.label}
               </span>
+              {unlinked && (
+                <span
+                  aria-label={t(locale, 'graphUnlinkedAgent')}
+                  title={t(locale, 'graphUnlinkedAgent')}
+                  className="shrink-0 text-rose-300"
+                >
+                  <AlertTriangle className="h-3 w-3" />
+                </span>
+              )}
             </div>
             <div className="truncate font-mono text-[10.5px] text-slate-400">
               {isMain ? (
@@ -557,8 +577,8 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
             key={tool.id}
             data-graph-node="true"
             onClick={() => onSelect({ kind: 'tool', id: tool.id })}
-            style={{ left: x, top: y, width: TOOL_W, height: TOOL_H, borderLeftColor: tool.status === 'failed' ? '#f43f5e' : accent.hex }}
-            className={`absolute flex flex-col justify-between rounded-lg border border-l-4 px-2 py-1.5 text-left transition-colors cursor-pointer ${
+            style={{ left: x, top: y, width: TOOL_W, height: TOOL_H }}
+            className={`absolute flex flex-col justify-between rounded-lg border px-2 py-1.5 text-left transition-colors cursor-pointer ${
               isSelected
                 ? 'border-cyan-400 bg-slate-900 ring-2 ring-cyan-400/25'
                 : tool.status === 'failed'
@@ -596,12 +616,12 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerLeave={handlePointerUp}
-      className={`relative h-full w-full overflow-hidden bg-[#090b10] bg-dot-grid select-none ${
+      className={`relative h-full w-full overflow-hidden bg-[#090b10] select-none ${
         dragging ? 'cursor-grabbing' : 'cursor-grab'
       }`}
     >
       {/* Kontroller */}
-      <div className="absolute top-3 left-3 z-20 flex items-center gap-1.5 rounded-xl border border-slate-800/90 bg-slate-950/90 p-1.5 shadow-xl backdrop-blur-md">
+      <div className="absolute top-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1.5 rounded-xl border border-slate-800/90 bg-slate-950/90 p-1.5 shadow-xl backdrop-blur-md">
         <button
           onClick={() => setTransform((p) => ({ ...p, scale: Math.min(2, p.scale * 1.15) }))}
           className="rounded-lg p-1.5 text-slate-300 transition hover:bg-slate-800 hover:text-white"
@@ -609,7 +629,7 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
         >
           <Plus className="h-4 w-4" />
         </button>
-        <span className="min-w-[44px] text-center font-mono text-xs text-slate-400">{Math.round(transform.scale * 100)}%</span>
+        <span className="min-w-[44px] text-center font-mono text-xs text-slate-300">{Math.round(transform.scale * 100)}%</span>
         <button
           onClick={() => setTransform((p) => ({ ...p, scale: Math.max(0.3, p.scale * 0.85) }))}
           className="rounded-lg p-1.5 text-slate-300 transition hover:bg-slate-800 hover:text-white"
@@ -625,10 +645,23 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
           <Maximize2 className="h-3.5 w-3.5" />
           {t(locale, 'fitView')}
         </button>
+        {terminal && (
+          <span
+            className="flex min-w-0 items-center gap-1.5 border-l border-slate-700 px-2 text-[10px] text-slate-300"
+            title={`${terminal.label} · PID ${terminal.pid}`}
+          >
+            <Terminal className="h-3 w-3 shrink-0 text-cyan-300" />
+            <span className="max-w-[150px] truncate font-medium">{terminal.label}</span>
+            <span className="shrink-0 font-mono text-slate-500">PID {terminal.pid}</span>
+            {session.source === 'process' && (
+              <span className="hidden text-amber-300 sm:inline">{t(locale, 'graphWaitingForTelemetry')}</span>
+            )}
+          </span>
+        )}
         <button
           onClick={() => setShowTools((v) => !v)}
           className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
-            showTools ? 'border border-cyan-500/30 bg-cyan-500/15 text-cyan-300' : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+            showTools ? 'border border-cyan-500/30 bg-cyan-500/15 text-cyan-100' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
           }`}
         >
           {showTools ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
@@ -639,7 +672,7 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
             <button
               onClick={() => setCompact(true)}
               className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition ${
-                compact ? 'bg-indigo-500/20 text-indigo-200' : 'text-slate-400 hover:text-slate-200'
+                compact ? 'bg-indigo-500/20 text-indigo-100' : 'text-slate-300 hover:text-slate-100'
               }`}
             >
               <Layers className="h-3 w-3" />
@@ -648,7 +681,7 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
             <button
               onClick={() => setCompact(false)}
               className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition ${
-                !compact ? 'bg-indigo-500/20 text-indigo-200' : 'text-slate-400 hover:text-slate-200'
+                !compact ? 'bg-indigo-500/20 text-indigo-100' : 'text-slate-300 hover:text-slate-100'
               }`}
             >
               <ListTree className="h-3 w-3" />
@@ -659,7 +692,7 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
       </div>
 
       {/* Lejant */}
-      <div className="absolute bottom-3 left-3 z-20 flex flex-wrap items-center gap-3 rounded-xl border border-slate-800/80 bg-slate-950/85 px-3 py-1.5 text-[11px] text-slate-400 backdrop-blur-md">
+      <div className="absolute bottom-3 left-3 z-20 flex flex-wrap items-center gap-3 rounded-xl border border-slate-800/80 bg-slate-950/85 px-3 py-1.5 text-[11px] text-slate-300 backdrop-blur-md">
         <span className="flex items-center gap-1.5"><span className="h-2 w-2 animate-pulse rounded-full bg-cyan-400" />{t(locale, 'running')}</span>
         <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-emerald-400" />{t(locale, 'completed')}</span>
         <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-rose-400" />{t(locale, 'failed')}</span>
@@ -697,7 +730,14 @@ export const AgentFlowGraph: React.FC<Props> = ({ session, now, selected, onSele
                 })();
             return (
               <g key={edge.id}>
-                <path d={pathD} fill="none" stroke={edge.color} strokeOpacity={edge.active ? 0.55 : 0.35} strokeWidth={edge.active ? 2.5 : 1.75} />
+                <path
+                  d={pathD}
+                  fill="none"
+                  stroke={edge.color}
+                  strokeOpacity={edge.active ? 0.55 : 0.35}
+                  strokeWidth={edge.active ? 2.5 : 1.75}
+                  strokeDasharray={edge.unlinked ? '4 6' : undefined}
+                />
                 {edge.active && (
                   <path d={pathD} fill="none" stroke={edge.color} strokeWidth={2.5} filter="url(#edge-glow)" className="edge-flow-active" />
                 )}

@@ -1,8 +1,20 @@
 @import "tailwindcss";
 
+html.light-theme {
+  --light-text-muted: #475569;
+  --light-control-border: #64748b;
+  --light-surface-border: #94a3b8;
+  --light-accent-text: #0369a1;
+  --light-success-text: #047857;
+  --light-danger-text: #be123c;
+  --light-warning-text: #92400e;
+  --light-indigo-text: #4338ca;
+  --light-violet-text: #6d28d9;
+}
+
 @layer base {
   body {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     background-color: #090b10;
     color: #e2e8f0;
     overflow: hidden;
@@ -20,13 +32,30 @@
   }
 }
 
-.bg-dot-grid {
-  background-image: radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
-  background-size: 22px 22px;
+html.light-theme input::placeholder,
+html.light-theme textarea::placeholder {
+  color: var(--light-text-muted);
+  opacity: 1;
 }
 
-html.light-theme .bg-dot-grid {
-  background-image: radial-gradient(rgba(100, 116, 139, 0.22) 1px, transparent 1px);
+html.light-theme :is(input, select, textarea)[class*='border-slate-300'],
+html.light-theme input[class*='border-slate-400/40'],
+html.light-theme button[class*='border-slate-300'] {
+  border-color: var(--light-control-border);
+}
+
+html.light-theme :is(input, select, textarea):focus {
+  border-color: var(--light-accent-text);
+}
+
+html.light-theme :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--light-accent-text);
+  outline-offset: 2px;
+}
+
+html.light-theme select option {
+  background-color: #ffffff;
+  color: #0f172a;
 }
 
 /* Global Light Theme harmonization for secondary data views (DAG, Timeline, Charts, Stream, Inspector) */
@@ -54,7 +83,7 @@ html.light-theme .theme-surface [class*='bg-[#101625]'] {
 }
 html.light-theme .theme-surface [class*='border-slate-800'],
 html.light-theme .theme-surface [class*='border-slate-700'] {
-  border-color: #cbd5e1;
+  border-color: var(--light-surface-border);
 }
 html.light-theme .theme-surface [class*='text-white'],
 html.light-theme .theme-surface [class*='text-slate-100'],
@@ -66,13 +95,27 @@ html.light-theme .theme-surface [class*='text-slate-300'] {
 }
 html.light-theme .theme-surface [class*='text-slate-400'],
 html.light-theme .theme-surface [class*='text-slate-500'] {
-  color: #64748b;
+  color: var(--light-text-muted);
 }
 html.light-theme .theme-surface [class*='text-cyan-300'] {
-  color: #0284c7;
+  color: var(--light-accent-text);
 }
-html.light-theme .theme-surface [class*='text-emerald-300'] {
-  color: #059669;
+html.light-theme .theme-surface [class*='text-emerald-300'],
+html.light-theme .theme-surface [class*='text-emerald-400'] {
+  color: var(--light-success-text);
+}
+html.light-theme .theme-surface [class*='text-rose-300'],
+html.light-theme .theme-surface [class*='text-rose-400'] {
+  color: var(--light-danger-text);
+}
+html.light-theme .theme-surface [class*='text-amber-300'] {
+  color: var(--light-warning-text);
+}
+html.light-theme .theme-surface [class*='text-indigo-300'] {
+  color: var(--light-indigo-text);
+}
+html.light-theme .theme-surface [class*='text-violet-300'] {
+  color: var(--light-violet-text);
 }
 html.light-theme .theme-surface [class*='bg-slate-800/80'] {
   background-color: #e2e8f0;

@@ -1,8 +1,23 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Camera, Compass, Eye, Focus, Sparkles, Zap } from 'lucide-react';
-import type { AgentNode, AgentRole, CharacterStyle, CharacterType, LiveQuotaSnapshot, SessionState, ToolExecutionNode } from '@shared/types';
+import {
+  Camera,
+  Compass,
+  Eye,
+  Focus,
+  Sparkles,
+  Zap,
+} from 'lucide-react';
+import type {
+  AgentNode,
+  AgentRole,
+  CharacterStyle,
+  CharacterType,
+  DetectedAiProcess,
+  SessionState,
+  ToolExecutionNode,
+} from '@shared/types';
 import { describeToolAction, type Locale, t } from '../i18n';
 import {
   getDeskName,
@@ -17,26 +32,26 @@ import { formatDuration, getProviderMeta, getToolAccent } from '../utils/format'
 import {
   createRugTexture,
   createSkylineWindowTexture,
+  createStudioFloorTexture,
   createWhiteboardTexture,
-  createWoodFloorTexture,
   paintCountryFlag,
   paintDualColorBanner,
   paintLiveWallClock,
   paintMonitorScreen,
   paintWallSign,
 } from '../utils/officeTextures';
+
 import type { SelectedItem } from './AgentFlowGraph';
-import { OfficeQuotaBar } from './OfficeQuotaBar';
 
 interface Props {
   session: SessionState;
-  allSessions: SessionState[];
-  liveQuota: LiveQuotaSnapshot | null;
   now: number;
   selected: SelectedItem;
   onSelect: (item: SelectedItem) => void;
   locale: Locale;
   settings: OfficeSettings;
+  /** Aktif CMD / terminal süreçleri (masa rengi ve bakiye vurgusu için) */
+  detectedProcesses: DetectedAiProcess[];
   /** Masa adı değiştirildiğinde (3D ofiste masaya tıklayınca) */
   onRenameDesk?: (key: string, name: string) => void;
   /** Bölüm adı değiştirildiğinde: 'patron' | 'mgr' | 'team:<n>' */
@@ -71,7 +86,7 @@ interface DeskSlot {
   seatOffset: THREE.Vector3;
   /** Masa üstü malzemesi — bağlı olduğu müdürün renginde boyanır */
   topMat: THREE.MeshStandardMaterial;
-  baseWood: string;
+  baseSurfaceColor: string;
   lastTintKey: string;
 }
 
@@ -87,7 +102,14 @@ interface CharacterRig {
   rightLeg: THREE.Group;
   position: THREE.Vector3;
   target: THREE.Vector3;
-  state: 'walking_to_desk' | 'working' | 'celebrating' | 'walking_to_lounge' | 'resting' | 'error';
+  state:
+    | 'walking_to_desk'
+    | 'working'
+    | 'celebrating'
+    | 'walking_to_lounge'
+    | 'resting'
+    | 'error'
+    | 'patrolling';
   deskIndex: number;
   loungeSpot: THREE.Vector3;
   celebrateUntil: number;
@@ -96,6 +118,21 @@ interface CharacterRig {
   characterType: CharacterType;
   /** Sandalyeye otururken gövdeyi indirme miktarı (klasik insan -0.22, LEGO -0.11 → kalça tam oturakta) */
   sitOffsetY: number;
+  /** Polis gibi devreye çıkış rotası (müdür cmd açıkken) */
+  patrolRoute: THREE.Vector3[];
+  patrolSeg: number;
+  patrolProgress: number;
+  /** Bir sonraki devreye çıkış için geri sayım (saniye) */
+  patrolTimer: number;
+}
+
+interface ServerRepairJob {
+  phase: 'approach' | 'repair' | 'return';
+  repairStartedAt: number;
+  home: THREE.Vector3;
+  homeTarget: THREE.Vector3;
+  homeState: CharacterRig['state'];
+  serviceSpot: THREE.Vector3;
 }
 
 interface EnergyPacket {
@@ -119,6 +156,7 @@ interface ThemeSceneHandles {
   hemiLight: THREE.HemisphereLight;
   dirLight: THREE.DirectionalLight;
   fillLight: THREE.PointLight;
+  studioAccentMats: THREE.MeshStandardMaterial[];
   floorMat: THREE.MeshStandardMaterial;
   wallMat: THREE.MeshStandardMaterial;
   rugMat: THREE.MeshStandardMaterial;
@@ -167,6 +205,20 @@ function lerpAngle(current: number, target: number, alpha: number): number {
   return current + diff * alpha;
 }
 
+/** Müdür masasının etrafında gizli memuru rotası: koltuk → öne → sağa → koltuk */
+function buildPatrolRoute(desk: DeskSlot): THREE.Vector3[] {
+  const p = desk.seatPosition.clone();
+  const dir = new THREE.Vector3(Math.sin(desk.rotationY), 0, Math.cos(desk.rotationY)).normalize();
+  const right = new THREE.Vector3(-dir.z, 0, dir.x);
+  return [
+    p,
+    p.clone().addScaledVector(dir, 1.8),
+    p.clone().addScaledVector(dir, 1.8).addScaledVector(right, 1.4),
+    p.clone().addScaledVector(right, 1.8),
+    p,
+  ];
+}
+
 function createScreenCanvas(): { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture } {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -189,25 +241,57 @@ function buildHangingFlag(
 } {
   const group = new THREE.Group();
 
-  const brassMat = new THREE.MeshStandardMaterial({
-    color: '#d4af37',
-    metalness: 0.75,
+  const supportMat = new THREE.MeshStandardMaterial({
+    color: '#122238',
+    metalness: 0.84,
+    roughness: 0.24,
+  });
+  const digitalEdgeMat = new THREE.MeshStandardMaterial({
+    color: '#22d3ee',
+    emissive: '#0891b2',
+    emissiveIntensity: 0.42,
+    metalness: 0.55,
     roughness: 0.28,
   });
-  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, width + 0.34, 10), brassMat);
+  const backing = new THREE.Mesh(
+    new THREE.BoxGeometry(width + 0.12, height + 0.12, 0.045),
+    supportMat
+  );
+  backing.position.z = 0.005;
+  group.add(backing);
+
+  const rod = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.032, 0.032, width + 0.34, 10),
+    supportMat
+  );
   rod.rotation.z = Math.PI / 2;
   rod.position.set(0, height / 2 + 0.04, 0.03);
   group.add(rod);
 
+  const frameBars: Array<[number, number, number, number]> = [
+    [width + 0.12, 0.026, 0, height / 2 + 0.06],
+    [width + 0.12, 0.026, 0, -height / 2 - 0.06],
+    [0.026, height + 0.12, -width / 2 - 0.06, 0],
+    [0.026, height + 0.12, width / 2 + 0.06, 0],
+  ];
+  for (const [barWidth, barHeight, x, y] of frameBars) {
+    const frameBar = new THREE.Mesh(
+      new THREE.BoxGeometry(barWidth, barHeight, 0.028),
+      digitalEdgeMat
+    );
+    frameBar.position.set(x, y, 0.075);
+    group.add(frameBar);
+  }
+
   for (const sx of [-1, 1]) {
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), brassMat);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), digitalEdgeMat);
     cap.position.set(sx * (width / 2 + 0.17), height / 2 + 0.04, 0.03);
     group.add(cap);
   }
 
   for (let i = 0; i < 5; i++) {
     const rx = -width / 2 + 0.14 + (i / 4) * (width - 0.28);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.01, 6, 10), brassMat);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.01, 6, 10), digitalEdgeMat);
     ring.rotation.y = Math.PI / 2;
     ring.position.set(rx, height / 2 + 0.01, 0.03);
     group.add(ring);
@@ -219,12 +303,15 @@ function buildHangingFlag(
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
 
-  // Lightweight single-quad cloth (fabric folds already shaded in texture; zero GPU vertex buffer churn!)
+  // Lightweight single-quad holographic panel; its surface detail is baked into the texture.
   const clothGeo = new THREE.PlaneGeometry(width, height, 1, 1);
   const clothMat = new THREE.MeshStandardMaterial({
     map: texture,
-    roughness: 0.65,
-    metalness: 0.05,
+    emissiveMap: texture,
+    emissive: '#ffffff',
+    emissiveIntensity: 0.2,
+    roughness: 0.32,
+    metalness: 0.18,
     side: THREE.DoubleSide,
   });
   const clothMesh = new THREE.Mesh(clothGeo, clothMat);
@@ -254,12 +341,11 @@ function buildRealisticWorkstation(
   const deskW = isBoss ? 3.6 : zone === 'mgr' ? 2.6 : 2.3;
   const deskD = isBoss ? 1.6 : zone === 'mgr' ? 1.3 : 1.1;
   const deskH = 0.78;
-  const baseWood = isLead ? '#6b462c' : '#8d6442';
-
-  const walnutMat = new THREE.MeshStandardMaterial({
-    color: baseWood,
-    roughness: 0.42,
-    metalness: 0.08,
+  const baseSurfaceColor = isLead ? '#17243a' : '#1b2a40';
+  const deskSurfaceMat = new THREE.MeshStandardMaterial({
+    color: baseSurfaceColor,
+    roughness: 0.34,
+    metalness: 0.38,
   });
   const steelMat = new THREE.MeshStandardMaterial({
     color: '#1e293b',
@@ -278,12 +364,26 @@ function buildRealisticWorkstation(
   });
 
   // Beveled Tabletop
-  const top = new THREE.Mesh(new THREE.BoxGeometry(deskW, 0.075, deskD), walnutMat);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(deskW, 0.075, deskD), deskSurfaceMat);
   top.position.y = deskH;
   top.castShadow = true;
   top.receiveShadow = true;
   top.userData = { deskId: id };
   group.add(top);
+
+  const deskAccentMat = new THREE.MeshStandardMaterial({
+    color: isLead ? '#a78bfa' : '#22d3ee',
+    emissive: isLead ? '#7c3aed' : '#0891b2',
+    emissiveIntensity: 0.42,
+    roughness: 0.3,
+    metalness: 0.5,
+  });
+  const deskAccent = new THREE.Mesh(
+    new THREE.BoxGeometry(deskW * 0.88, 0.014, 0.018),
+    deskAccentMat
+  );
+  deskAccent.position.set(0, deskH - 0.027, deskD / 2 + 0.006);
+  group.add(deskAccent);
 
   // Sleek Desk Pad Mat
   const deskPad = new THREE.Mesh(
@@ -515,8 +615,8 @@ function buildRealisticWorkstation(
       pickables,
       group,
       seatOffset,
-      topMat: walnutMat,
-      baseWood,
+      topMat: deskSurfaceMat,
+      baseSurfaceColor,
       lastTintKey: '',
     },
   };
@@ -529,12 +629,12 @@ function moveDesk(slot: DeskSlot, x: number, z: number): void {
   slot.seatPosition.copy(slot.seatOffset).add(slot.position);
 }
 
-/** Masa üstünü müdür/ekip rengine boyar (null = doğal ahşap) */
+/** Masa üstünü müdür/ekip rengine boyar (null = varsayılan yüzey rengi) */
 function tintDesk(slot: DeskSlot, color: string | null): void {
-  const key = color ?? 'wood';
+  const key = color ?? 'base';
   if (slot.lastTintKey === key) return;
   slot.lastTintKey = key;
-  slot.topMat.color.set(slot.baseWood);
+  slot.topMat.color.set(slot.baseSurfaceColor);
   if (color) slot.topMat.color.lerp(new THREE.Color(color), 0.62);
   const ring = slot.statusRing.material as THREE.MeshBasicMaterial;
   if (color) ring.color.set(color);
@@ -608,6 +708,10 @@ function buildRealisticHuman(
       accentHex: palette.accent,
       characterType,
       sitOffsetY: -0.11,
+      patrolRoute: [],
+      patrolSeg: 0,
+      patrolProgress: 0,
+      patrolTimer: 5 + Math.random() * 10,
     };
   }
 
@@ -773,17 +877,23 @@ function buildRealisticHuman(
   head.add(hairCap);
 
   if (isFemale) {
-    // Uzun saç: arka ve yanlara inen parça
-    const longHairMat = hairMat.clone();
-    longHairMat.side = THREE.DoubleSide;
-    const longHair = tag(
-      new THREE.Mesh(
-        new THREE.CylinderGeometry(0.185, 0.2, 0.3, 18, 1, true, Math.PI * 0.55, Math.PI * 0.9),
-        longHairMat
-      )
-    );
-    longHair.position.set(0, -0.05, 0.02);
-    head.add(longHair);
+    const backHair = tag(new THREE.Mesh(new THREE.SphereGeometry(0.17, 24, 16), hairMat));
+    backHair.scale.set(1.08, 1.55, 0.74);
+    backHair.position.set(0, -0.09, 0.075);
+    head.add(backHair);
+
+    for (const side of [-1, 1] as const) {
+      const lock = tag(
+        new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.058, 0.4, 16), hairMat)
+      );
+      lock.position.set(side * 0.15, -0.075, -0.025);
+      lock.rotation.z = -side * 0.045;
+      head.add(lock);
+
+      const roundedEnd = tag(new THREE.Mesh(new THREE.SphereGeometry(0.058, 14, 10), hairMat));
+      roundedEnd.position.set(side * 0.15, -0.27, -0.025);
+      head.add(roundedEnd);
+    }
   }
 
   // Müdür / Genel müdür: LEGO gözlük
@@ -873,6 +983,10 @@ function buildRealisticHuman(
     accentHex: palette.accent,
     characterType,
     sitOffsetY: -0.11,
+    patrolRoute: [],
+    patrolSeg: 0,
+    patrolProgress: 0,
+    patrolTimer: 5 + Math.random() * 10,
   };
 }
 
@@ -1187,7 +1301,7 @@ function buildLoungeSofa(x: number, z: number): THREE.Group {
   const fabric = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.88 });
   const cushionMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.85 });
   const accentPillow = new THREE.MeshStandardMaterial({ color: '#0ea5e9', roughness: 0.8 });
-  const woodLeg = new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.6 });
+  const woodLeg = new THREE.MeshStandardMaterial({ color: '#17243a', roughness: 0.42, metalness: 0.3 });
 
   const base = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.28, 0.88), fabric);
   base.position.y = 0.3;
@@ -1232,7 +1346,7 @@ function buildBookshelf(x: number, z: number): THREE.Group {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   const frameMat = new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.6, roughness: 0.35 });
-  const shelfWood = new THREE.MeshStandardMaterial({ color: '#8b6245', roughness: 0.5 });
+  const shelfWood = new THREE.MeshStandardMaterial({ color: '#17243a', roughness: 0.42, metalness: 0.32 });
 
   for (const sx of [-0.62, 0.62]) {
     const postF = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.2, 0.04), frameMat);
@@ -1268,13 +1382,12 @@ function buildBookshelf(x: number, z: number): THREE.Group {
 
 export const Office3DScene: React.FC<Props> = ({
   session,
-  allSessions,
-  liveQuota,
   now,
   selected,
   onSelect,
   locale,
   settings,
+  detectedProcesses,
   onRenameDesk,
   onRenameSection,
 }) => {
@@ -1287,6 +1400,8 @@ export const Office3DScene: React.FC<Props> = ({
   const ecoModeRef = useRef(false);
   const sessionRef = useRef<SessionState>(session);
   const settingsRef = useRef<OfficeSettings>(settings);
+  const detectedProcessesRef = useRef<DetectedAiProcess[]>([]);
+  const patrollingRef = useRef<Set<string>>(new Set());
   const onSelectRef = useRef(onSelect);
   const onRenameDeskRef = useRef(onRenameDesk);
   onRenameDeskRef.current = onRenameDesk;
@@ -1298,15 +1413,27 @@ export const Office3DScene: React.FC<Props> = ({
   };
   const layoutApplyRef = useRef<(() => void) | null>(null);
   const [renameTarget, setRenameTarget] = useState<{ key: string; value: string; x: number; y: number } | null>(null);
+  const [serverRepairNotice, setServerRepairNotice] = useState<{
+    status: 'repairing' | 'complete' | 'unavailable';
+    technicians: string[];
+  } | null>(null);
 
   // Bölüm / masa adı ayarları değişince 3D tabelaları yeniden çiz
   useEffect(() => {
     layoutApplyRef.current?.();
-  }, [settings.teamSections, settings.deskNames, settings.mgmtSectionName, settings.mgrSectionName]);
+  }, [
+    settings.teamSections,
+    settings.deskNames,
+    settings.mgmtSectionName,
+    settings.mgrSectionName,
+    settings.managerTeams,
+    settings.managerProfiles,
+  ]);
   const knownAgentIdsRef = useRef<Set<string>>(new Set());
 
   sessionRef.current = session;
   settingsRef.current = settings;
+  detectedProcessesRef.current = detectedProcesses;
   onSelectRef.current = onSelect;
   cameraModeRef.current = cameraMode;
   ecoModeRef.current = ecoMode;
@@ -1320,7 +1447,6 @@ export const Office3DScene: React.FC<Props> = ({
   }, [ecoMode]);
 
   const isLight = settings.theme === 'light';
-
   const agentsList = useMemo(() => {
     return Object.values(session.agents).sort((a, b) => {
       if (a.role === 'main') return -1;
@@ -1344,26 +1470,29 @@ export const Office3DScene: React.FC<Props> = ({
     const light = settings.theme === 'light';
 
     // Scene atmosphere & lighting
-    h.scene.background = new THREE.Color(light ? '#e8eff7' : '#090d16');
-    h.scene.fog = new THREE.FogExp2(light ? '#e8eff7' : '#090d16', light ? 0.014 : 0.024);
+    h.scene.background = new THREE.Color(light ? '#e8eff7' : '#050914');
+    h.scene.fog = new THREE.FogExp2(light ? '#e8eff7' : '#050914', light ? 0.014 : 0.028);
 
     h.hemiLight.color.set(light ? '#ffffff' : '#c7d2fe');
-    h.hemiLight.groundColor.set(light ? '#cbd5e1' : '#1e293b');
-    h.hemiLight.intensity = light ? 1.25 : 0.72;
+    h.hemiLight.groundColor.set(light ? '#cbd5e1' : '#101a2b');
+    h.hemiLight.intensity = light ? 1.2 : 0.72;
 
-    h.dirLight.color.set(light ? '#fffbeb' : '#dbeafe');
-    h.dirLight.intensity = light ? 1.85 : 1.05;
+    h.dirLight.color.set(light ? '#e0f2fe' : '#dbeafe');
+    h.dirLight.intensity = light ? 1.75 : 1.05;
 
-    h.fillLight.color.set(light ? '#fef3c7' : '#38bdf8');
-    h.fillLight.intensity = light ? 0.45 : 0.7;
+    h.fillLight.color.set(light ? '#38bdf8' : '#22d3ee');
+    h.fillLight.intensity = light ? 0.42 : 0.72;
+    for (const accent of h.studioAccentMats) {
+      accent.emissiveIntensity = light ? 0.22 : 0.58;
+    }
 
     // Materials & procedural textures
-    const nextFloor = createWoodFloorTexture(light);
+    const nextFloor = createStudioFloorTexture(light);
     h.floorMat.map?.dispose();
     h.floorMat.map = nextFloor;
     h.floorMat.needsUpdate = true;
 
-    h.wallMat.color.set(light ? '#edf1f6' : '#141c2d');
+    h.wallMat.color.set(light ? '#e4ebf3' : '#101a2b');
 
     const nextRug = createRugTexture(light);
     h.rugMat.map?.dispose();
@@ -1388,8 +1517,7 @@ export const Office3DScene: React.FC<Props> = ({
       h.signTex,
       settings.officeName,
       light,
-      locale,
-      settings.signboardSubtitle
+      settings.officeSubtitle.trim() || t(locale, 'brandSubtitle')
     );
     paintLiveWallClock(h.clockCanvas, h.clockTex, light);
 
@@ -1404,7 +1532,7 @@ export const Office3DScene: React.FC<Props> = ({
   }, [
     settings.theme,
     settings.officeName,
-    settings.signboardSubtitle,
+    settings.officeSubtitle,
     settings.countryFlag,
     settings.bannerColor1,
     settings.bannerColor2,
@@ -1419,8 +1547,8 @@ export const Office3DScene: React.FC<Props> = ({
     const initLight = initial.theme === 'light';
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(initLight ? '#e8eff7' : '#090d16');
-    scene.fog = new THREE.FogExp2(initLight ? '#e8eff7' : '#090d16', initLight ? 0.014 : 0.024);
+    scene.background = new THREE.Color(initLight ? '#e8eff7' : '#050914');
+    scene.fog = new THREE.FogExp2(initLight ? '#e8eff7' : '#050914', initLight ? 0.014 : 0.028);
 
     const width = container.clientWidth || 960;
     const height = container.clientHeight || 600;
@@ -1451,14 +1579,14 @@ export const Office3DScene: React.FC<Props> = ({
     // Lightweight, clean 3-light architectural rig (zero per-desk PointLights!)
     const hemiLight = new THREE.HemisphereLight(
       initLight ? '#ffffff' : '#c7d2fe',
-      initLight ? '#cbd5e1' : '#1e293b',
-      initLight ? 1.35 : 0.9
+      initLight ? '#cbd5e1' : '#101a2b',
+      initLight ? 1.3 : 0.86
     );
     scene.add(hemiLight);
 
     const dirLight = new THREE.DirectionalLight(
-      initLight ? '#fffbeb' : '#dbeafe',
-      initLight ? 1.85 : 1.15
+      initLight ? '#e0f2fe' : '#dbeafe',
+      initLight ? 1.75 : 1.1
     );
     dirLight.position.set(10, 16, 9);
     dirLight.castShadow = true;
@@ -1473,40 +1601,45 @@ export const Office3DScene: React.FC<Props> = ({
     scene.add(dirLight);
 
     const fillLight = new THREE.PointLight(
-      initLight ? '#fef3c7' : '#38bdf8',
-      initLight ? 0.45 : 0.75,
+      initLight ? '#38bdf8' : '#22d3ee',
+      initLight ? 0.42 : 0.72,
       26
     );
     fillLight.position.set(-6.5, 4.8, -4);
     scene.add(fillLight);
 
-    // Architectural Oak Wood Floor Slab (dynamically expandable along +Z as more agents join!)
+    // Modular studio floor slab (dynamically expandable along +Z as more agents join!)
     const BASE_WIDTH = 18.2;
     const BASE_DEPTH = 14.2;
     const BACK_WALL_Z = -7.1;
 
     const slabBase = new THREE.Mesh(
       new THREE.BoxGeometry(BASE_WIDTH + 0.4, 0.44, BASE_DEPTH + 0.4),
-      new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.7, metalness: 0.2 })
+      new THREE.MeshStandardMaterial({
+        color: initLight ? '#cbd5e1' : '#080e19',
+        roughness: 0.62,
+        metalness: 0.28,
+      })
     );
     slabBase.position.y = -0.23;
     slabBase.receiveShadow = true;
     scene.add(slabBase);
 
     const floorMat = new THREE.MeshStandardMaterial({
-      map: createWoodFloorTexture(initLight),
-      roughness: 0.58,
-      metalness: 0.06,
+      map: createStudioFloorTexture(initLight),
+      roughness: 0.42,
+      metalness: 0.28,
     });
     const floorTop = new THREE.Mesh(new THREE.PlaneGeometry(BASE_WIDTH, BASE_DEPTH), floorMat);
     floorTop.rotation.x = -Math.PI / 2;
     floorTop.receiveShadow = true;
     scene.add(floorTop);
 
-    // Woven Executive & Lounge Rugs
+    // Zoned studio floor insets
     const rugMat = new THREE.MeshStandardMaterial({
       map: createRugTexture(initLight),
-      roughness: 0.94,
+      roughness: 0.62,
+      metalness: 0.14,
     });
     const execRug = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.02, 3.3), rugMat);
     execRug.position.set(0, 0.01, -4.95);
@@ -1521,8 +1654,9 @@ export const Office3DScene: React.FC<Props> = ({
 
     // Architectural Back Wall & Expandable Left Wall with Baseboards
     const wallMat = new THREE.MeshStandardMaterial({
-      color: initLight ? '#edf1f6' : '#141c2d',
-      roughness: 0.85,
+      color: initLight ? '#e4ebf3' : '#101a2b',
+      roughness: 0.72,
+      metalness: 0.1,
     });
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(BASE_WIDTH + 0.2, 4.5, 0.28), wallMat);
     backWall.position.set(0, 2.25, BACK_WALL_Z);
@@ -1535,13 +1669,48 @@ export const Office3DScene: React.FC<Props> = ({
     scene.add(leftWall);
 
     // Baseboard trim
-    const trimMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.5 });
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: initLight ? '#64748b' : '#17243a',
+      roughness: 0.4,
+      metalness: 0.45,
+    });
     const trimBack = new THREE.Mesh(new THREE.BoxGeometry(BASE_WIDTH, 0.14, 0.05), trimMat);
     trimBack.position.set(0, 0.07, -6.94);
     scene.add(trimBack);
     const trimLeft = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, BASE_DEPTH), trimMat);
     trimLeft.position.set(-8.94, 0.07, 0);
     scene.add(trimLeft);
+
+    const studioAccentMats: THREE.MeshStandardMaterial[] = [];
+    const backGuideMat = new THREE.MeshStandardMaterial({
+      color: '#22d3ee',
+      emissive: '#0891b2',
+      emissiveIntensity: initLight ? 0.22 : 0.58,
+      roughness: 0.3,
+      metalness: 0.45,
+    });
+    const backGuide = new THREE.Mesh(
+      new THREE.BoxGeometry(BASE_WIDTH * 0.96, 0.018, 0.025),
+      backGuideMat
+    );
+    backGuide.position.set(0, 0.17, -6.9);
+    scene.add(backGuide);
+    studioAccentMats.push(backGuideMat);
+
+    const sideGuideMat = new THREE.MeshStandardMaterial({
+      color: '#a78bfa',
+      emissive: '#7c3aed',
+      emissiveIntensity: initLight ? 0.16 : 0.42,
+      roughness: 0.3,
+      metalness: 0.45,
+    });
+    const sideGuide = new THREE.Mesh(
+      new THREE.BoxGeometry(0.025, 0.018, BASE_DEPTH * 0.94),
+      sideGuideMat
+    );
+    sideGuide.position.set(-8.9, 0.17, 0);
+    scene.add(sideGuide);
+    studioAccentMats.push(sideGuideMat);
 
     // Panoramik deniz + güneş manzaralı cam pencere (sol duvar, ön bölüm)
     const skyMat = new THREE.MeshBasicMaterial({ map: createSkylineWindowTexture(initLight), toneMapped: false });
@@ -1584,20 +1753,20 @@ export const Office3DScene: React.FC<Props> = ({
 
     // Suspended Ceiling Linear LED Pendant Lights
     const pendantMats: THREE.MeshStandardMaterial[] = [];
-    for (const [px, pz] of [
+    for (const [lightIndex, [px, pz]] of [
       [-1.9, -4.6],
       [1.9, -4.6],
       [6.3, -2.4],
       [-0.9, 2.5],
       [5.0, 2.5],
-    ]) {
+    ].entries()) {
       const housing = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.07, 0.18), mullionMat);
       housing.position.set(px, 4.3, pz);
       scene.add(housing);
       const diffuserMat = new THREE.MeshStandardMaterial({
-        color: '#f8fafc',
-        emissive: '#fef9c3',
-        emissiveIntensity: initLight ? 0.45 : 1.2,
+        color: '#e0f2fe',
+        emissive: lightIndex % 2 === 0 ? '#22d3ee' : '#a78bfa',
+        emissiveIntensity: initLight ? 0.38 : 0.95,
       });
       pendantMats.push(diffuserMat);
       const diffuser = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.03, 0.14), diffuserMat);
@@ -1616,8 +1785,7 @@ export const Office3DScene: React.FC<Props> = ({
       signTex,
       initial.officeName,
       initLight,
-      initial.locale,
-      initial.signboardSubtitle
+      initial.officeSubtitle.trim() || t(initial.locale, 'brandSubtitle')
     );
 
     const signFrame = new THREE.Mesh(new THREE.BoxGeometry(5.76, 1.22, 0.08), mullionMat);
@@ -1630,7 +1798,7 @@ export const Office3DScene: React.FC<Props> = ({
         map: signTex,
         emissiveMap: signTex,
         emissive: new THREE.Color('#ffffff'),
-        emissiveIntensity: 0.42,
+        emissiveIntensity: 0.95,
         roughness: 0.25,
       })
     );
@@ -1692,7 +1860,100 @@ export const Office3DScene: React.FC<Props> = ({
     wbFace.position.set(-8.86, 2.1, -2.7);
     scene.add(wbFace);
 
-    // Realistic Server Rack (Back-Right) with Blinking LEDs
+    // The back-right wall becomes a compact, glass-fronted data-core service bay.
+    const serverWallFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(2.82, 1.32, 0.12),
+      new THREE.MeshStandardMaterial({ color: '#101c2c', roughness: 0.34, metalness: 0.78 })
+    );
+    serverWallFrame.position.set(7.65, 3.48, -6.65);
+    serverWallFrame.castShadow = true;
+    scene.add(serverWallFrame);
+
+    const serverScreenCanvas = document.createElement('canvas');
+    serverScreenCanvas.width = 768;
+    serverScreenCanvas.height = 320;
+    const serverScreenTexture = new THREE.CanvasTexture(serverScreenCanvas);
+    const paintServerScreen = (status: 'ready' | 'repairing' | 'complete' | 'unavailable') => {
+      const ctx = serverScreenCanvas.getContext('2d');
+      if (!ctx) return;
+      const accent =
+        status === 'repairing' ? '#fbbf24' : status === 'unavailable' ? '#fb7185' : '#34d399';
+      const label =
+        status === 'repairing'
+          ? 'MAINTENANCE IN PROGRESS'
+          : status === 'complete'
+            ? 'SERVICE SEQUENCE COMPLETE'
+            : status === 'unavailable'
+              ? 'NO TECHNICIAN AVAILABLE'
+              : 'SYSTEM NOMINAL';
+      ctx.fillStyle = '#07111f';
+      ctx.fillRect(0, 0, 768, 320);
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.12)';
+      ctx.lineWidth = 1;
+      for (let x = 20; x < 768; x += 32) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, 320);
+        ctx.stroke();
+      }
+      for (let y = 16; y < 320; y += 32) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(768, y);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#67e8f9';
+      ctx.font = '700 22px system-ui, sans-serif';
+      ctx.fillText('AI DATA CORE', 28, 44);
+      ctx.fillStyle = accent;
+      ctx.font = '700 18px system-ui, sans-serif';
+      ctx.fillText(label, 28, 88);
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(28, 142);
+      for (let x = 28; x <= 735; x += 8) {
+        const y = 195 + Math.sin(x * 0.035) * (status === 'repairing' ? 38 : 18);
+        if (x === 28) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '500 14px system-ui, sans-serif';
+      ctx.fillText('CLICK THE RACK TO RUN A MAINTENANCE SIMULATION', 28, 286);
+      serverScreenTexture.needsUpdate = true;
+    };
+    paintServerScreen('ready');
+    const serverScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.52, 1.02),
+      new THREE.MeshBasicMaterial({ map: serverScreenTexture, toneMapped: false })
+    );
+    serverScreen.position.set(7.65, 3.48, -6.575);
+    scene.add(serverScreen);
+
+    const serverWallRailMat = new THREE.MeshStandardMaterial({
+      color: '#22d3ee',
+      emissive: '#0891b2',
+      emissiveIntensity: initLight ? 0.28 : 0.72,
+      roughness: 0.28,
+      metalness: 0.65,
+    });
+    for (const x of [6.18, 9.12]) {
+      const wallRail = new THREE.Mesh(
+        new THREE.BoxGeometry(0.035, 1.65, 0.04),
+        serverWallRailMat
+      );
+      wallRail.position.set(x, 3.48, -6.61);
+      scene.add(wallRail);
+    }
+    const serverTopRail = new THREE.Mesh(
+      new THREE.BoxGeometry(3.12, 0.025, 0.04),
+      serverWallRailMat
+    );
+    serverTopRail.position.set(7.65, 4.25, -6.61);
+    scene.add(serverTopRail);
+
+    // Server rack with clickable service surface and live status LEDs.
     const serverGroup = new THREE.Group();
     serverGroup.position.set(7.65, 0, -5.75);
     const rackBody = new THREE.Mesh(
@@ -1731,7 +1992,7 @@ export const Office3DScene: React.FC<Props> = ({
     coffeeGroup.position.set(-7.8, 0, 3.3);
     const counter = new THREE.Mesh(
       new THREE.BoxGeometry(1.05, 0.92, 2.3),
-      new THREE.MeshStandardMaterial({ color: '#6b462c', roughness: 0.5 })
+      new THREE.MeshStandardMaterial({ color: '#17243a', roughness: 0.42, metalness: 0.32 })
     );
     counter.position.y = 0.46;
     counter.castShadow = true;
@@ -1951,7 +2212,7 @@ export const Office3DScene: React.FC<Props> = ({
     const addPlanterDivider = (x: number, z: number, length = 3.6, parent: THREE.Object3D = scene) => {
       const box = new THREE.Mesh(
         new THREE.BoxGeometry(0.42, 0.46, length),
-        new THREE.MeshStandardMaterial({ color: '#6b462c', roughness: 0.6 })
+        new THREE.MeshStandardMaterial({ color: '#17243a', roughness: 0.48, metalness: 0.24 })
       );
       box.position.set(x, 0.23, z);
       box.castShadow = true;
@@ -1971,9 +2232,9 @@ export const Office3DScene: React.FC<Props> = ({
       housing.position.set(px, 4.3, pz);
       parent.add(housing);
       const diffuserMat = new THREE.MeshStandardMaterial({
-        color: '#f8fafc',
-        emissive: '#fef9c3',
-        emissiveIntensity: settingsRef.current.theme === 'light' ? 0.45 : 1.2,
+        color: '#e0f2fe',
+        emissive: pendantMats.length % 2 === 0 ? '#22d3ee' : '#a78bfa',
+        emissiveIntensity: settingsRef.current.theme === 'light' ? 0.38 : 0.95,
       });
       pendantMats.push(diffuserMat);
       const diffuser = new THREE.Mesh(new THREE.BoxGeometry(len - 0.1, 0.03, 0.14), diffuserMat);
@@ -2243,7 +2504,14 @@ export const Office3DScene: React.FC<Props> = ({
       const sig =
         podSlots.map((p) => `${p.team}:${p.teamPodNo}`).join(',') +
         '|' +
-        [...managerNameByTeam.entries()].map(([t, n]) => `${t}=${n}`).join(',');
+        [...managerNameByTeam.entries()].map(([t, n]) => `${t}=${n}`).join(',') +
+        '|' +
+        [...managerSessionByTeam.entries()]
+          .map(([teamIndex, sessionId]) => {
+            const section = teamSection(teamIndex);
+            return `${teamIndex}=${sessionId}:${section.id}:${section.color}`;
+          })
+          .join(',');
       if (sig !== lastPodSig) {
         lastPodSig = sig;
         applyLayoutSettings();
@@ -2258,6 +2526,7 @@ export const Office3DScene: React.FC<Props> = ({
       hemiLight,
       dirLight,
       fillLight,
+      studioAccentMats,
       floorMat,
       wallMat,
       rugMat,
@@ -2277,6 +2546,7 @@ export const Office3DScene: React.FC<Props> = ({
     };
 
     const rigs = new Map<string, CharacterRig>();
+    const serverRepairCrew = new Map<string, ServerRepairJob>();
     const rigAppearance = new Map<string, string>();
     const bubbleQueue: Array<{ el: HTMLButtonElement; sx: number; sy: number; prio: number; depth: number; scale: number }> = [];
 
@@ -2352,6 +2622,43 @@ export const Office3DScene: React.FC<Props> = ({
     const pointer = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
 
+    const startServerRepair = () => {
+      if (serverRepairCrew.size > 0) return;
+      const technicians = [...rigs.entries()]
+        .filter(
+          ([agentId, rig]) =>
+            Boolean(sessionRef.current.agents[agentId]) && rig.state !== 'patrolling'
+        )
+        .sort(([, a], [, b]) => a.position.distanceTo(serverGroup.position) - b.position.distanceTo(serverGroup.position))
+        .slice(0, 2);
+
+      if (technicians.length === 0) {
+        paintServerScreen('unavailable');
+        setServerRepairNotice({ status: 'unavailable', technicians: [] });
+        return;
+      }
+
+      const serviceSpots = [
+        new THREE.Vector3(7.08, 0, -4.72),
+        new THREE.Vector3(8.22, 0, -4.72),
+      ];
+      technicians.forEach(([agentId, rig], index) => {
+        serverRepairCrew.set(agentId, {
+          phase: 'approach',
+          repairStartedAt: 0,
+          home: rig.position.clone(),
+          homeTarget: rig.target.clone(),
+          homeState: rig.state,
+          serviceSpot: serviceSpots[index].clone(),
+        });
+      });
+      const names = technicians.map(
+        ([agentId]) => sessionRef.current.agents[agentId]?.name ?? (locale === 'tr' ? 'Ofis ajanı' : 'Office agent')
+      );
+      paintServerScreen('repairing');
+      setServerRepairNotice({ status: 'repairing', technicians: names });
+    };
+
     const onPointerDown = (e: PointerEvent) => {
       pointerDownPos = { x: e.clientX, y: e.clientY };
     };
@@ -2361,6 +2668,11 @@ export const Office3DScene: React.FC<Props> = ({
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
+
+      if (raycaster.intersectObjects(serverGroup.children, true).length > 0) {
+        startServerRepair();
+        return;
+      }
 
       const hits = raycaster.intersectObjects(
         Array.from(rigs.values()).map((r) => r.root),
@@ -2482,6 +2794,7 @@ export const Office3DScene: React.FC<Props> = ({
 
       // Müdür adları (ada etiketleri ve müdür masası tabelası için)
       managerNameByTeam.clear();
+      managerSessionByTeam.clear();
       for (const m of managers) {
         managerNameByTeam.set(m.teamIndex ?? 0, m.customName || m.name);
         managerSessionByTeam.set(m.teamIndex ?? 0, m.sessionId);
@@ -2523,6 +2836,10 @@ export const Office3DScene: React.FC<Props> = ({
 
       for (const [id, rig] of rigs.entries()) {
         if (!activeIds.has(id)) {
+          if (serverRepairCrew.delete(id) && serverRepairCrew.size === 0) {
+            paintServerScreen('unavailable');
+            setServerRepairNotice({ status: 'unavailable', technicians: [] });
+          }
           scene.remove(rig.root);
           rigs.delete(id);
         }
@@ -2533,6 +2850,7 @@ export const Office3DScene: React.FC<Props> = ({
         const desk = desks[deskIdx];
         if (!desk) return;
         let rig = rigs.get(agent.id);
+        if (serverRepairCrew.has(agent.id)) return;
 
         // Masası yer değiştirdiyse (ör. yeni müdür geldi, sıra yeniden ortalandı) hedefi güncelle
         if (rig && rig.deskIndex === deskIdx && rig.state === 'walking_to_desk') {
@@ -2693,6 +3011,23 @@ export const Office3DScene: React.FC<Props> = ({
 
       syncAgentsToRigs(elapsed);
 
+      // Aktif (hermes) CMD'si olan müdür takımları: bu takımların müdürleri polis gibi devreye çıkar
+      const activeHermesProcesses = detectedProcessesRef.current.filter(
+        (p) => p.provider === 'hermes' && p.active
+      );
+      const activeCmdManagerTeams = new Set<number>();
+      activeHermesProcesses.forEach((process) => {
+        const manager = Object.values(sessionRef.current.agents).find(
+          (agent) =>
+            agent.roleTitle === 'manager' &&
+            agent.sessionId === `proc-${process.pid}` &&
+            typeof agent.teamIndex === 'number'
+        );
+        if (typeof manager?.teamIndex === 'number') {
+          activeCmdManagerTeams.add(manager.teamIndex);
+        }
+      });
+
       // Gentle zero-cost hanging flag sway (no GPU vertex buffer uploads!)
       if (countryFlag.group.visible) {
         countryFlag.clothMesh.rotation.y = Math.sin(elapsed * 1.1) * 0.022;
@@ -2730,7 +3065,17 @@ export const Office3DScene: React.FC<Props> = ({
         const speed = anyBashRunning ? 14 : 3.2;
         const on = Math.sin(elapsed * speed + i * 1.9) > (anyBashRunning ? -0.2 : 0.3);
         (led.material as THREE.MeshBasicMaterial).color.set(
-          anyBashRunning && i % 3 === 0 ? '#fbbf24' : on ? (i % 2 === 0 ? '#22d3ee' : '#34d399') : '#1e293b'
+          serverRepairCrew.size > 0 && i % 3 === 0
+            ? on
+              ? '#fbbf24'
+              : '#78350f'
+            : anyBashRunning && i % 3 === 0
+              ? '#fbbf24'
+              : on
+                ? i % 2 === 0
+                  ? '#22d3ee'
+                  : '#34d399'
+                : '#1e293b'
         );
       });
 
@@ -2815,7 +3160,66 @@ export const Office3DScene: React.FC<Props> = ({
           focusTarget = rig.position.clone();
         }
 
-        if (rig.state === 'walking_to_desk' || rig.state === 'walking_to_lounge') {
+        const repairJob = serverRepairCrew.get(agentId);
+        if (repairJob) {
+          if (repairJob.phase === 'repair') {
+            tmpDir.set(
+              serverGroup.position.x - rig.position.x,
+              0,
+              serverGroup.position.z - rig.position.z
+            );
+            const desiredAngle = Math.atan2(-tmpDir.x, -tmpDir.z);
+            rig.root.rotation.y = lerpAngle(rig.root.rotation.y, desiredAngle, Math.min(1, dt * 8));
+            rig.bodyGroup.position.y = Math.sin(elapsed * 8 + rig.phaseOffset) * 0.025;
+            rig.bodyGroup.rotation.x = -0.12;
+            rig.leftArm.rotation.x = 0.55 + Math.sin(elapsed * 10 + rig.phaseOffset) * 0.22;
+            rig.rightArm.rotation.x = -0.72 + Math.cos(elapsed * 11 + rig.phaseOffset) * 0.2;
+            rig.leftArm.rotation.z = -0.14;
+            rig.rightArm.rotation.z = 0.18;
+            rig.head.rotation.x = 0.12;
+            rig.head.rotation.y = Math.sin(elapsed * 2.5 + rig.phaseOffset) * 0.08;
+            if (elapsed - repairJob.repairStartedAt >= 3.2) {
+              repairJob.phase = 'return';
+            }
+          } else {
+            const target = repairJob.phase === 'approach' ? repairJob.serviceSpot : repairJob.home;
+            tmpDir.copy(target).sub(rig.position);
+            tmpDir.y = 0;
+            const dist = tmpDir.length();
+            if (dist < 0.16) {
+              rig.position.copy(target);
+              if (repairJob.phase === 'approach') {
+                repairJob.phase = 'repair';
+                repairJob.repairStartedAt = elapsed;
+              } else {
+                rig.target.copy(repairJob.homeTarget);
+                rig.state = repairJob.homeState;
+                serverRepairCrew.delete(agentId);
+                if (serverRepairCrew.size === 0) {
+                  paintServerScreen('complete');
+                  setServerRepairNotice((notice) =>
+                    notice ? { ...notice, status: 'complete' } : null
+                  );
+                }
+              }
+            } else {
+              tmpDir.normalize();
+              rig.position.addScaledVector(tmpDir, Math.min(dist, 2.55 * dt));
+              const desiredAngle = Math.atan2(-tmpDir.x, -tmpDir.z);
+              rig.root.rotation.y = lerpAngle(rig.root.rotation.y, desiredAngle, Math.min(1, dt * 9));
+              const stride = Math.sin(elapsed * 9.5 + rig.phaseOffset);
+              rig.bodyGroup.position.y = Math.abs(Math.cos(elapsed * 9.5 + rig.phaseOffset)) * 0.05;
+              rig.bodyGroup.rotation.x = 0.04;
+              rig.leftLeg.rotation.x = stride * 0.55;
+              rig.rightLeg.rotation.x = -stride * 0.55;
+              rig.leftArm.rotation.x = -stride * 0.42;
+              rig.rightArm.rotation.x = stride * 0.42;
+              rig.leftArm.rotation.z = 0;
+              rig.rightArm.rotation.z = 0;
+              rig.head.rotation.y = Math.sin(elapsed * 2 + rig.phaseOffset) * 0.12;
+            }
+          }
+        } else if (rig.state === 'walking_to_desk' || rig.state === 'walking_to_lounge') {
           tmpDir.copy(rig.target).sub(rig.position);
           tmpDir.y = 0;
           const dist = tmpDir.length();
@@ -2882,7 +3286,36 @@ export const Office3DScene: React.FC<Props> = ({
           rig.rightArm.rotation.z = 0.22;
           rig.head.rotation.y = Math.sin(elapsed * 5.5) * 0.18;
         } else if (rig.state === 'resting') {
-          if (staysSeated(agent) && desk) {
+          rig.patrolTimer -= dt;
+          // Müdür cmd açıkken polis gibi devreye çıkış (koltuktan kalkar, "düşman var mı?")
+          const isManagerCmdActive =
+            agent.roleTitle === 'manager' &&
+            typeof agent.teamIndex === 'number' &&
+            activeCmdManagerTeams.has(agent.teamIndex);
+          // Matrix karakter odada kısa bir rota dolaşır, ardından koltuğa döner
+          const isMatrixRoam =
+            agent.characterStyle === 'matrix' &&
+            agent.roleTitle !== 'manager' &&
+            desk &&
+            rig.patrolTimer <= 0;
+          if (
+            isManagerCmdActive &&
+            staysSeated(agent) &&
+            desk &&
+            rig.patrolTimer <= 0
+          ) {
+            patrollingRef.current.add(agent.id);
+            rig.state = 'patrolling';
+            rig.patrolRoute = buildPatrolRoute(desk);
+            rig.patrolSeg = 0;
+            rig.patrolProgress = 0;
+          } else if (isMatrixRoam) {
+            patrollingRef.current.add(agent.id);
+            rig.state = 'patrolling';
+            rig.patrolRoute = buildPatrolRoute(desk);
+            rig.patrolSeg = 0;
+            rig.patrolProgress = 0;
+          } else if (staysSeated(agent) && desk) {
             rig.position.lerp(desk.seatPosition, Math.min(1, dt * 8));
             rig.root.rotation.y = lerpAngle(rig.root.rotation.y, desk.rotationY, Math.min(1, dt * 10));
           }
@@ -2897,6 +3330,50 @@ export const Office3DScene: React.FC<Props> = ({
           rig.leftArm.rotation.z = 0;
           rig.rightArm.rotation.z = 0;
           rig.head.rotation.y = Math.sin(elapsed * 0.9 + rig.phaseOffset) * 0.28;
+        } else if (rig.state === 'patrolling') {
+          if (!desk || rig.patrolRoute.length === 0) {
+            patrollingRef.current.delete(agent.id);
+            rig.state = 'resting';
+            rig.patrolTimer = 10 + Math.random() * 15;
+          } else {
+            const route = rig.patrolRoute;
+            const from = route[rig.patrolSeg];
+            const to = route[rig.patrolSeg + 1];
+            if (to) {
+              tmpDir.copy(to).sub(from);
+              tmpDir.y = 0;
+              const segLen = tmpDir.length();
+              tmpDir.normalize();
+              rig.patrolProgress += 2.6 * dt;
+              if (rig.patrolProgress >= segLen) {
+                rig.patrolProgress -= segLen;
+                rig.patrolSeg += 1;
+                if (rig.patrolSeg + 1 >= route.length) {
+                  patrollingRef.current.delete(agent.id);
+                  rig.state = 'walking_to_desk';
+                  rig.target.copy(desk.seatPosition);
+                  rig.patrolTimer = 20 + Math.random() * 25;
+                } else {
+                  rig.patrolProgress = 0;
+                }
+              }
+              rig.position.copy(from).addScaledVector(tmpDir, Math.min(rig.patrolProgress, segLen));
+              const desiredAngle = Math.atan2(-tmpDir.x, -tmpDir.z);
+              rig.root.rotation.y = lerpAngle(rig.root.rotation.y, desiredAngle, Math.min(1, dt * 10));
+              const stride = Math.sin(elapsed * 10 + rig.phaseOffset);
+              rig.bodyGroup.position.y = Math.abs(Math.cos(elapsed * 10 + rig.phaseOffset)) * 0.05;
+              rig.leftLeg.rotation.x = stride * 0.55;
+              rig.rightLeg.rotation.x = -stride * 0.55;
+              rig.leftArm.rotation.x = -stride * 0.42;
+              rig.rightArm.rotation.x = stride * 0.42;
+              rig.head.rotation.y = Math.sin(elapsed * 2 + rig.phaseOffset) * 0.12;
+            } else {
+              patrollingRef.current.delete(agent.id);
+              rig.state = 'walking_to_desk';
+              rig.target.copy(desk.seatPosition);
+              rig.patrolTimer = 20 + Math.random() * 25;
+            }
+          }
         }
 
         rig.root.position.copy(rig.position);
@@ -3047,6 +3524,22 @@ export const Office3DScene: React.FC<Props> = ({
         });
       }
 
+      // Aktif CMD'yi açan müdürün masasını müdür (bölüm) rengiyle vurgula, her kare pulse
+      activeCmdManagerTeams.forEach((teamIndex) => {
+        const deskIdx = mgrDeskIdxs[teamIndex];
+        if (deskIdx === undefined) return;
+        const desk = desks[deskIdx];
+        if (!desk) return;
+        const sec = teamSection(teamIndex);
+        const ringMat = desk.statusRing.material as THREE.MeshBasicMaterial;
+        ringMat.color.set(sec.color);
+        ringMat.opacity = 0.3 + Math.abs(Math.sin(elapsed * 10)) * 0.2;
+        desk.topMat.color.lerp(new THREE.Color(sec.color), 0.5);
+        (desk.monitorScreen.material as THREE.MeshStandardMaterial).emissive.set(
+          sec.color
+        );
+      });
+
       if (cameraModeRef.current === 'focus' && focusTarget) {
         tmpTarget.copy(focusTarget).add(tmpDir.set(0, 1.0, 0));
         tmpCam.copy(focusTarget).add(tmpDir.set(5.2, 5.2, 6.2));
@@ -3122,7 +3615,9 @@ export const Office3DScene: React.FC<Props> = ({
               : agent.durationMs ?? (agent.endedAt ? agent.endedAt - agent.startedAt : 0);
 
           let actionLine = t(locale, 'officeThinking');
-          if (isRunningTool && latestTool) {
+          if (patrollingRef.current.has(agent.id)) {
+            actionLine = locale === 'tr' ? 'Düşman var mı?' : 'Is there an enemy?';
+          } else if (isRunningTool && latestTool) {
             actionLine = describeToolAction(latestTool.toolName, latestTool.summary, locale);
           } else if (latestTool?.status === 'failed' || agent.status === 'failed') {
             actionLine = t(locale, 'officeError');
@@ -3378,26 +3873,59 @@ export const Office3DScene: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Bottom-Left Controls Hint */}
-      <div
-        className={`pointer-events-none absolute bottom-3 left-3 z-20 hidden items-center gap-2 rounded-xl border px-3 py-1.5 text-[11px] backdrop-blur-md md:flex ${
-          isLight
-            ? 'border-slate-300/80 bg-white/85 text-slate-600'
-            : 'border-slate-800/80 bg-slate-950/85 text-slate-400'
-        }`}
-      >
-        <Camera className="h-3.5 w-3.5 text-sky-500" />
-        <span>{t(locale, 'officeControlsHint')}</span>
-      </div>
-
-      {/* Bottom-Right Live Limits, Quotas, Operation Context & Estimated $ Bar */}
-      <OfficeQuotaBar
-        activeSession={session}
-        allSessions={allSessions}
-        liveQuota={liveQuota}
-        settings={settings}
-        locale={locale}
-      />
+      {serverRepairNotice && (
+        <section
+          aria-label={locale === 'tr' ? 'Sunucu bakım simülasyonu' : 'Server maintenance simulation'}
+          aria-live="polite"
+          role="status"
+          className={`absolute right-3 top-3 z-20 w-[min(90%,320px)] rounded-2xl border p-3 shadow-[0_12px_32px_rgba(0,0,0,0.25)] ${
+            isLight
+              ? 'border-slate-300 bg-white text-slate-900'
+              : 'border-cyan-900/80 bg-[#07111f]/95 text-slate-100'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className={`text-[9px] font-bold uppercase tracking-[0.16em] ${isLight ? 'text-sky-700' : 'text-cyan-300'}`}>
+                {locale === 'tr' ? 'AI veri merkezi · simülasyon' : 'AI data core · simulation'}
+              </p>
+              <p className="mt-1 text-xs font-semibold">
+                {serverRepairNotice.status === 'repairing'
+                  ? locale === 'tr'
+                    ? 'Bakım ekibi sunucuya müdahale ediyor'
+                    : 'Technicians are servicing the rack'
+                  : serverRepairNotice.status === 'complete'
+                    ? locale === 'tr'
+                      ? 'Bakım sekansı tamamlandı'
+                      : 'Maintenance sequence complete'
+                    : locale === 'tr'
+                      ? 'Bakım için ofiste ajan yok'
+                      : 'No office characters are available'}
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-label={locale === 'tr' ? 'Bakım bildirimini kapat' : 'Dismiss maintenance notice'}
+              onClick={() => setServerRepairNotice(null)}
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-lg leading-none ${
+                isLight ? 'text-slate-600 hover:bg-slate-100' : 'text-slate-400 hover:bg-slate-800'
+              }`}
+            >
+              ×
+            </button>
+          </div>
+          {serverRepairNotice.technicians.length > 0 && (
+            <p className={`mt-2 text-[10px] ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+              {locale === 'tr' ? 'Teknisyenler' : 'Technicians'} · {serverRepairNotice.technicians.join(' · ')}
+            </p>
+          )}
+          <p className={`mt-2 border-t pt-2 text-[9px] leading-relaxed ${isLight ? 'border-slate-200 text-slate-600' : 'border-slate-800 text-slate-400'}`}>
+            {locale === 'tr'
+              ? 'Bu, ofis içi görsel bir etkileşimdir; gerçek altyapı durumunu değiştirmez.'
+              : 'This is an in-office visual interaction; it does not change real infrastructure.'}
+          </p>
+        </section>
+      )}
     </div>
   );
 };

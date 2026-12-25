@@ -78,10 +78,8 @@ export interface ManagerProfile {
 
 export interface OfficeSettings {
   officeName: string;
-  /** Üst menüde ofis adının altındaki alt başlık (boş = dile göre varsayılan) */
+  /** Üst çubuk, sekme başlığı ve 3D tabela için ortak alt başlık */
   officeSubtitle: string;
-  /** 3D duvar tabelasındaki alt yazı (boş = dile göre varsayılan) */
-  signboardSubtitle: string;
   bossName: string;
   countryFlag: CountryFlagCode;
   bannerColor1: string;
@@ -121,7 +119,6 @@ export const DEFAULT_CHARACTER_ASSIGNMENTS: CharacterAssignment[] = [
 export const DEFAULT_OFFICE_SETTINGS: OfficeSettings = {
   officeName: 'Arıtk Sanal Ofis',
   officeSubtitle: '',
-  signboardSubtitle: '',
   bossName: 'Patron Hüseyin',
   countryFlag: 'TR',
   bannerColor1: '#FDB912', // Sarı
@@ -191,7 +188,13 @@ export function loadOfficeSettings(): OfficeSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_OFFICE_SETTINGS };
-    const parsed = JSON.parse(raw) as Partial<OfficeSettings>;
+    const parsed = JSON.parse(raw) as Partial<OfficeSettings> & { signboardSubtitle?: unknown };
+    const officeSubtitle =
+      typeof parsed.officeSubtitle === 'string' && parsed.officeSubtitle.trim()
+        ? parsed.officeSubtitle
+        : typeof parsed.signboardSubtitle === 'string' && parsed.signboardSubtitle.trim()
+          ? parsed.signboardSubtitle
+          : '';
     return {
       officeName:
         typeof parsed.officeName === 'string' &&
@@ -199,10 +202,7 @@ export function loadOfficeSettings(): OfficeSettings {
         parsed.officeName.trim() !== 'PehlivanCore'
           ? parsed.officeName
           : DEFAULT_OFFICE_SETTINGS.officeName,
-      officeSubtitle:
-        typeof parsed.officeSubtitle === 'string' ? parsed.officeSubtitle : '',
-      signboardSubtitle:
-        typeof parsed.signboardSubtitle === 'string' ? parsed.signboardSubtitle : '',
+      officeSubtitle,
       bossName:
         typeof parsed.bossName === 'string' && parsed.bossName.trim()
           ? parsed.bossName

@@ -38,6 +38,8 @@ interface TerminalTabProps {
   terminals: TerminalInstance[];
   /** WebSocket URL'si */
   wsUrl: string;
+  /** Existing detected processes may be selected without attaching to their external shell. */
+  onSelectDetectedProcess?: (command: string) => string | null;
 }
 
 /** Koyu tema — ofisin gece paletiyle uyumlu terminal renkleri */
@@ -93,6 +95,7 @@ const LIGHT_THEME: ITheme = {
 const FONT_SIZE_KEY = 'aritk-sanal-ofis.terminal.fontSize';
 const MIN_FONT = 11;
 const MAX_FONT = 20;
+const rawModeTerminalIds = new Set<string>();
 
 /** Sunucudan gelen çıktının başındaki cmd yankısını (echo) ayıklar */
 interface EchoChunk {
@@ -114,6 +117,7 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
   setActiveTerminalId,
   terminals,
   wsUrl,
+  onSelectDetectedProcess,
 }) => {
   const [isDark, setIsDark] = useState<boolean>(() =>
     document.documentElement.classList.contains('dark')
@@ -134,6 +138,14 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const terminalsRef = useRef(terminals);
   terminalsRef.current = terminals;
+  useEffect(() => {
+    const liveIds = new Set(terminals.map((terminal) => terminal.id));
+    for (const id of rawModeTerminalIds) {
+      if (!liveIds.has(id)) rawModeTerminalIds.delete(id);
+    }
+  }, [terminals]);
+  const onSelectDetectedProcessRef = useRef(onSelectDetectedProcess);
+  onSelectDetectedProcessRef.current = onSelectDetectedProcess;
   const lineRef = useRef('');
   const echoQueueRef = useRef<EchoChunk[]>([]);
   const reconnectTimerRef = useRef<number | null>(null);
@@ -168,6 +180,7 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
 
     lineRef.current = '';
     echoQueueRef.current = [];
+    let rawMode = rawModeTerminalIds.has(activeTerminalId);
 
     const term = new Terminal({
       cursorBlink: true,
@@ -243,9 +256,8 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
       return out;
     };
 
-    // ---- Giriş: satır tabanlı yerel düzenleme + anında yerel yankı ----
-    // Sunucu tarafı pipe tabanlı cmd'de yazılanlar satır sonuna kadar yankılanmadığı
-    // için karakterler yerelde gösterilir, Enter'da satır sunucuya iletilir.
+    // The first line is echoed locally so detected-process shortcuts can be
+    // intercepted; after a shell command starts, forward input for interactive CLIs.
     const sendInput = (data: string) => {
       const ws = wsRef.current;
       if (ws && ws.readyState === WebSocket.OPEN) {
@@ -257,11 +269,24 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
       const line = lineRef.current;
       lineRef.current = '';
       term.write('\r\n');
+      const shortcutMessage = onSelectDetectedProcessRef.current?.(line);
+      if (shortcutMessage) {
+        term.writeln(shortcutMessage);
+        echoQueueRef.current.push({ text: '\r\n', pos: 0 });
+        sendInput('\r');
+        return;
+      }
       echoQueueRef.current.push({ text: line + '\r\n', pos: 0 });
-      sendInput(line + '\r\n');
+      rawMode = true;
+      rawModeTerminalIds.add(activeTerminalId);
+      sendInput(line + '\r');
     };
 
     const dataDisp = term.onData((raw: string) => {
+      if (rawMode) {
+        sendInput(raw);
+        return;
+      }
       const chars = Array.from(raw);
       let i = 0;
       while (i < chars.length) {
@@ -270,11 +295,19 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
           submitLine();
           if (chars[i + 1] === '\n') i += 1;
           i += 1;
+          if (rawMode) {
+            if (i < chars.length) sendInput(chars.slice(i).join(''));
+            return;
+          }
           continue;
         }
         if (ch === '\n') {
           submitLine();
           i += 1;
+          if (rawMode) {
+            if (i < chars.length) sendInput(chars.slice(i).join(''));
+            return;
+          }
           continue;
         }
         if (ch === '\x7f' || ch === '\b') {
@@ -719,7 +752,15 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
               </span>
               <button
                 onClick={(e) => handleClose(item.id, e)}
-                className="ml-0.5 rounded p-0.5 text-slate-400 opacity-70 transition-colors hover:bg-rose-500/20 hover:text-rose-400 group-hover:opacity-100"
+                className={`ml-0.5 rounded p-0.5 opacity-70 transition-colors hover:bg-rose-500/20 hover:text-rose-400 group-hover:opacity-100 ${
+                  item.id === activeTerminalId
+                    ? isDark
+                      ? 'text-cyan-100'
+                      : 'text-sky-800'
+                    : isDark
+                      ? 'text-slate-300'
+                      : 'text-slate-600'
+                }`}
                 aria-label="Close terminal"
               >
                 <X className="h-3 w-3" />
