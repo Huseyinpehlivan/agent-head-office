@@ -597,6 +597,22 @@ function buildRealisticHuman(
   const whiteMat = plastic('#f8fafc', 0.45);
   const faceMat = new THREE.MeshBasicMaterial({ color: '#111827' });
 
+  // "Dijital" görünüm: karakter varyantı (0 klasik, 1 AR vizör, 2 kulaklık+anten, 3 parlak göz)
+  const variant = paletteIndex % 4;
+  const glowMat = new THREE.MeshStandardMaterial({
+    color: palette.accent,
+    emissive: palette.accent,
+    emissiveIntensity: 1.25,
+    roughness: 0.3,
+    metalness: 0.1,
+  });
+  const cyanGlowMat = new THREE.MeshStandardMaterial({
+    color: '#22d3ee',
+    emissive: '#22d3ee',
+    emissiveIntensity: 1.5,
+    roughness: 0.2,
+  });
+
   const tag = (mesh: THREE.Mesh) => {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -612,16 +628,24 @@ function buildRealisticHuman(
   torso.position.y = 0.97;
   bodyGroup.add(torso);
 
-  // Gömlek baskısı: beyaz yaka + kravat (ön yüz -Z)
+  // Gömlek baskısı: beyaz yaka + parlayan kravat (ön yüz -Z)
   const collar = tag(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, 0.02), whiteMat));
   collar.position.set(0, 1.16, -0.178);
   bodyGroup.add(collar);
-  const tie = tag(new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.22, 0.02), accentMat));
+  const tie = tag(new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.22, 0.02), glowMat));
   tie.position.set(0, 1.03, -0.172);
   bodyGroup.add(tie);
-  const knot = tag(new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.02), accentMat));
+  const knot = tag(new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.02), glowMat));
   knot.position.set(0, 1.14, -0.176);
   bodyGroup.add(knot);
+
+  // Dijital devre çizgileri (göğsün iki yanında ince neon şeritler)
+  for (const sx of [-1, 1]) {
+    const circuit = tag(new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.18, 0.015), cyanGlowMat));
+    circuit.position.set(sx * 0.145, 1.0, -0.152);
+    circuit.rotation.z = sx * 0.3;
+    bodyGroup.add(circuit);
+  }
 
   // Kalça bloğu
   const hips = tag(new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.12, 0.3), legMat));
@@ -653,17 +677,57 @@ function buildRealisticHuman(
   stud.position.y = 0.175;
   head.add(stud);
 
-  // Yüz (ön -Z): iki nokta göz + gülümseme
-  for (const sx of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.02, 12), faceMat);
-    eye.rotation.x = Math.PI / 2;
-    eye.position.set(sx * 0.062, 0.035, -0.172);
-    head.add(eye);
+  // Yüz (ön -Z): varyanta göre klasik yüz veya dijital yüz
+  if (variant === 1) {
+    // AR vizör: parlayan cam şerit
+    const visorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.105, 0.02), faceMat);
+    visorFrame.position.set(0, 0.025, -0.166);
+    head.add(visorFrame);
+    const visor = new THREE.Mesh(
+      new THREE.BoxGeometry(0.26, 0.07, 0.02),
+      new THREE.MeshStandardMaterial({
+        color: '#0e7490',
+        emissive: '#22d3ee',
+        emissiveIntensity: 1.6,
+        roughness: 0.15,
+        metalness: 0.3,
+      })
+    );
+    visor.position.set(0, 0.025, -0.172);
+    head.add(visor);
+  } else {
+    const eyeMat = variant === 3 ? cyanGlowMat : faceMat;
+    for (const sx of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.02, 12), eyeMat);
+      eye.rotation.x = Math.PI / 2;
+      eye.position.set(sx * 0.062, 0.035, -0.172);
+      head.add(eye);
+    }
+    const smile = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.013, 8, 18, Math.PI), faceMat);
+    smile.rotation.z = Math.PI;
+    smile.position.set(0, -0.03, -0.168);
+    head.add(smile);
   }
-  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.013, 8, 18, Math.PI), faceMat);
-  smile.rotation.z = Math.PI;
-  smile.position.set(0, -0.03, -0.168);
-  head.add(smile);
+
+  // Dijital tip 2: kulaklık bandı, parlayan kulaklık ve anten
+  if (variant === 2) {
+    const band = new THREE.Mesh(
+      new THREE.TorusGeometry(0.19, 0.016, 8, 20, Math.PI),
+      new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.5, roughness: 0.35 })
+    );
+    band.position.set(0, 0.05, 0);
+    head.add(band);
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.045, 14), glowMat);
+    cup.rotation.z = Math.PI / 2;
+    cup.position.set(-0.19, 0.03, 0);
+    head.add(cup);
+    const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 6), plastic('#334155'));
+    antenna.position.set(0.12, 0.24, 0.02);
+    head.add(antenna);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), new THREE.MeshBasicMaterial({ color: '#22d3ee' }));
+    tip.position.set(0.12, 0.33, 0.02);
+    head.add(tip);
+  }
 
   // Saç parçası
   const hairCap = tag(
@@ -712,6 +776,14 @@ function buildRealisticHuman(
     sleeve.position.set(side * 0.02, -0.2, -0.03);
     sleeve.rotation.x = -0.22;
     armPivot.add(sleeve);
+
+    // Dijital bileklik: sağ kolda parlayan neon halka
+    if (side === 1) {
+      const wrist = tag(new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.017, 8, 16), cyanGlowMat));
+      wrist.rotation.x = Math.PI / 2;
+      wrist.position.set(side * 0.02, -0.33, -0.06);
+      armPivot.add(wrist);
+    }
 
     // LEGO eli: yarım halka (C)
     const hand = tag(
@@ -765,6 +837,270 @@ function buildRealisticHuman(
     phaseOffset: paletteIndex * 1.7,
     accentHex: palette.accent,
     characterType,
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Ara sıra ofisten geçen "misafir" karakterler (easter egg):
+// Matrix ajanı, R2 tarzı droid, Jedi ve trooper benzeri LEGO minifigleri
+// ═══════════════════════════════════════════════════════════════════
+
+type AmbientKind = 'matrix' | 'droid' | 'jedi' | 'trooper';
+
+interface AmbientParts {
+  bodyGroup: THREE.Group;
+  head?: THREE.Object3D;
+  leftArm?: THREE.Object3D;
+  rightArm?: THREE.Object3D;
+  leftLeg?: THREE.Object3D;
+  rightLeg?: THREE.Object3D;
+}
+
+interface AmbientWalker {
+  kind: AmbientKind;
+  root: THREE.Group;
+  parts: AmbientParts;
+  path: THREE.Vector3[];
+  seg: number;
+  progress: number;
+  speed: number;
+  phase: number;
+}
+
+function buildAmbientActor(kind: AmbientKind): { root: THREE.Group; parts: AmbientParts } {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+
+  const plastic = (color: string, roughness = 0.35) =>
+    new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.05 });
+  const cast = (m: THREE.Mesh) => {
+    m.castShadow = true;
+    return m;
+  };
+  const box = (
+    parent: THREE.Object3D,
+    w: number,
+    h: number,
+    d: number,
+    mat: THREE.Material,
+    x: number,
+    y: number,
+    z: number
+  ) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    parent.add(m);
+    return m;
+  };
+
+  // ── R2 tarzı droid ──
+  if (kind === 'droid') {
+    const white = plastic('#f1f5f9', 0.3);
+    const blue = plastic('#2563eb', 0.3);
+    const dark = plastic('#1e293b', 0.4);
+
+    const hull = cast(new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.52, 20), white));
+    hull.position.y = 0.62;
+    body.add(hull);
+    for (const y of [0.48, 0.78]) {
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.215, 0.215, 0.07, 20), blue);
+      band.position.y = y;
+      body.add(band);
+    }
+    const dome = cast(
+      new THREE.Mesh(new THREE.SphereGeometry(0.21, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), white)
+    );
+    dome.position.y = 0.88;
+    body.add(dome);
+    const domeRing = new THREE.Mesh(
+      new THREE.SphereGeometry(0.213, 20, 8, 0, Math.PI * 2, 0.42, 0.2),
+      blue
+    );
+    domeRing.position.y = 0.88;
+    body.add(domeRing);
+
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 14), dark);
+    lens.rotation.x = Math.PI / 2;
+    lens.position.set(0, 0.97, -0.195);
+    body.add(lens);
+    const led = new THREE.Mesh(
+      new THREE.SphereGeometry(0.02, 8, 8),
+      new THREE.MeshBasicMaterial({ color: '#ef4444' })
+    );
+    led.position.set(0, 0.97, -0.214);
+    body.add(led);
+
+    for (const sx of [-1, 1]) {
+      const leg = cast(new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.5, 0.2), white));
+      leg.position.set(sx * 0.26, 0.3, 0.02);
+      body.add(leg);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.1, 0.28), plastic('#cbd5e1', 0.45));
+      foot.position.set(sx * 0.26, 0.05, 0);
+      body.add(foot);
+    }
+    const centerFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.34, 10), white);
+    centerFoot.position.set(0, 0.19, 0.02);
+    body.add(centerFoot);
+
+    return { root, parts: { bodyGroup: body, head: dome } };
+  }
+
+  // ── Minifig tabanlı misafirler ──
+  const cfg =
+    kind === 'matrix'
+      ? { torso: '#0b0f1a', legs: '#0b0f1a', arm: '#0b0f1a', head: '#f6c40f' }
+      : kind === 'jedi'
+        ? { torso: '#8a6b4f', legs: '#5b4636', arm: '#8a6b4f', head: '#f6c40f' }
+        : { torso: '#f1f5f9', legs: '#f1f5f9', arm: '#f1f5f9', head: '#f1f5f9' };
+  const torsoMat = plastic(cfg.torso, 0.32);
+  const legMat = plastic(cfg.legs, 0.4);
+  const armMat = plastic(cfg.arm, 0.32);
+  const headMat = plastic(cfg.head, 0.3);
+  const black = plastic('#111827', 0.4);
+  const yellow = plastic('#f6c40f', 0.3);
+
+  // Gövde (LEGO trapez)
+  const torso = cast(new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.27, 0.52, 4, 1), torsoMat));
+  torso.rotation.y = Math.PI / 4;
+  torso.scale.set(1, 1, 0.62);
+  torso.position.y = 0.97;
+  body.add(torso);
+  const hips = cast(new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.12, 0.3), legMat));
+  hips.position.y = 0.67;
+  body.add(hips);
+
+  // Ön baskı
+  if (kind === 'matrix') {
+    box(body, 0.2, 0.26, 0.02, plastic('#f8fafc', 0.4), 0, 1.03, -0.171);
+    box(body, 0.06, 0.28, 0.02, black, 0, 1.02, -0.175);
+  } else if (kind === 'jedi') {
+    box(body, 0.16, 0.3, 0.02, plastic('#d6bd97', 0.5), 0, 1.0, -0.17);
+    box(body, 0.47, 0.06, 0.02, plastic('#3f2f22', 0.5), 0, 0.84, -0.166);
+  } else {
+    box(body, 0.24, 0.06, 0.02, black, 0, 1.12, -0.173);
+    box(body, 0.1, 0.05, 0.02, plastic('#38bdf8', 0.35), 0, 0.98, -0.171);
+  }
+
+  // Kafa
+  const head = new THREE.Group();
+  head.position.set(0, 1.46, 0);
+  body.add(head);
+  const skull = cast(new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.175, 0.3, 24), headMat));
+  head.add(skull);
+  const stud = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.055, 18), headMat);
+  stud.position.y = 0.175;
+  head.add(stud);
+
+  if (kind === 'matrix') {
+    const hair = new THREE.Mesh(
+      new THREE.SphereGeometry(0.196, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      plastic('#0b0f1a', 0.42)
+    );
+    hair.scale.set(1, 1.08, 1.05);
+    hair.position.set(0, 0.045, 0.012);
+    head.add(hair);
+    // Güneş gözlüğü + tel
+    box(head, 0.26, 0.06, 0.03, black, 0, 0.03, -0.172);
+    box(head, 0.04, 0.02, 0.02, black, 0, 0.05, -0.172);
+    const wire = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.008, 6, 10, Math.PI * 1.4), black);
+    wire.position.set(-0.19, 0, 0);
+    wire.rotation.y = Math.PI / 2;
+    head.add(wire);
+  } else if (kind === 'jedi') {
+    const hood = new THREE.Mesh(
+      new THREE.SphereGeometry(0.2, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.62),
+      plastic('#7c5a3a', 0.55)
+    );
+    hood.scale.set(1.02, 1.15, 1.05);
+    hood.position.set(0, 0.05, 0.03);
+    head.add(hood);
+    for (const sx of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.02, 12), black);
+      eye.rotation.x = Math.PI / 2;
+      eye.position.set(sx * 0.062, 0.03, -0.172);
+      head.add(eye);
+    }
+    box(head, 0.16, 0.07, 0.02, plastic('#7c5a3a', 0.5), 0, -0.09, -0.168);
+  } else {
+    // Trooper kaskı: siyah vizör + solunum deliği + kubbe
+    box(head, 0.29, 0.075, 0.03, black, 0, 0.03, -0.171);
+    box(head, 0.16, 0.05, 0.025, black, 0, -0.09, -0.17);
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.185, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.42),
+      plastic('#e2e8f0', 0.3)
+    );
+    dome.position.y = 0.06;
+    head.add(dome);
+  }
+
+  // Kollar
+  const makeArm = (side: -1 | 1) => {
+    const armPivot = new THREE.Group();
+    armPivot.position.set(side * 0.31, 1.16, 0);
+    const shoulder = cast(new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), armMat));
+    armPivot.add(shoulder);
+    const sleeve = cast(new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.072, 0.36, 14), armMat));
+    sleeve.position.set(side * 0.02, -0.2, -0.03);
+    sleeve.rotation.x = -0.22;
+    armPivot.add(sleeve);
+    const handMat = kind === 'trooper' ? plastic('#f1f5f9', 0.3) : yellow;
+    const hand = cast(
+      new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.03, 8, 14, Math.PI * 1.35), handMat)
+    );
+    hand.rotation.y = Math.PI / 2;
+    hand.position.set(side * 0.02, -0.42, -0.11);
+    armPivot.add(hand);
+    return armPivot;
+  };
+  const leftArm = makeArm(-1);
+  const rightArm = makeArm(1);
+  body.add(leftArm, rightArm);
+
+  // Jedi ışık kılıcı (sağ elde, yukarı bakar)
+  if (kind === 'jedi') {
+    const hilt = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.03, 0.03, 0.16, 10),
+      plastic('#cbd5e1', 0.25)
+    );
+    hilt.position.set(0.02, -0.4, -0.13);
+    rightArm.add(hilt);
+    const blade = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.022, 0.022, 0.8, 10),
+      new THREE.MeshStandardMaterial({
+        color: '#4ade80',
+        emissive: '#22c55e',
+        emissiveIntensity: 2.2,
+        roughness: 0.2,
+      })
+    );
+    blade.position.set(0.02, 0.06, -0.13);
+    rightArm.add(blade);
+  }
+
+  // Bacaklar
+  const makeLeg = (side: -1 | 1) => {
+    const legPivot = new THREE.Group();
+    legPivot.position.set(side * 0.135, 0.62, 0);
+    const limb = cast(new THREE.Mesh(new THREE.BoxGeometry(0.245, 0.62, 0.3), legMat));
+    limb.position.y = -0.31;
+    legPivot.add(limb);
+    const foot = new THREE.Mesh(
+      new THREE.BoxGeometry(0.245, 0.1, 0.08),
+      kind === 'trooper' ? plastic('#e2e8f0', 0.4) : legMat
+    );
+    foot.position.set(0, -0.56, -0.185);
+    legPivot.add(foot);
+    return legPivot;
+  };
+  const leftLeg = makeLeg(-1);
+  const rightLeg = makeLeg(1);
+  body.add(leftLeg, rightLeg);
+
+  return {
+    root,
+    parts: { bodyGroup: body, head, leftArm, rightArm, leftLeg, rightLeg },
   };
 }
 
@@ -1011,7 +1347,14 @@ export const Office3DScene: React.FC<Props> = ({
     }
 
     // Wall sign, clock, country flag, 2-color banner
-    paintWallSign(h.signCanvas, h.signTex, settings.officeName, light, locale);
+    paintWallSign(
+      h.signCanvas,
+      h.signTex,
+      settings.officeName,
+      light,
+      locale,
+      settings.signboardSubtitle
+    );
     paintLiveWallClock(h.clockCanvas, h.clockTex, light);
 
     if (settings.countryFlag === 'NONE') {
@@ -1025,6 +1368,7 @@ export const Office3DScene: React.FC<Props> = ({
   }, [
     settings.theme,
     settings.officeName,
+    settings.signboardSubtitle,
     settings.countryFlag,
     settings.bannerColor1,
     settings.bannerColor2,
@@ -1231,7 +1575,14 @@ export const Office3DScene: React.FC<Props> = ({
     signCanvas.height = 124;
     const signTex = new THREE.CanvasTexture(signCanvas);
     signTex.colorSpace = THREE.SRGBColorSpace;
-    paintWallSign(signCanvas, signTex, initial.officeName, initLight, initial.locale);
+    paintWallSign(
+      signCanvas,
+      signTex,
+      initial.officeName,
+      initLight,
+      initial.locale,
+      initial.signboardSubtitle
+    );
 
     const signFrame = new THREE.Mesh(new THREE.BoxGeometry(5.76, 1.22, 0.08), mullionMat);
     signFrame.position.set(0, 3.15, -6.92);
@@ -2222,6 +2573,56 @@ export const Office3DScene: React.FC<Props> = ({
       });
     };
 
+    // ── Ara sıra ofisten geçen "misafir" karakterler (Matrix ajanı, droid, Jedi, trooper) ──
+    const ambientWalkers: AmbientWalker[] = [];
+    let ambientTimer = 7;
+    const AMBIENT_ROUTES: THREE.Vector3[][] = [
+      [new THREE.Vector3(-8.5, 0, 0.45), new THREE.Vector3(8.5, 0, 0.45)],
+      [new THREE.Vector3(8.5, 0, 0.45), new THREE.Vector3(-8.5, 0, 0.45)],
+      [
+        new THREE.Vector3(-8.5, 0, 0.45),
+        new THREE.Vector3(8.45, 0, 0.45),
+        new THREE.Vector3(8.45, 0, 6.2),
+      ],
+      [
+        new THREE.Vector3(8.45, 0, 6.2),
+        new THREE.Vector3(8.45, 0, 0.45),
+        new THREE.Vector3(-8.5, 0, 0.45),
+      ],
+    ];
+
+    const spawnAmbientWalker = () => {
+      const kinds: AmbientKind[] = ['matrix', 'droid', 'jedi', 'trooper'];
+      const kind = kinds[Math.floor(Math.random() * kinds.length)];
+      const route = AMBIENT_ROUTES[Math.floor(Math.random() * AMBIENT_ROUTES.length)];
+      const built = buildAmbientActor(kind);
+      const start = route[0];
+      built.root.position.set(start.x, 0, start.z);
+      const firstDir = route[1].clone().sub(start);
+      built.root.rotation.y = Math.atan2(-firstDir.x, -firstDir.z);
+      scene.add(built.root);
+      ambientWalkers.push({
+        kind,
+        root: built.root,
+        parts: built.parts,
+        path: route.map((pt) => pt.clone()),
+        seg: 0,
+        progress: 0,
+        speed: kind === 'matrix' ? 2.15 : kind === 'droid' ? 1.55 : 1.45,
+        phase: Math.random() * Math.PI * 2,
+      });
+    };
+
+    const disposeAmbient = (obj: THREE.Object3D) => {
+      obj.traverse((child) => {
+        const mesh = child as THREE.Mesh;
+        if (mesh.geometry) mesh.geometry.dispose();
+        const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
+        if (Array.isArray(material)) material.forEach((m) => m.dispose());
+        else if (material) material.dispose();
+      });
+    };
+
     const animate = (frameTime = 0) => {
       animId = requestAnimationFrame(animate);
       if (isTabHidden) return;
@@ -2279,6 +2680,58 @@ export const Office3DScene: React.FC<Props> = ({
           anyBashRunning && i % 3 === 0 ? '#fbbf24' : on ? (i % 2 === 0 ? '#22d3ee' : '#34d399') : '#1e293b'
         );
       });
+
+      // ── Misafir karakterler: arada bir ofisten geçip giderler ──
+      ambientTimer -= dt;
+      if (ambientTimer <= 0 && ambientWalkers.length < 2) {
+        ambientTimer = 13 + Math.random() * 16;
+        spawnAmbientWalker();
+      }
+      for (let ai = ambientWalkers.length - 1; ai >= 0; ai--) {
+        const w = ambientWalkers[ai];
+        const from = w.path[w.seg];
+        const to = w.path[w.seg + 1];
+        tmpDir.copy(to).sub(from);
+        const segLen = tmpDir.length();
+        tmpDir.normalize();
+        w.progress += w.speed * dt;
+        if (w.progress >= segLen) {
+          w.progress -= segLen;
+          w.seg += 1;
+          if (w.seg + 1 >= w.path.length) {
+            scene.remove(w.root);
+            disposeAmbient(w.root);
+            ambientWalkers.splice(ai, 1);
+            continue;
+          }
+        }
+        const segFrom = w.path[w.seg];
+        const segTo = w.path[w.seg + 1];
+        tmpDir.copy(segTo).sub(segFrom);
+        const curLen = tmpDir.length();
+        tmpDir.normalize();
+        w.root.position.copy(segFrom).addScaledVector(tmpDir, Math.min(w.progress, curLen));
+        const desiredAngle = Math.atan2(-tmpDir.x, -tmpDir.z);
+        w.root.rotation.y = lerpAngle(w.root.rotation.y, desiredAngle, Math.min(1, dt * 8));
+        const stride = Math.sin(
+          elapsed * (w.kind === 'matrix' ? 11 : w.kind === 'droid' ? 9 : 8.5) + w.phase
+        );
+        const parts = w.parts;
+        if (w.kind === 'droid') {
+          parts.bodyGroup.position.y = Math.abs(Math.sin(elapsed * 9 + w.phase)) * 0.025;
+          if (parts.head) parts.head.rotation.y = Math.sin(elapsed * 1.5 + w.phase) * 0.35;
+        } else {
+          parts.bodyGroup.position.y = Math.abs(Math.cos(elapsed * 9.5 + w.phase)) * 0.05;
+          if (parts.leftLeg) parts.leftLeg.rotation.x = stride * 0.55;
+          if (parts.rightLeg) parts.rightLeg.rotation.x = -stride * 0.55;
+          if (parts.leftArm) parts.leftArm.rotation.x = w.kind === 'matrix' ? 0.02 : -stride * 0.42;
+          if (parts.rightArm) parts.rightArm.rotation.x = w.kind === 'matrix' ? 0.02 : stride * 0.42;
+          if (parts.head) {
+            parts.head.rotation.y =
+              Math.sin(elapsed * (w.kind === 'matrix' ? 0.9 : 2) + w.phase) * 0.2;
+          }
+        }
+      }
 
       for (let i = packets.length - 1; i >= 0; i--) {
         const pkt = packets[i];

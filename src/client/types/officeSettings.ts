@@ -72,6 +72,10 @@ export interface ManagerProfile {
 
 export interface OfficeSettings {
   officeName: string;
+  /** Üst menüde ofis adının altındaki alt başlık (boş = dile göre varsayılan) */
+  officeSubtitle: string;
+  /** 3D duvar tabelasındaki alt yazı (boş = dile göre varsayılan) */
+  signboardSubtitle: string;
   bossName: string;
   countryFlag: CountryFlagCode;
   bannerColor1: string;
@@ -110,6 +114,8 @@ export const DEFAULT_CHARACTER_ASSIGNMENTS: CharacterAssignment[] = [
 
 export const DEFAULT_OFFICE_SETTINGS: OfficeSettings = {
   officeName: 'Arıtk Sanal Ofis',
+  officeSubtitle: '',
+  signboardSubtitle: '',
   bossName: 'Patron Hüseyin',
   countryFlag: 'TR',
   bannerColor1: '#FDB912', // Sarı
@@ -187,6 +193,10 @@ export function loadOfficeSettings(): OfficeSettings {
         parsed.officeName.trim() !== 'PehlivanCore'
           ? parsed.officeName
           : DEFAULT_OFFICE_SETTINGS.officeName,
+      officeSubtitle:
+        typeof parsed.officeSubtitle === 'string' ? parsed.officeSubtitle : '',
+      signboardSubtitle:
+        typeof parsed.signboardSubtitle === 'string' ? parsed.signboardSubtitle : '',
       bossName:
         typeof parsed.bossName === 'string' && parsed.bossName.trim()
           ? parsed.bossName

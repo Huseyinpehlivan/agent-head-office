@@ -145,6 +145,13 @@ const processedManagerRef = useRef<Set<string>>(new Set());
     document.documentElement.classList.toggle('dark', settings.theme === 'dark');
   }, [settings, charAssignments]);
 
+  // Sekme başlığını ofis adı + alt başlıkla eşitle
+  useEffect(() => {
+    const name = settings.officeName.trim() || DEFAULT_OFFICE_SETTINGS.officeName;
+    const subtitle = settings.officeSubtitle.trim() || t(settings.locale, 'brandSubtitle');
+    document.title = `${name} — ${subtitle}`;
+  }, [settings.officeName, settings.officeSubtitle, settings.locale]);
+
   const updateSetting = <K extends keyof OfficeSettings>(key: K, value: OfficeSettings[K]) => {
     setSettings((prev) => ({ ...prev, [key]: value }));
   };
@@ -952,7 +959,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
               </span>
             </div>
             <p className={`hidden text-[10px] sm:block ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-              {t(locale, 'brandSubtitle')}
+              {settings.officeSubtitle.trim() || t(locale, 'brandSubtitle')}
             </p>
           </div>
         </div>
@@ -1474,9 +1481,27 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                         onChange: (e) => updateSetting('bossName', e.target.value),
                         placeholder: DEFAULT_OFFICE_SETTINGS.bossName,
                       })}
+                      {inputField({
+                        id: 'officeSubtitle',
+                        label: t(locale, 'officeSubtitleLabel'),
+                        value: settings.officeSubtitle,
+                        onChange: (e) => updateSetting('officeSubtitle', e.target.value),
+                        placeholder: t(locale, 'brandSubtitlePlaceholder'),
+                        maxLength: 90,
+                      })}
+                      {inputField({
+                        id: 'signboardSubtitle',
+                        label: t(locale, 'signboardSubtitleLabel'),
+                        value: settings.signboardSubtitle,
+                        onChange: (e) => updateSetting('signboardSubtitle', e.target.value),
+                        placeholder: t(locale, 'signboardSubtitlePlaceholder'),
+                        maxLength: 48,
+                      })}
                     </div>
                     <p className="mt-2 text-[10px] text-slate-500">
-                      Patron adı ana masa (ünified:main) ve ofis tabelasında gösterilir.
+                      {locale === 'tr'
+                        ? 'Ofis adı hem üst menüde hem 3D duvar tabelasında görünür. Boş bırakılan alt başlıklar dile göre varsayılan metni kullanır.'
+                        : 'The office name appears in the header and on the 3D wall sign. Empty subtitles fall back to the locale default.'}
                     </p>
                   </div>
 

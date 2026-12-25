@@ -317,12 +317,16 @@ export function paintWallSign(
   texture: THREE.CanvasTexture,
   officeName: string,
   isLight: boolean,
-  locale: 'tr' | 'en' = 'tr'
+  locale: 'tr' | 'en' = 'tr',
+  subtitle?: string
 ): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
   const title = (officeName.trim() || 'Arıtk Sanal Ofis').toUpperCase();
+  const tagline = (
+    subtitle?.trim() || (locale === 'tr' ? 'CANLI 3D AJAN OFİSİ' : 'LIVE 3D AGENT OFFICE')
+  ).toUpperCase();
 
   ctx.fillStyle = isLight ? '#f8fafc' : '#0a101e';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -350,12 +354,8 @@ export function paintWallSign(
   ctx.fillText(`⚡ ${title}`, canvas.width / 2, 52);
 
   ctx.fillStyle = isLight ? '#0284c7' : '#67e8f9';
-  ctx.font = '600 15px monospace';
-  ctx.fillText(
-    locale === 'tr' ? 'CANLI 3D AJAN OFİSİ' : 'LIVE 3D AGENT OFFICE',
-    canvas.width / 2,
-    92
-  );
+  ctx.font = `600 ${tagline.length > 38 ? 11 : tagline.length > 26 ? 13 : 15}px monospace`;
+  ctx.fillText(tagline, canvas.width / 2, 92);
 
   texture.needsUpdate = true;
 }
