@@ -355,7 +355,9 @@ export function collapseStandaloneDesktopProcesses<
       result.push(proc);
       continue;
     }
-    const key = proc.name.replace(/\.exe$/i, '').trim().toLowerCase() || proc.label.toLowerCase();
+    const key =
+      proc.label.trim().toLowerCase() ||
+      proc.name.replace(/\.exe$/i, '').trim().toLowerCase();
     const existing = standaloneByKey.get(key);
     if (!existing) {
       standaloneByKey.set(key, proc);

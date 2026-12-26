@@ -357,6 +357,30 @@ describe('Live CMD / OS AI Process Scanner', () => {
         },
       },
       {
+        standalone: true,
+        proc: {
+          pid: 9051,
+          name: 'gemini.exe',
+          provider: 'custom',
+          label: 'Gemini',
+          commandLine: 'gemini.exe',
+          terminal: 'Gemini',
+          startedAt: 1200,
+        },
+      },
+      {
+        standalone: true,
+        proc: {
+          pid: 9052,
+          name: 'node.exe',
+          provider: 'custom',
+          label: 'Gemini',
+          commandLine: 'node gemini',
+          terminal: 'Gemini',
+          startedAt: 1300,
+        },
+      },
+      {
         standalone: false,
         proc: {
           pid: 9101,
@@ -381,7 +405,7 @@ describe('Live CMD / OS AI Process Scanner', () => {
         },
       },
     ]);
-    expect(collapsed.map((p) => p.pid)).toEqual([9101, 9102, 9001]);
+    expect(collapsed.map((p) => p.pid)).toEqual([9101, 9102, 9001, 9051]);
 
     // Authoritative deep scan immediately evicts filtered helper PIDs even if OS PID is still alive
     const scanner = new LiveProcessScanner();
