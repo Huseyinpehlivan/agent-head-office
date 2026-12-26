@@ -240,6 +240,39 @@ describe('Live CMD / OS AI Process Scanner', () => {
       matchAiProcess({ pid: 104, name: 'node.exe', commandLine: 'node gemini-cli' })?.provider
     ).toBe('gemini');
 
+    // Antigravity desktop binary & agy CLI detection (while ignoring Electron helpers & scratch paths)
+    const agyDesktop = matchAiProcess({
+      pid: 106,
+      name: 'Antigravity.exe',
+      commandLine: '"C:\\Program Files\\Antigravity\\Antigravity.exe"',
+    });
+    expect(agyDesktop?.provider).toBe('gemini');
+    expect(agyDesktop?.label).toBe('Antigravity');
+
+    const agyCli = matchAiProcess({
+      pid: 107,
+      name: 'agy.exe',
+      commandLine: 'agy.exe chat "review diff"',
+    });
+    expect(agyCli?.provider).toBe('gemini');
+    expect(agyCli?.label).toBe('Antigravity');
+
+    expect(
+      matchAiProcess({
+        pid: 108,
+        name: 'Antigravity.exe',
+        commandLine: '"C:\\Program Files\\Antigravity\\Antigravity.exe" --type=renderer',
+      })
+    ).toBeNull();
+
+    expect(
+      matchAiProcess({
+        pid: 109,
+        name: 'node.exe',
+        commandLine: 'node C:\\Users\\dev\\.gemini\\antigravity\\scratch\\my-app\\index.js',
+      })
+    ).toBeNull();
+
     // Must ignore our own dashboard process!
     expect(
       matchAiProcess({ pid: 105, name: 'node.exe', commandLine: 'node dist/server/claude-pulse/index.js' })
