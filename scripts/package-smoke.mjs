@@ -99,6 +99,23 @@ async function waitForHealth(port, timeoutMs = 15000) {
 
 async function stopChild(child) {
   if (child.exitCode !== null) return;
+  if (process.platform === 'win32' && child.pid) {
+    await new Promise((resolve) => {
+      const done = () => resolve();
+      child.once('exit', done);
+      try {
+        execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+      } catch {
+        try {
+          child.kill('SIGTERM');
+        } catch {
+          // ignore
+        }
+      }
+      setTimeout(done, 2000).unref();
+    });
+    return;
+  }
   await new Promise((resolve) => {
     const timer = setTimeout(() => {
       try {
@@ -195,11 +212,16 @@ try {
   }
   console.log(`✅ CLI --version (${versionOut}) and --help verified from isolated tarball.`);
 
+  const isolatedHome = path.join(tmpDir, 'home');
+  fs.mkdirSync(isolatedHome, { recursive: true });
+
   const port = await getFreePort();
   const child = spawn(process.execPath, [cliEntry, 'start', '--port', String(port)], {
     cwd: tmpDir,
     env: {
       ...process.env,
+      HOME: isolatedHome,
+      USERPROFILE: isolatedHome,
       HOST: '127.0.0.1',
       ENABLE_TERMINAL: 'false',
       DISABLE_UPDATE_CHECK: 'true',

@@ -73,18 +73,18 @@ What `.github/workflows/release.yml` does automatically upon tag push:
 
 ---
 
-## 4. Optional: Publishing to Public `npmjs.org`
+## 4. Enabling Automatic Public `npmjs.org` Publishing
 
-By default, `package.json` targets **GitHub Packages** (`https://npm.pkg.github.com`) so releases publish seamlessly with `GITHUB_TOKEN`.
+By default, `.github/workflows/release.yml` always publishes to **GitHub Packages** (`https://npm.pkg.github.com`) using `GITHUB_TOKEN`.
 
-If you also want to publish to public `npmjs.org` manually after a tag is verified:
+To also publish every tagged `vX.Y.Z` release automatically to public **`npmjs.org`** (enabling zero-auth `npx @huseyinpehlivan/agent-head-office start`):
 
-```bash
-npm pack --dry-run
-npm publish --registry=https://registry.npmjs.org --access public
-```
+1. Create a granular access token on `npmjs.org` with **Read and write** permission for `@huseyinpehlivan/agent-head-office`.
+2. Add it to GitHub under **Repository Settings → Secrets and variables → Actions → New repository secret** named `NPM_TOKEN`.
 
-> Never commit `.npmrc` tokens or personal credentials into the repository. Use short-lived tokens or npm Trusted Publishing (OIDC) in GitHub Actions if automating `npmjs.org` releases later.
+When `NPM_TOKEN` is present, `.github/workflows/release.yml` automatically publishes to both GitHub Packages and `https://registry.npmjs.org`. When `NPM_TOKEN` is not set, the `npmjs.org` step is skipped cleanly without failing the release.
+
+> Never commit `.npmrc` tokens or personal credentials into the repository.
 
 ---
 

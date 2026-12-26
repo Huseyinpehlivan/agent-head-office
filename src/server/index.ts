@@ -786,18 +786,31 @@ function resolveComparablePath(filePath: string): string {
 function parseCliPort(argv: string[]): number {
   let rawPort: string | undefined;
   for (let i = 2; i < argv.length; i++) {
-    if (argv[i] === '--port' && i + 1 < argv.length) {
-      rawPort = argv[i + 1];
+    if (argv[i] === '--port') {
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith('-')) {
+        console.error('Missing value for --port. Expected an integer between 1 and 65535.');
+        process.exit(1);
+      }
+      rawPort = next;
       break;
     }
     if (argv[i].startsWith('--port=')) {
       rawPort = argv[i].slice('--port='.length);
+      if (!rawPort) {
+        console.error('Missing value for --port. Expected an integer between 1 and 65535.');
+        process.exit(1);
+      }
       break;
     }
   }
   if (rawPort === undefined) return DEFAULT_PORT;
   const parsed = Number(rawPort);
-  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535 ? parsed : DEFAULT_PORT;
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) {
+    console.error(`Invalid port "${rawPort}". Expected an integer between 1 and 65535.`);
+    process.exit(1);
+  }
+  return parsed;
 }
 
 const isDirectExecution =

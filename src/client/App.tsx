@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -42,16 +42,28 @@ import type {
   ServerWsMessage,
   SessionState,
 } from '@shared/types';
-import { AgentFlowGraph, type SelectedItem } from './components/AgentFlowGraph';
-import { AnalyticsCharts } from './components/AnalyticsCharts';
+import type { SelectedItem } from './components/AgentFlowGraph';
 import { EventStream } from './components/EventStream';
-import { TerminalTab } from './components/TerminalTab';
 import { HistoryTab } from './components/HistoryTab';
 import { InspectorPanel } from './components/InspectorPanel';
-import { Office3DScene } from './components/Office3DScene';
 import { SetupModal } from './components/SetupModal';
-import { SwimlaneTimeline } from './components/SwimlaneTimeline';
 import { UpdateBanner } from './components/UpdateBanner';
+
+const Office3DScene = lazy(() =>
+  import('./components/Office3DScene').then((m) => ({ default: m.Office3DScene }))
+);
+const AgentFlowGraph = lazy(() =>
+  import('./components/AgentFlowGraph').then((m) => ({ default: m.AgentFlowGraph }))
+);
+const SwimlaneTimeline = lazy(() =>
+  import('./components/SwimlaneTimeline').then((m) => ({ default: m.SwimlaneTimeline }))
+);
+const AnalyticsCharts = lazy(() =>
+  import('./components/AnalyticsCharts').then((m) => ({ default: m.AnalyticsCharts }))
+);
+const TerminalTab = lazy(() =>
+  import('./components/TerminalTab').then((m) => ({ default: m.TerminalTab }))
+);
 import { type Locale, t } from './i18n';
 import {
   BANNER_PRESETS,
@@ -1789,6 +1801,13 @@ const processedManagerRef = useRef<Set<string>>(new Set());
           {/* Workspace + Inspector */}
           <div className="theme-surface flex flex-1 overflow-hidden">
             <div className="flex-1 overflow-hidden">
+              <Suspense
+                fallback={
+                  <div className="flex h-full w-full items-center justify-center text-sm opacity-75">
+                    {locale === 'tr' ? 'Görünüm yükleniyor…' : 'Loading view…'}
+                  </div>
+                }
+              >
               {activeTab === 'office' && (
                 <Office3DScene
                   session={activeSession}
@@ -1855,6 +1874,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                   allSessions={sessions}
                 />
               )}
+              </Suspense>
             </div>
 
             {(activeTab === 'office' || activeTab === 'graph' || activeTab === 'timeline') && (

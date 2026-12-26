@@ -14,6 +14,26 @@ export default defineConfig({
   build: {
     outDir: 'dist/client',
     emptyOutDir: true,
+    chunkSizeWarningLimit: 750,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (id.includes('/three/') || id.includes('\\three\\')) return 'vendor-three';
+          if (id.includes('/xterm') || id.includes('\\xterm')) return 'vendor-xterm';
+          if (id.includes('/lucide-react/') || id.includes('\\lucide-react\\')) return 'vendor-icons';
+          if (
+            id.includes('/react/') ||
+            id.includes('\\react\\') ||
+            id.includes('/react-dom/') ||
+            id.includes('\\react-dom\\')
+          ) {
+            return 'vendor-react';
+          }
+          return undefined;
+        },
+      },
+    },
   },
   server: {
     port: 5173,
