@@ -69,7 +69,8 @@ Sadece ham terminal loglarına bakarak şu sorulara anında yanıt bulmak zordur
 | **Claude Code** (`claude.exe` / `claude`) | ✅ `~/.claude/settings.json` (10 olay) | ✅ `~/.claude/projects/**/*.jsonl` | ✅ `statusLine` aktarıcı | ✅ Otomatik algılanır |
 | **OpenAI Codex CLI** (`codex.exe` / `codex`) | ✅ `~/.codex/config.toml` (`notify`) | ✅ `~/.codex/sessions/**/*.jsonl` | — | ✅ Otomatik algılanır |
 | **Hermes Agent** (`hermes.exe` / Python) | ⚡ Webhook (`POST /api/events?provider=hermes`) | ✅ Salt okunur SQLite `state.db` + `~/.hermes/sessions/` | — | ✅ Otomatik algılanır |
-| **Antigravity** (`Antigravity.exe` / `agy.exe`) | ⚡ Webhook (`POST /api/events`) | — | — | ✅ Otomatik algılanır |
+| **Antigravity** (`Antigravity.exe` / `agy.exe`) | ⚡ Webhook (`POST /api/events`) | — | — | ✅ Otomatik (Ofis Müdürü) |
+| **ChatGPT / Copilot / Cursor / Windsurf / LM Studio** (`.exe`) | ⚡ Webhook (`POST /api/events`) | — | — | ✅ Otomatik (Ofis Müdürü) |
 | **Gemini CLI** (`gemini.exe` / `gemini`) | 🔜 Planlandı | 🔜 Planlandı | — | ✅ Otomatik algılanır |
 | **Aider / OpenCode / Ollama** (`.exe` / CLI) | 🔜 Planlandı | 🔜 Planlandı | — | ✅ Otomatik algılanır |
 | **Özel Yerel AI `.exe` / Program** (herhangi bir yol) | ⚡ Webhook (`POST /api/events`) | — | — | ✅ **Hook Kurulumu** içinden yol eklenebilir |

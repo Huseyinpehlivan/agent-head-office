@@ -4,6 +4,12 @@ All notable changes to **Agent Head Office** (`@huseyinpehlivan/agent-head-offic
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.1.1] - 2026-12-26
+
+### Added
+- **Desktop & Custom AI `.exe` Office Integration (`src/server/processScanner.ts`, `src/client/utils/processSessions.ts`, `src/client/App.tsx`):** Auto-detects standalone desktop AI `.exe` apps (**ChatGPT**, **Copilot** / `gh copilot`, **Cursor**, **Windsurf**, **LM Studio**, **Antigravity**) and user-registered custom `.exe` binaries, surfacing them just like open AI terminals in the top bar and as seated Team Managers in both the **3D** and **2D** Agent Office views (filtering out Electron helper subprocesses and `msedgewebview2`).
+- **Tests (`tests/telemetry.test.ts`, `tests/processSessions.test.ts`):** Added desktop AI `.exe` matching and `isOfficeProcess` coverage (**51 tests across 11 suites**).
+
 ## [v1.1.0] - 2026-12-26
 
 ### Added
