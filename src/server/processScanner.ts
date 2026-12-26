@@ -27,7 +27,7 @@ interface AiSignature {
 }
 
 const SELF_EXCLUDE =
-  /claude-pulse|claude-mem|hook-relay\.mjs|codex-notify-relay\.mjs|vitest|crashpad|applauncher|sandbox-service|__hermes_snap_tmp|chrome\.exe|msedge\.exe|firefox\.exe/i;
+  /claude-pulse|claude-mem|hook-relay\.mjs|codex-notify-relay\.mjs|vitest|crashpad|applauncher|sandbox-service|__hermes_snap_tmp|chrome\.exe|msedge\.exe|firefox\.exe|\.gemini[/\\]antigravity[/\\](?:scratch|brain|builtin|mcp)/i;
 
 const AI_SIGNATURES: AiSignature[] = [
   {
@@ -163,12 +163,13 @@ async function listWindowsProcesses(
       allPids.add(pid);
 
       if (
-        /^(?:claude|codex|hermes|gemini|antigravity|agy|aider|opencode|ollama)\.exe$/i.test(name) ||
+        /^(?:claude|codex|hermes|gemini|agy|aider|opencode|ollama)\.exe$/i.test(name) ||
         customExeNames.has(name.toLowerCase())
       ) {
         entries.push({ pid, name, commandLine: name });
         hasScriptHosts = true; // CIM sorgusu komut satırı + başlangıç zamanı için de gerekli
-      } else if (/^(?:node|python|python3|py|uv|uvx|bun|deno)\.exe$/i.test(name)) {
+      } else if (/^(?:antigravity|node|python|python3|py|uv|uvx|bun|deno)\.exe$/i.test(name)) {
+        // Antigravity.exe Electron yardımcı süreçlerini (--type=renderer/gpu-process) filtrelemek için CIM ile doğrulanır
         hasScriptHosts = true;
       }
     }
@@ -269,13 +270,18 @@ export function classifyByAncestry(
   pid: number,
   provider: AgentProvider,
   tree: ProcessTree,
-  matchedProvider: Map<number, AgentProvider>
+  matchedProvider: Map<number, AgentProvider>,
+  desktopHostPids?: Set<number>
 ): { terminal: string | null; childOfSameAi: boolean } {
   let terminal: string | null = null;
   let childOfSameAi = false;
   let cur = tree.get(pid)?.ppid ?? 0;
+  const selfIsDesktopHost = desktopHostPids?.has(pid) ?? false;
   for (let depth = 0; depth < 12 && cur > 4; depth++) {
-    if (matchedProvider.get(cur) === provider) childOfSameAi = true;
+    const ancestorIsDesktopHost = desktopHostPids?.has(cur) ?? false;
+    if (matchedProvider.get(cur) === provider && (!ancestorIsDesktopHost || selfIsDesktopHost)) {
+      childOfSameAi = true;
+    }
     const node = tree.get(cur);
     if (!node) break;
     if (!terminal && TERMINAL_HOSTS.test(node.name)) terminal = node.name.replace(/\.exe$/i, '');
@@ -308,8 +314,12 @@ export async function scanRunningAiProcesses(
   }
 
   const matchedPidProvider = new Map<number, AgentProvider>();
+  const desktopHostPids = new Set<number>();
   for (const item of rawMatches) {
     matchedPidProvider.set(item.matched.pid, item.matched.provider);
+    if (/^antigravity(\.exe)?$/i.test(item.matched.name)) {
+      desktopHostPids.add(item.matched.pid);
+    }
   }
 
   const deduped: Array<Omit<DetectedAiProcess, 'firstSeenAt' | 'lastSeenAt' | 'active'>> = [];
@@ -322,7 +332,8 @@ export async function scanRunningAiProcesses(
         item.matched.pid,
         item.matched.provider,
         tree,
-        matchedPidProvider
+        matchedPidProvider,
+        desktopHostPids
       );
       // Aynı AI'nın alt süreci (ör. claude.exe -> claude.exe) ayrı pencere değildir
       if (childOfSameAi) continue;

@@ -52,6 +52,7 @@ Plain terminal logs make it hard to answer simple questions at a glance:
    - Monitors react live to tool activity (`Read/Grep` cyan, `Edit/Write` violet, `Bash` amber, failure red alert) while the office **Server Rack LEDs** accelerate during terminal execution.
 2. **Provides Deep Multi-View Observability:**
    - **3D Agent Office (Three.js WebGL):** Light & Dark themes, customizable office signboard (default `PehlivanCore HeadOffice`), Boss & Team Manager profiles, LEGO-inspired digital character styles (`Classic`, `Matrix`, `Jedi`, `Trooper`), country flag & 2-color HEX banner, and 4 camera modes.
+   - **2D Agent Office (Zero-WebGL Floorplan):** Lightweight, high-contrast architectural floorplan tab (`Office2DScene`) showing Boss, Team Managers, 4 Team Pods, live 8-LED Server Rack, and Coffee Corner without loading Three.js/WebGL.
    - **Agent Flow Graph (DAG):** Live topology linking Boss → Team Managers → Subagents → Tool Calls.
    - **Parallel Swimlane Timeline (Gantt):** Concurrent execution lanes with latency and error markers.
    - **Analytics, Quota Bar & Task History:** Tool breakdown, success rate, token/cost estimates, live 5h/7d/context gauges, and completed task history.
@@ -68,6 +69,7 @@ Plain terminal logs make it hard to answer simple questions at a glance:
 | **Claude Code** (`claude.exe` / `claude`) | ✅ `~/.claude/settings.json` (10 events) | ✅ `~/.claude/projects/**/*.jsonl` | ✅ `statusLine` tee | ✅ Auto-detected |
 | **OpenAI Codex CLI** (`codex.exe` / `codex`) | ✅ `~/.codex/config.toml` (`notify`) | ✅ `~/.codex/sessions/**/*.jsonl` | — | ✅ Auto-detected |
 | **Hermes Agent** (`hermes.exe` / Python) | ⚡ Webhook (`POST /api/events?provider=hermes`) | ✅ Read-only SQLite `state.db` + `~/.hermes/sessions/` | — | ✅ Auto-detected |
+| **Antigravity** (`Antigravity.exe` / `agy.exe`) | ⚡ Webhook (`POST /api/events`) | — | — | ✅ Auto-detected |
 | **Gemini CLI** (`gemini.exe` / `gemini`) | 🔜 Planned | 🔜 Planned | — | ✅ Auto-detected |
 | **Aider / OpenCode / Ollama** (`.exe` / CLI) | 🔜 Planned | 🔜 Planned | — | ✅ Auto-detected |
 | **Custom Local AI `.exe` / Binary** (any path) | ⚡ Webhook (`POST /api/events`) | — | — | ✅ Add any `.exe` path in **Hooks Setup** |
@@ -107,7 +109,7 @@ agent-head-office/
 ├── src/
 │   ├── shared/types.ts             # Shared TypeScript contracts
 │   ├── server/                     # Local HTTP/WS server, watchers, process radar, PTY
-│   └── client/                     # React 19 + Three.js 3D office, DAG, Gantt, Terminal
+│   └── client/                     # React 19 + lazy 3D/2D office, DAG, Gantt, Terminal
 ├── tests/                          # Vitest unit, layout, process & security tests
 ├── .env.example                    # Optional runtime configuration template
 ├── CHANGELOG.md                    # Release history

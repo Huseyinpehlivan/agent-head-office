@@ -4,19 +4,22 @@ All notable changes to **Agent Head Office** (`@huseyinpehlivan/agent-head-offic
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [v1.1.0] - 2026-12-26
 
 ### Added
-- **Isolated Package & CLI Smoke Test (`scripts/package-smoke.mjs`):** Added `npm run test:package` and `prepack` build hook to validate tarball contents, CLI `--version`/`--help`, and isolated server boot (`/api/health` and `/`).
-- **Release & Contributor Guides:** Added [docs/RELEASING.md](docs/RELEASING.md) and 15 starter contribution candidates in [docs/GOOD_FIRST_ISSUES.md](docs/GOOD_FIRST_ISSUES.md).
-- **CLI Ergonomics (`bin/agent-head-office.mjs`):** Added `--version`/`-v`, `--help`/`-h`, strict `--port` validation, and clean `SIGINT`/`SIGTERM` signal forwarding.
+- **2D Agent Office Floorplan (`src/client/components/Office2DScene.tsx`, `src/client/utils/office2dLayout.ts`):** Dedicated **`2D Agent Office` / `2D Ajan Ofisi`** tab right next to `3D Agent Office` with zero WebGL/Three.js overhead (~17.4 kB / 4.8 kB gzip), full Dark & Light theme parity, bilingual TR/EN labels, Boss Desk, live 8-LED Server Rack, Coffee Corner ☕ (completed task subagents only), Team Managers row, 4 Team Pods, Compact/Floorplan toggle, inline desk rename, and right-hand Inspector selection.
+- **Antigravity Process Radar (`src/server/processScanner.ts`):** Built-in detection for `Antigravity.exe` and `agy.exe` (`agy`) with Electron helper subprocess filtering (`--type=renderer/gpu-process/utility/crashpad`), scratch-path exclusion, `TERMINAL_HOSTS` recognition, and desktop host deduplication parity.
+- **Isolated Package & CLI Smoke Test (`scripts/package-smoke.mjs`):** Added `npm run test:package` and `prepack` build hook validating tarball contents, isolated `HOME`/`USERPROFILE`, CLI `--version`/`--help`, server boot (`/api/health` and `/`), and Windows process-tree cleanup (`taskkill`).
+- **Release & Contributor Guides:** Added [docs/RELEASING.md](docs/RELEASING.md) and 15 codebase-grounded starter tasks in [docs/GOOD_FIRST_ISSUES.md](docs/GOOD_FIRST_ISSUES.md).
+- **CLI Ergonomics (`bin/agent-head-office.mjs`):** Added `--version`/`-v`, `--help`/`-h`, strict `--port` validation (rejecting missing/invalid values), and clean `SIGINT`/`SIGTERM` signal forwarding.
+- **Unit Tests (`tests/office2dLayout.test.ts`, `tests/telemetry.test.ts`):** Expanded test coverage to **50 tests across 11 suites**.
 
 ### Changed
-- **Safe Tag-Driven Release Workflow (`.github/workflows/release.yml`):** Releases now trigger only from matching `vX.Y.Z` tags (verifying `package.json` version parity) and no longer auto-commit or push back to `main`.
-- **Cross-Platform CI Matrix (`.github/workflows/ci.yml`):** Expanded verification to Ubuntu, macOS, and Windows (Node 20 & 22) including `npm run test:package`.
-- **Trimmed Published Tarball (`package.json`):** Scoped published `scripts/` entries to runtime scripts only (`control-panel.ps1`, `install-shortcut.mjs`) and added explicit `publishConfig.access: "public"`.
-- **Server Direct-Execution & Shutdown (`src/server/index.ts`):** Added symlink-safe direct execution detection, `--port` flag validation, and graceful `SIGINT`/`SIGTERM` shutdown.
-- **Documentation:** Updated Windows/macOS/Linux installation instructions, PR template, contributing checklist, and bilingual READMEs.
+- **Client Bundle Code-Splitting (`src/client/App.tsx`, `vite.config.ts`):** Lazy-loaded `Office3DScene`, `Office2DScene`, `TerminalTab`, `AgentFlowGraph`, `SwimlaneTimeline`, and `AnalyticsCharts` with Vite `manualChunks` (`vendor-three`, `vendor-xterm`, `vendor-react`, `vendor-icons`), shrinking main `index.js` from ~1,402 kB to ~147 kB with zero Vite chunk warnings.
+- **Safe Tag-Driven Dual-Registry Release Workflow (`.github/workflows/release.yml`):** Triggers exclusively from matching `vX.Y.Z` tags (verifying `package.json` version parity, never auto-committing to `main`), publishes to GitHub Packages, and optionally publishes to public `npmjs.org` automatically when `NPM_TOKEN` is configured.
+- **Cross-Platform CI Matrix v7 (`.github/workflows/ci.yml`):** Upgraded to `actions/checkout@v7` and `actions/setup-node@v7` across Ubuntu, macOS, and Windows (Node 20 & 22) including `npm run test:package`.
+- **Server Direct-Execution & Shutdown (`src/server/index.ts`):** Added symlink-safe direct execution detection, strict `--port` validation, and graceful `SIGINT`/`SIGTERM` shutdown.
+- **Documentation:** Updated Windows/macOS/Linux installation (`docs/INSTALLATION.md` with scoped GitHub Packages `~/.npmrc` & `npmjs.org` instructions), `docs/DEVELOPMENT.md`, PR template, contributing checklist, and bilingual READMEs.
 
 ## [v1.0.2] - 2026-12-25
 
