@@ -1,6 +1,6 @@
 # Installation & Setup Guide / Kurulum Rehberi
 
-This guide covers installing, running, and connecting **Agent Head Office** (`agent-head-office`) on Windows, macOS, and Linux.
+This guide covers installing, running, and connecting **Agent Head Office** (`@huseyinpehlivan/agent-head-office`) on **Windows**, **macOS**, and **Linux**.
 
 ---
 
@@ -11,39 +11,74 @@ This guide covers installing, running, and connecting **Agent Head Office** (`ag
 | **Node.js** | `20.0.0` | `22.5+` (enables built-in `node:sqlite` for Hermes live watching) |
 | **npm** | `10+` | Latest LTS |
 | **Browser** | WebGL2-capable browser | Chrome, Edge, Firefox, or Safari |
-| **OS** | Windows 10/11, macOS 13+, Linux | Any with native C++ build tools if `node-pty` compiles from source |
+| **OS** | Windows 10/11, macOS 13+, Linux | Native C++ build tools if `node-pty` compiles from source |
+
+### Platform Native Build Prerequisites (for `node-pty`, if prebuilds are unavailable)
+
+- **Windows:** Node.js 20+ (usually ships with prebuilt binaries; if compiling from source, install Visual Studio Build Tools with "Desktop development with C++").
+- **macOS:** Xcode Command Line Tools (`xcode-select --install`).
+- **Linux (Debian / Ubuntu):** `sudo apt-get install -y python3 make g++` (or `build-essential`).
 
 ---
 
-## 2. Standard Installation (Windows / macOS / Linux)
+## 2. Installation Options
+
+### Option A — From Source (Recommended for Development)
 
 ```bash
-git clone https://github.com/huseyinpehlivan/agent-head-office.git
+git clone https://github.com/Huseyinpehlivan/agent-head-office.git
 cd agent-head-office
-npm install
+npm ci
 npm run build
 npm start
 ```
 
 Open **http://localhost:1453** in your browser.
 
-> **Tip:** If you want to customize runtime options (such as `PORT` or `ENABLE_TERMINAL=false`), inspect [`.env.example`](../.env.example).
+### Option B — Install the Published Package (GitHub Packages)
+
+```bash
+npm install @huseyinpehlivan/agent-head-office --registry=https://npm.pkg.github.com
+```
+
+Verify and start via the bundled CLI:
+
+```bash
+npx agent-head-office --version
+npx agent-head-office --help
+npx agent-head-office start --port 1453
+```
+
+> **Tip:** To customize runtime options (such as `PORT`, `HOST`, `ENABLE_TERMINAL=false`, or `DISABLE_UPDATE_CHECK=true`), inspect [`.env.example`](../.env.example).
 
 ---
 
-## 3. Desktop Start / Stop Shortcut & Windows Launchers
+## 3. CLI Reference (`agent-head-office`)
 
-- **Desktop Shortcut (`HeadOffice` — Windows, macOS, Linux):** Run `npm run shortcut:install` (or click **Create Shortcut** inside **Hooks Setup**, or double-click `launchers/Create-Desktop-Shortcut.bat` on Windows). Double-clicking **HeadOffice** on your Desktop opens a clean Start / Stop / Open Dashboard control window. Remove anytime with `npm run shortcut:uninstall`.
-- **Interactive launcher (`launchers/start.bat`):** Double-click `launchers/start.bat`. It verifies Node.js, installs dependencies / builds if missing, stops any stale server on port `1453`, starts the server, and opens `http://localhost:1453`.
-- **Silent background mode (`launchers/Agent-Head-Office-Start.vbs`):** Double-click (or run `npm run start:bg`) to launch without keeping a console window open. Stop cleanly with `launchers/Agent-Head-Office-Stop.vbs` (or `npm run stop:bg`).
+```bash
+agent-head-office start [--port 1453]  # Start the local dashboard server (127.0.0.1)
+agent-head-office init [--port 1453]   # Safely install Claude Code hooks (.bak backup first)
+agent-head-office status               # Check active hook installation status
+agent-head-office uninstall            # Remove only Agent Head Office hooks cleanly
+agent-head-office --version            # Print installed package version
+agent-head-office --help               # Show CLI usage
+```
 
 ---
 
-## 4. Connecting AI CLI Tools
+## 4. Desktop Start / Stop Shortcut & OS Launchers
+
+- **Cross-Platform Desktop Shortcut (`HeadOffice` — Windows, macOS, Linux):** Run `npm run shortcut:install` (or click **Create Shortcut** inside **Hooks Setup**, or double-click `launchers/Create-Desktop-Shortcut.bat` on Windows). Remove anytime with `npm run shortcut:uninstall`.
+- **Windows Interactive Launcher (`launchers/start.bat`):** Verifies Node.js, builds if missing, restarts any stale port `1453` process, starts the server, and opens `http://localhost:1453`.
+- **Windows Silent Background Mode (`launchers/Agent-Head-Office-Start.vbs`):** Launch without keeping a console window open (`npm run start:bg`). Stop cleanly with `launchers/Agent-Head-Office-Stop.vbs` (`npm run stop:bg`).
+
+---
+
+## 5. Connecting AI CLI Tools
 
 ### Claude Code
 
-**Option A — From the UI:** Click **Hook Setup** in the top bar → **Install Hooks Automatically**.
+**Option A — From the UI:** Click **Hooks Setup** in the top bar → **Install Hooks Automatically**.
 
 **Option B — From the terminal:**
 ```bash
@@ -62,9 +97,9 @@ npm run hooks:uninstall
 
 ### OpenAI Codex CLI
 
-- Open **Hook Setup** in the UI and click **Install Codex Hook**.
-- This backs up `~/.codex/config.toml` and adds a non-blocking `notify` hook pointing to `~/.claude-pulse/codex-notify-relay.mjs`.
-- Local Codex rollout logs under `~/.codex/sessions/**/*.jsonl` are also watched automatically.
+- Open **Hooks Setup** in the UI and click **Install Codex Hook**.
+- Backs up `~/.codex/config.toml` and adds a non-blocking `notify` hook pointing to `~/.claude-pulse/codex-notify-relay.mjs`.
+- Local Codex rollout logs under `~/.codex/sessions/**/*.jsonl` are watched automatically.
 
 ### Hermes Agent
 
@@ -76,7 +111,7 @@ npm run hooks:uninstall
 
 ### Custom Local AI Executables (`.exe` / Binary Path)
 
-If you run a custom or non-standard local AI binary anywhere on your machine (for example `D:\AI\goose.exe`, `C:\Tools\qwen-code.exe`, or `/usr/local/bin/my-agent`):
+If you run a custom or non-standard local AI binary anywhere on your machine (for example `D:\AI\goose.exe` or `/usr/local/bin/my-agent`):
 
 1. Open **Hooks Setup** in the top bar.
 2. Scroll to **Custom AI `.exe` / Binary** and enter the full path or filename, optional display label, and provider badge.
@@ -84,22 +119,18 @@ If you run a custom or non-standard local AI binary anywhere on your machine (fo
 
 ---
 
-## 5. Security Recommendations
+## 6. Security Recommendations
 
 - Keep `HOST=127.0.0.1` so the server is reachable only from your own machine.
-- If you do not use the embedded terminal tab, disable it completely by launching with:
-  ```bash
-  ENABLE_TERMINAL=false npm start
-  ```
-- On Windows PowerShell:
-  ```powershell
-  $env:ENABLE_TERMINAL='false'; npm start
-  ```
+- If you do not use the embedded terminal tab, disable it completely:
+  - **macOS / Linux:** `ENABLE_TERMINAL=false npm start`
+  - **Windows PowerShell:** `$env:ENABLE_TERMINAL='false'; npm start`
 
 ---
 
-## 6. Troubleshooting
+## 7. Troubleshooting
 
-- **`node-pty` fails to install on Linux/macOS:** Ensure Python 3 and a C++ toolchain (`build-essential` on Debian/Ubuntu, Xcode Command Line Tools on macOS) are installed, then rerun `npm install`.
-- **Port `1453` is already in use:** Set a custom port via `PORT=1454 npm start` or stop the previous instance (`npm run stop:bg` on Windows).
-- **3D Canvas appears blank:** Confirm hardware acceleration / WebGL is enabled in your browser settings.
+- **`node-pty` fails to install on Linux/macOS:** Ensure Python 3 and a C++ toolchain (`build-essential` on Debian/Ubuntu, Xcode Command Line Tools on macOS) are installed, then rerun `npm ci`.
+- **Port `1453` is already in use:** Set a custom port via `agent-head-office start --port 1454` (or `PORT=1454 npm start`), or stop the previous instance (`npm run stop:bg` on Windows).
+- **3D Canvas appears blank:** Confirm hardware acceleration / WebGL2 is enabled in your browser settings.
+- **Verify packed tarball locally:** Run `npm run test:package` to pack and boot the CLI from an isolated temp directory.

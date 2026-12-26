@@ -775,14 +775,46 @@ export function startServer(port = DEFAULT_PORT): {
   return { server, store, close };
 }
 
+function resolveComparablePath(filePath: string): string {
+  try {
+    return fs.realpathSync(filePath);
+  } catch {
+    return path.resolve(filePath);
+  }
+}
+
+function parseCliPort(argv: string[]): number {
+  let rawPort: string | undefined;
+  for (let i = 2; i < argv.length; i++) {
+    if (argv[i] === '--port' && i + 1 < argv.length) {
+      rawPort = argv[i + 1];
+      break;
+    }
+    if (argv[i].startsWith('--port=')) {
+      rawPort = argv[i].slice('--port='.length);
+      break;
+    }
+  }
+  if (rawPort === undefined) return DEFAULT_PORT;
+  const parsed = Number(rawPort);
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535 ? parsed : DEFAULT_PORT;
+}
+
 const isDirectExecution =
-  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename);
+  Boolean(process.argv[1]) &&
+  resolveComparablePath(process.argv[1]) === resolveComparablePath(__filename);
 
 if (isDirectExecution) {
-  const portArgIndex = process.argv.indexOf('--port');
-  const port =
-    portArgIndex !== -1 && process.argv[portArgIndex + 1]
-      ? Number(process.argv[portArgIndex + 1])
-      : DEFAULT_PORT;
-  startServer(port);
+  const port = parseCliPort(process.argv);
+  const instance = startServer(port);
+  let shuttingDown = false;
+  const gracefulShutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    const forceExit = setTimeout(() => process.exit(0), 3000);
+    forceExit.unref();
+    void instance.close().finally(() => process.exit(0));
+  };
+  process.once('SIGINT', gracefulShutdown);
+  process.once('SIGTERM', gracefulShutdown);
 }

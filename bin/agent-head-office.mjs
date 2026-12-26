@@ -22,9 +22,72 @@ const HOOK_EVENTS = [
   'Stop',
 ];
 
-const command = process.argv[2] || 'help';
-const portIdx = process.argv.indexOf('--port');
-const port = portIdx !== -1 && process.argv[portIdx + 1] ? Number(process.argv[portIdx + 1]) : 1453;
+const args = process.argv.slice(2);
+const command = args[0] || 'help';
+
+function readPackageVersion() {
+  try {
+    const pkgPath = path.join(projectRoot, 'package.json');
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+    if (typeof pkg.version === 'string' && pkg.version.trim()) {
+      return pkg.version.trim();
+    }
+  } catch {
+    // ignore
+  }
+  return '0.0.0';
+}
+
+function parsePort(argv) {
+  let rawPort;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--port' && i + 1 < argv.length) {
+      rawPort = argv[i + 1];
+      break;
+    }
+    if (argv[i].startsWith('--port=')) {
+      rawPort = argv[i].slice('--port='.length);
+      break;
+    }
+  }
+  if (rawPort === undefined) {
+    const envPort = process.env.PORT;
+    if (!envPort) return 1453;
+    rawPort = envPort;
+  }
+  const parsed = Number(rawPort);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) {
+    console.error(`Invalid port "${rawPort}". Expected an integer between 1 and 65535.`);
+    process.exit(1);
+  }
+  return parsed;
+}
+
+function printUsage() {
+  console.log(`
+Agent Head Office CLI v${readPackageVersion()} — 3D Real-Time Multi-Agent Virtual Office & Observability Hub
+
+Usage:
+  agent-head-office start [--port 1453]  Start the local dashboard server
+  agent-head-office init [--port 1453]   Install Claude Code telemetry hooks into ~/.claude/settings.json
+  agent-head-office status               Check hook installation status
+  agent-head-office uninstall            Remove Agent Head Office hooks cleanly
+  agent-head-office --version            Print CLI package version
+  agent-head-office --help               Show this help message
+`);
+}
+
+if (command === '--version' || command === '-v' || command === 'version') {
+  console.log(readPackageVersion());
+  process.exit(0);
+}
+
+if (command === '--help' || command === '-h' || command === 'help') {
+  printUsage();
+  process.exit(0);
+}
+
+const port = parsePort(args);
 
 const homeDir = os.homedir();
 const claudeDir = path.join(homeDir, '.claude');
@@ -169,15 +232,21 @@ if (command === 'init' || command === 'install') {
   const child = spawn(process.execPath, [serverEntry, '--port', String(port)], {
     stdio: 'inherit',
   });
-  child.on('exit', (code) => process.exit(code ?? 0));
+  const forwardSignal = (signal) => {
+    if (!child.killed) {
+      child.kill(signal);
+    }
+  };
+  process.on('SIGINT', () => forwardSignal('SIGINT'));
+  process.on('SIGTERM', () => forwardSignal('SIGTERM'));
+  child.on('exit', (code, signal) => {
+    if (signal) {
+      process.exit(0);
+    }
+    process.exit(code ?? 0);
+  });
 } else {
-  console.log(`
-Agent Head Office CLI — 3D Real-Time Multi-Agent Virtual Office & Observability Hub
-
-Usage:
-  agent-head-office init [--port 1453]   Install Claude Code telemetry hooks into ~/.claude/settings.json
-  agent-head-office status               Check hook installation status
-  agent-head-office uninstall            Remove Agent Head Office hooks cleanly
-  agent-head-office start [--port 1453]  Start the local dashboard server
-`);
+  console.error(`Unknown command: ${command}`);
+  printUsage();
+  process.exit(1);
 }

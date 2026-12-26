@@ -14,6 +14,7 @@
     "url": "https://github.com/Huseyinpehlivan/agent-head-office/issues"
   },
   "publishConfig": {
+    "access": "public",
     "registry": "https://npm.pkg.github.com"
   },
   "files": [
@@ -21,7 +22,8 @@
     "bin/",
     "assets/",
     "launchers/",
-    "scripts/",
+    "scripts/control-panel.ps1",
+    "scripts/install-shortcut.mjs",
     "README.md",
     "README.tr.md",
     "CHANGELOG.md",
@@ -57,12 +59,14 @@
     "stop:bg": "wscript launchers/Agent-Head-Office-Stop.vbs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:package": "node scripts/package-smoke.mjs",
     "security:check": "node scripts/security-check.mjs",
     "hooks:install": "node bin/agent-head-office.mjs init",
     "hooks:uninstall": "node bin/agent-head-office.mjs uninstall",
     "hooks:status": "node bin/agent-head-office.mjs status",
     "shortcut:install": "node scripts/install-shortcut.mjs install",
     "shortcut:uninstall": "node scripts/install-shortcut.mjs uninstall",
+    "prepack": "npm run build",
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
