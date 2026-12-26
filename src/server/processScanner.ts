@@ -27,7 +27,7 @@ interface AiSignature {
 }
 
 const SELF_EXCLUDE =
-  /claude-pulse|claude-mem|hook-relay\.mjs|codex-notify-relay\.mjs|vitest|antigravity|crashpad|applauncher|sandbox-service|__hermes_snap_tmp|chrome\.exe|msedge\.exe|firefox\.exe/i;
+  /claude-pulse|claude-mem|hook-relay\.mjs|codex-notify-relay\.mjs|vitest|crashpad|applauncher|sandbox-service|__hermes_snap_tmp|chrome\.exe|msedge\.exe|firefox\.exe/i;
 
 const AI_SIGNATURES: AiSignature[] = [
   {
@@ -50,6 +50,13 @@ const AI_SIGNATURES: AiSignature[] = [
     pattern:
       /(?:^|[\s/\\"'])hermes(?:\.exe|\.cmd|\.ps1|\.py|\.js|_agent|-agent|_cli)?(?:$|[\s/\\"'`])|nousresearch.*hermes/i,
     exclude: /__hermes_snap_tmp|__hermes_pipe/i,
+  },
+  {
+    provider: 'gemini',
+    label: 'Antigravity',
+    pattern: /(?:^|[\s/\\"'])(?:antigravity|agy)(?:\.exe|\.cmd|\.ps1)?(?:$|[\s"'`])/i,
+    exclude:
+      /--type=(?:renderer|gpu-process|utility|zygote|crashpad-handler|broker)|\.gemini[/\\]antigravity[/\\](?:scratch|brain|builtin|mcp)/i,
   },
   {
     provider: 'gemini',
@@ -156,7 +163,7 @@ async function listWindowsProcesses(
       allPids.add(pid);
 
       if (
-        /^(?:claude|codex|hermes|gemini|aider|opencode|ollama)\.exe$/i.test(name) ||
+        /^(?:claude|codex|hermes|gemini|antigravity|agy|aider|opencode|ollama)\.exe$/i.test(name) ||
         customExeNames.has(name.toLowerCase())
       ) {
         entries.push({ pid, name, commandLine: name });
@@ -178,7 +185,7 @@ async function listWindowsProcesses(
     // Tüm süreçlerin pid/ppid/ad ağacı (pencere tespiti için) + yalnızca AI/script süreçleri için komut satırı ve başlangıç zamanı
     const extraRe = customSafeRegexParts.length > 0 ? `|${customSafeRegexParts.join('|')}` : '';
     const psScript =
-      `$re='^(claude|codex|hermes|gemini|aider|opencode|ollama|node|python|python3|py|uv|uvx|bun|deno${extraRe})\\.exe$'; ` +
+      `$re='^(claude|codex|hermes|gemini|antigravity|agy|aider|opencode|ollama|node|python|python3|py|uv|uvx|bun|deno${extraRe})\\.exe$'; ` +
       "Get-CimInstance Win32_Process | ForEach-Object { $ai = $_.Name -match $re; " +
       "[pscustomobject]@{ p=[int]$_.ProcessId; pp=[int]$_.ParentProcessId; n=$_.Name; " +
       "c=$(if($ai){$_.CommandLine}else{$null}); " +
@@ -255,7 +262,7 @@ async function listUnixProcesses(): Promise<{
 
 /** Terminal pencereleri ve kabuklar: bir AI CLI ancak bunlardan birinin altında çalışıyorsa "açık CMD penceresi" sayılır */
 const TERMINAL_HOSTS =
-  /^(cmd|powershell|pwsh|bash|zsh|fish|sh|dash|nu|wsl|wslhost|WindowsTerminal|wt|OpenConsole|conhost|alacritty|wezterm-gui|wezterm|Hyper|Tabby|ConEmu|ConEmu64|ConEmuC|ConEmuC64|mintty|Code|Cursor|Windsurf|tmux|screen|sshd|login|gnome-terminal-server|konsole|kitty|iTerm2|Terminal)(\.exe)?$/i;
+  /^(cmd|powershell|pwsh|bash|zsh|fish|sh|dash|nu|wsl|wslhost|WindowsTerminal|wt|OpenConsole|conhost|alacritty|wezterm-gui|wezterm|Hyper|Tabby|ConEmu|ConEmu64|ConEmuC|ConEmuC64|mintty|Code|Cursor|Windsurf|Antigravity|tmux|screen|sshd|login|gnome-terminal-server|konsole|kitty|iTerm2|Terminal)(\.exe)?$/i;
 
 /** Pencere tespiti: süreç bir terminal/kabuk altında mı ve aynı sağlayıcının başka bir AI sürecinin çocuğu mu? */
 export function classifyByAncestry(
@@ -319,7 +326,9 @@ export async function scanRunningAiProcesses(
       );
       // Aynı AI'nın alt süreci (ör. claude.exe -> claude.exe) ayrı pencere değildir
       if (childOfSameAi) continue;
-      item.matched.terminal = terminal;
+      // Antigravity.exe kendi masaüstü penceresini açtığı için terminal yoksa kendini pencere olarak raporlar
+      item.matched.terminal =
+        terminal ?? (/^antigravity(\.exe)?$/i.test(item.matched.name) ? 'Antigravity' : null);
     } else if (item.ppid && matchedPidProvider.get(item.ppid) === item.matched.provider) {
       continue;
     }

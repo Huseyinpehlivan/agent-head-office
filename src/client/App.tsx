@@ -52,6 +52,9 @@ import { UpdateBanner } from './components/UpdateBanner';
 const Office3DScene = lazy(() =>
   import('./components/Office3DScene').then((m) => ({ default: m.Office3DScene }))
 );
+const Office2DScene = lazy(() =>
+  import('./components/Office2DScene').then((m) => ({ default: m.Office2DScene }))
+);
 const AgentFlowGraph = lazy(() =>
   import('./components/AgentFlowGraph').then((m) => ({ default: m.AgentFlowGraph }))
 );
@@ -90,7 +93,7 @@ import {
 import { computeClientMetrics, formatDuration, formatTokens } from './utils/format';
 import { findDetectedProcessForCommand, findSessionForProcess } from './utils/processSessions';
 
-type ActiveTab = 'office' | 'graph' | 'timeline' | 'analytics' | 'events' | 'terminal' | 'history';
+type ActiveTab = 'office' | 'office2d' | 'graph' | 'timeline' | 'analytics' | 'events' | 'terminal' | 'history';
 
 const ALL_SESSIONS_ID = '__ALL_LIVE__';
 
@@ -1706,6 +1709,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
               {(
                 [
                   { id: 'office', label: t(locale, 'tabOffice'), icon: Box },
+                  { id: 'office2d', label: t(locale, 'tabOffice2D'), icon: LayoutGrid },
                   { id: 'graph', label: t(locale, 'tabGraph'), icon: GitBranch },
                   { id: 'timeline', label: t(locale, 'tabTimeline'), icon: GanttChartSquare },
                   { id: 'analytics', label: t(locale, 'tabAnalytics'), icon: BarChart3 },
@@ -1821,6 +1825,18 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                   detectedProcesses={detectedProcesses}
                 />
               )}
+              {activeTab === 'office2d' && (
+                <Office2DScene
+                  session={activeSession}
+                  now={now}
+                  selected={selected}
+                  onSelect={setSelected}
+                  locale={locale}
+                  settings={settings}
+                  onRenameDesk={setDeskName}
+                  detectedProcesses={detectedProcesses}
+                />
+              )}
               {activeTab === 'graph' && (
                 <AgentFlowGraph
                   session={activeSession}
@@ -1877,7 +1893,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
               </Suspense>
             </div>
 
-            {(activeTab === 'office' || activeTab === 'graph' || activeTab === 'timeline') && (
+            {(activeTab === 'office' || activeTab === 'office2d' || activeTab === 'graph' || activeTab === 'timeline') && (
               <InspectorPanel
                 session={activeSession}
                 selected={selected}
