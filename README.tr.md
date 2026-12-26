@@ -4,7 +4,7 @@
 
 **AI Kodlama Ajanları İçin %100 Yerel 3D Sanal Ofis ve Gerçek Zamanlı Çoklu-Ajan Gözlem Merkezi**
 
-[🇬🇧 **English**](README.md) · [🇹🇷 **Türkçe**](README.tr.md) · [Kurulum Rehberi](docs/INSTALLATION.md) · [Mimari](docs/ARCHITECTURE.md) · [Geliştirici Rehberi](docs/DEVELOPMENT.md) · [Katkı Rehberi](CONTRIBUTING.md)
+[🇬🇧 **English**](README.md) · [🇹🇷 **Türkçe**](README.tr.md) · [Kurulum Rehberi](docs/INSTALLATION.md) · [Mimari](docs/ARCHITECTURE.md) · [Geliştirici Rehberi](docs/DEVELOPMENT.md) · [İlk Katkı Önerileri](docs/GOOD_FIRST_ISSUES.md) · [Sürüm Rehberi](docs/RELEASING.md) · [Katkı Rehberi](CONTRIBUTING.md)
 
 [![Lisans: MIT](https://img.shields.io/badge/Lisans-MIT-06b6d4.svg)](LICENSE)
 [![Sürüm](https://img.shields.io/github/v/release/Huseyinpehlivan/agent-head-office?color=10b981)](https://github.com/Huseyinpehlivan/agent-head-office/releases)
@@ -80,17 +80,19 @@ Sadece ham terminal loglarına bakarak şu sorulara anında yanıt bulmak zordur
 agent-head-office/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/             # Yapılandırılmış Hata ve Özellik İsteği formları
-│   ├── workflows/                  # CI (Ubuntu/Windows) + Otomatik Release & Packages
+│   ├── workflows/                  # Çoklu platform CI (Linux/macOS/Windows) + Etiket Release
 │   ├── PULL_REQUEST_TEMPLATE.md    # PR doğrulama listesi
 │   └── dependabot.yml              # Otomatik bağımlılık & Actions güncellemeleri
 ├── assets/
 │   └── headoffice.ico              # Masaüstü kısayolu ve pencere simgesi
 ├── bin/
-│   └── agent-head-office.mjs       # CLI (`init`, `status`, `uninstall`, `start`)
+│   └── agent-head-office.mjs       # CLI (`start`, `init`, `status`, `uninstall`, `--version`)
 ├── docs/
 │   ├── ARCHITECTURE.md             # Sistem tasarımı, veri akışı ve güvenlik modeli
 │   ├── DEVELOPMENT.md              # Geliştirici rehberi ve kod haritası
-│   └── INSTALLATION.md             # Kurulum ve sağlayıcı kanca rehberi
+│   ├── GOOD_FIRST_ISSUES.md        # 15 başlangıç katkı adayı
+│   ├── INSTALLATION.md             # Windows/macOS/Linux kurulum ve kanca rehberi
+│   └── RELEASING.md                # Etiket tabanlı sürüm ve paketleme rehberi
 ├── launchers/
 │   ├── Agent-Head-Office.vbs       # Windows Start / Stop kontrol penceresi
 │   ├── Agent-Head-Office-Start.vbs # Windows penceresiz arka plan başlatıcı
@@ -100,6 +102,7 @@ agent-head-office/
 ├── scripts/
 │   ├── control-panel.ps1           # Windows Start / Stop GUI
 │   ├── install-shortcut.mjs        # Çapraz platform masaüstü kısayol kurucu
+│   ├── package-smoke.mjs           # İzole npm paket ve CLI duman testi
 │   └── security-check.mjs          # Otomatik sır ve dosya hijyeni tarayıcısı
 ├── src/
 │   ├── shared/types.ts             # Ortak TypeScript tipleri
@@ -213,6 +216,7 @@ Varsayılanları değiştirmek için [`.env.example`](.env.example) dosyasını 
 | `npm start` | Derlenmiş uygulamayı `http://127.0.0.1:1453` üzerinde başlatır |
 | `npm run typecheck` | TypeScript tip denetimini çalıştırır (`tsc --noEmit`) |
 | `npm test` | Vitest birim ve güvenlik testlerini çalıştırır |
+| `npm run test:package` | npm paketini oluşturup izole ortamda CLI + sunucu açılışını doğrular |
 | `npm run security:check` | Depodaki dosyalarda sızmış anahtar, `.env` veya yerel veri taraması yapar |
 | `npm run hooks:install` | Claude Code hooklarını ve `statusLine` aktarıcısını güvenle kurar |
 | `npm run hooks:status` | Claude Code / Codex / Hermes durumunu gösterir |
@@ -237,7 +241,8 @@ Güvenlik bildirimleri ve yerel güvenlik modeli için [SECURITY.md](SECURITY.md
 
 Tüm geliştiricilerin katkılarına açığız!
 
-- [CONTRIBUTING.md](CONTRIBUTING.md) ve [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) rehberlerini okuyun
+- [CONTRIBUTING.md](CONTRIBUTING.md), [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) ve [docs/GOOD_FIRST_ISSUES.md](docs/GOOD_FIRST_ISSUES.md) rehberlerini okuyun
+- Sürüm ve etiketleme süreci için [docs/RELEASING.md](docs/RELEASING.md) dosyasına bakın
 - [Davranış Kurallarına (Code of Conduct)](CODE_OF_CONDUCT.md) uyun
 - Yeni bir [Hata Bildirimi](.github/ISSUE_TEMPLATE/bug_report.yml) veya [Özellik İsteği](.github/ISSUE_TEMPLATE/feature_request.yml) açın
 

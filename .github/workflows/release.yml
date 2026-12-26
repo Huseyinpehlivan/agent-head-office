@@ -2,41 +2,50 @@ name: Release & Publish Package
 
 on:
   push:
-    branches: [main]
-    tags: ['v*.*.*']
+    tags:
+      - 'v*.*.*'
   workflow_dispatch:
     inputs:
-      bump:
-        description: 'Version bump type (patch, minor, major)'
-        required: false
-        default: 'patch'
-        type: choice
-        options:
-          - patch
-          - minor
-          - major
+      tag:
+        description: 'Existing SemVer tag to release (e.g. v1.0.3)'
+        required: true
+        type: string
 
 permissions:
   contents: write
   packages: write
 
 concurrency:
-  group: release-main
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   release:
-    name: Version, GitHub Release & GitHub Package
+    name: Verify Tag, GitHub Release & Package
     runs-on: ubuntu-latest
-    if: >-
-      startsWith(github.ref, 'refs/tags/v') ||
-      github.event_name == 'workflow_dispatch' ||
-      !contains(github.event.head_commit.message, '[skip release]')
 
     steps:
-      - name: Checkout full history
+      - name: Resolve target tag
+        id: target
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            TAG="${INPUT_TAG}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Error: Release tag '${TAG}' must match vX.Y.Z SemVer format." >&2
+            exit 1
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout target tag
         uses: actions/checkout@v4
         with:
+          ref: refs/tags/${{ steps.target.outputs.tag }}
           fetch-depth: 0
 
       - name: Setup Node.js 22 for GitHub Packages
@@ -47,99 +56,69 @@ jobs:
           scope: '@huseyinpehlivan'
           cache: npm
 
+      - name: Verify package.json version matches release tag
+        env:
+          EXPECTED_VERSION: ${{ steps.target.outputs.version }}
+        run: |
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [[ "${PKG_VERSION}" != "${EXPECTED_VERSION}" ]]; then
+            echo "Error: Tag version (${EXPECTED_VERSION}) does not match package.json (${PKG_VERSION})." >&2
+            echo "Update package.json / package-lock.json via PR to main before tagging." >&2
+            exit 1
+          fi
+          echo "Verified tag v${EXPECTED_VERSION} matches package.json."
+
       - name: Install dependencies
         run: npm ci
 
-      - name: Run security, typecheck, and unit tests
+      - name: Run full verification suite
         run: |
           npm run security:check
           npm run typecheck
           npm test
+          npm run build
+          npm run test:package
 
-      - name: Determine or auto-bump SemVer version
-        id: version
+      - name: Pack npm tarball and release archive
+        id: pack
         env:
-          BUMP_TYPE: ${{ inputs.bump || 'patch' }}
+          TAG: ${{ steps.target.outputs.tag }}
         run: |
-          git config user.name "Hüseyin Pehlivan"
-          git config user.email "Huseyinpehlivan@users.noreply.github.com"
-          STAMP="$(TZ='Europe/Istanbul' date '+%d.%m.%Y %H:%M')"
-          echo "stamp=${STAMP}" >> "$GITHUB_OUTPUT"
-
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            TAG="${GITHUB_REF#refs/tags/}"
-            VER="${TAG#v}"
-            echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-            echo "version=${VER}" >> "$GITHUB_OUTPUT"
-            echo "Using explicit tag ${TAG}"
-          else
-            # Check if HEAD already has a v* tag (avoid duplicate releases)
-            EXISTING_TAG="$(git tag --points-at HEAD 'v*' | head -n 1 || true)"
-            if [[ -n "${EXISTING_TAG}" ]]; then
-              echo "HEAD already tagged as ${EXISTING_TAG}; skipping auto-bump."
-              echo "skip=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-
-            npm version "${BUMP_TYPE}" --no-git-tag-version
-            VER="$(node -p "require('./package.json').version")"
-            TAG="v${VER}"
-
-            git add package.json package-lock.json
-            git commit -m "${STAMP} | Hüseyin Pehlivan — release ${TAG} [skip release]"
-            git tag -a "${TAG}" -m "${STAMP} | Hüseyin Pehlivan — Release ${TAG}"
-            git push origin "HEAD:main"
-            git push origin "${TAG}"
-
-            echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-            echo "version=${VER}" >> "$GITHUB_OUTPUT"
-            echo "Auto-bumped and tagged ${TAG}"
-          fi
-
-      - name: Build production bundles
-        if: steps.version.outputs.skip != 'true'
-        run: npm run build
-
-      - name: Package release archive
-        if: steps.version.outputs.skip != 'true'
-        env:
-          TAG: ${{ steps.version.outputs.tag }}
-        run: |
+          TARBALL="$(npm pack --silent | tail -n 1)"
           ARCHIVE="agent-head-office-${TAG}.tar.gz"
           tar -czf "${ARCHIVE}" \
             dist \
             bin \
             assets \
             launchers \
-            scripts \
+            scripts/control-panel.ps1 \
+            scripts/install-shortcut.mjs \
             package.json \
             package-lock.json \
             README.md \
             README.tr.md \
             CHANGELOG.md \
             LICENSE
+          echo "tarball=${TARBALL}" >> "$GITHUB_OUTPUT"
           echo "archive=${ARCHIVE}" >> "$GITHUB_OUTPUT"
-        id: pack
 
       - name: Create or update GitHub Release
-        if: steps.version.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.version.outputs.tag }}
-          STAMP: ${{ steps.version.outputs.stamp }}
+          TAG: ${{ steps.target.outputs.tag }}
           ARCHIVE: ${{ steps.pack.outputs.archive }}
+          TARBALL: ${{ steps.pack.outputs.tarball }}
         run: |
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" "${ARCHIVE}" --clobber
+            gh release upload "${TAG}" "${ARCHIVE}" "${TARBALL}" --clobber
           else
-            gh release create "${TAG}" "${ARCHIVE}" \
-              --title "Agent Head Office ${TAG} (${STAMP} | Hüseyin Pehlivan)" \
+            gh release create "${TAG}" "${ARCHIVE}" "${TARBALL}" \
+              --title "Agent Head Office ${TAG}" \
               --generate-notes
           fi
 
       - name: Publish package to GitHub Packages
-        if: steps.version.outputs.skip != 'true'
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          npm publish --access public || echo "Package version may already exist on GitHub Packages"
+          npm publish --access public

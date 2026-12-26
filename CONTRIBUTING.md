@@ -30,7 +30,7 @@ Please read our [Code of Conduct](CODE_OF_CONDUCT.md) and [Security Policy](SECU
    ```bash
    npm run dev
    ```
-4. Read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) to understand the codebase layout.
+4. Read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and [docs/GOOD_FIRST_ISSUES.md](docs/GOOD_FIRST_ISSUES.md) to explore the codebase and starter tasks.
 
 ---
 
@@ -57,9 +57,11 @@ npm run security:check
 npm run typecheck
 npm test
 npm run build
+npm run test:package
 ```
 
 - Add or update unit tests under `tests/` when changing server parsing, store logic, process scanning, security rules, or settings.
+- For release and tagging procedures, see [docs/RELEASING.md](docs/RELEASING.md).
 - For UI / 3D visual changes, attach a before/after screenshot (both Dark and Light modes if applicable) to your Pull Request.
 - Never commit `.env` files, personal session logs, API keys, or local exports.
 

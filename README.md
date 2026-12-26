@@ -4,7 +4,7 @@
 
 **Local-First 3D Virtual Office & Real-Time Multi-Agent Observability Hub for AI Coding Agents**
 
-[🇬🇧 **English**](README.md) · [🇹🇷 **Türkçe**](README.tr.md) · [Installation Guide](docs/INSTALLATION.md) · [Architecture](docs/ARCHITECTURE.md) · [Developer Guide](docs/DEVELOPMENT.md) · [Contributing](CONTRIBUTING.md)
+[🇬🇧 **English**](README.md) · [🇹🇷 **Türkçe**](README.tr.md) · [Installation Guide](docs/INSTALLATION.md) · [Architecture](docs/ARCHITECTURE.md) · [Developer Guide](docs/DEVELOPMENT.md) · [Good First Issues](docs/GOOD_FIRST_ISSUES.md) · [Releasing](docs/RELEASING.md) · [Contributing](CONTRIBUTING.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-06b6d4.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/Huseyinpehlivan/agent-head-office?color=10b981)](https://github.com/Huseyinpehlivan/agent-head-office/releases)
@@ -80,17 +80,19 @@ Plain terminal logs make it hard to answer simple questions at a glance:
 agent-head-office/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/             # Structured Bug Report & Feature Request forms
-│   ├── workflows/                  # CI (Ubuntu/Windows) + Auto Release & Packages
+│   ├── workflows/                  # Cross-platform CI (Linux/macOS/Windows) + Tag Release
 │   ├── PULL_REQUEST_TEMPLATE.md    # PR verification checklist
 │   └── dependabot.yml              # Automated dependency & Actions updates
 ├── assets/
 │   └── headoffice.ico              # Desktop shortcut & window icon
 ├── bin/
-│   └── agent-head-office.mjs       # CLI (`init`, `status`, `uninstall`, `start`)
+│   └── agent-head-office.mjs       # CLI (`start`, `init`, `status`, `uninstall`, `--version`)
 ├── docs/
 │   ├── ARCHITECTURE.md             # System design, telemetry flow, security model
 │   ├── DEVELOPMENT.md              # Contributor guide & codebase map
-│   └── INSTALLATION.md             # Cross-platform setup & provider hooks
+│   ├── GOOD_FIRST_ISSUES.md        # 15 starter contribution candidates
+│   ├── INSTALLATION.md             # Windows/macOS/Linux setup & provider hooks
+│   └── RELEASING.md                # Tag-driven release & packaging runbook
 ├── launchers/
 │   ├── Agent-Head-Office.vbs       # Windows Start / Stop native control panel
 │   ├── Agent-Head-Office-Start.vbs # Windows silent background starter
@@ -100,6 +102,7 @@ agent-head-office/
 ├── scripts/
 │   ├── control-panel.ps1           # Native Windows Start / Stop GUI
 │   ├── install-shortcut.mjs        # Cross-platform Desktop shortcut installer
+│   ├── package-smoke.mjs           # Isolated npm pack & CLI smoke test
 │   └── security-check.mjs          # Automated secret & tracked-file hygiene check
 ├── src/
 │   ├── shared/types.ts             # Shared TypeScript contracts
@@ -213,6 +216,7 @@ Copy [`.env.example`](.env.example) if you want to customize runtime behavior (n
 | `npm start` | Start the compiled server on `http://127.0.0.1:1453` |
 | `npm run typecheck` | Run TypeScript strict type checking (`tsc --noEmit`) |
 | `npm test` | Run Vitest unit & security test suite |
+| `npm run test:package` | Pack npm tarball and verify CLI + server boot in isolation |
 | `npm run security:check` | Scan repository files for leaked secrets, keys, or local state |
 | `npm run hooks:install` | Install Claude Code telemetry hooks & `statusLine` relay safely |
 | `npm run hooks:status` | Check Claude Code / Codex / Hermes hook & log status |
@@ -237,7 +241,8 @@ Review [SECURITY.md](SECURITY.md) for vulnerability reporting and security guide
 
 International contributions are warmly welcomed!
 
-- Read [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
+- Read [CONTRIBUTING.md](CONTRIBUTING.md), [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), and [docs/GOOD_FIRST_ISSUES.md](docs/GOOD_FIRST_ISSUES.md)
+- See [docs/RELEASING.md](docs/RELEASING.md) for the tag-driven release process
 - Follow our [Code of Conduct](CODE_OF_CONDUCT.md)
 - Submit a [Bug Report](.github/ISSUE_TEMPLATE/bug_report.yml) or [Feature Request](.github/ISSUE_TEMPLATE/feature_request.yml)
 
