@@ -35,10 +35,24 @@ npm start
 
 Open **http://localhost:1453** in your browser.
 
-### Option B — Install the Published Package (GitHub Packages)
+### Option B — Install the Published Package
+
+**From GitHub Packages** (requires a GitHub Personal Access Token with `read:packages` in your user `~/.npmrc`):
+
+```ini
+# ~/.npmrc (never commit this file)
+@huseyinpehlivan:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=YOUR_GITHUB_PAT
+```
 
 ```bash
-npm install @huseyinpehlivan/agent-head-office --registry=https://npm.pkg.github.com
+npm install @huseyinpehlivan/agent-head-office
+```
+
+**From public `npmjs.org`** (zero-login once published to `npmjs.org`):
+
+```bash
+npx @huseyinpehlivan/agent-head-office start --port 1453
 ```
 
 Verify and start via the bundled CLI:

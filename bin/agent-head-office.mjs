@@ -41,12 +41,21 @@ function readPackageVersion() {
 function parsePort(argv) {
   let rawPort;
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--port' && i + 1 < argv.length) {
-      rawPort = argv[i + 1];
+    if (argv[i] === '--port') {
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith('-')) {
+        console.error('Missing value for --port. Expected an integer between 1 and 65535.');
+        process.exit(1);
+      }
+      rawPort = next;
       break;
     }
     if (argv[i].startsWith('--port=')) {
       rawPort = argv[i].slice('--port='.length);
+      if (!rawPort) {
+        console.error('Missing value for --port. Expected an integer between 1 and 65535.');
+        process.exit(1);
+      }
       break;
     }
   }
