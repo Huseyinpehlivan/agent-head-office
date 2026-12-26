@@ -225,6 +225,14 @@ export function startServer(port = DEFAULT_PORT): {
   hermesWatcher.start(3000);
   quotaWatcher.start(2500);
   processScanner.start(2000);
+  // Check GitHub Releases automatically on every server startup (non-blocking; respects DISABLE_UPDATE_CHECK)
+  void updateManager.checkForUpdates(true).then((info) => {
+    if (info.updateAvailable && info.latestVersion) {
+      console.log(
+        `  ⬆ Update available: v${info.currentVersion} → v${info.latestVersion} (${info.releaseUrl})`
+      );
+    }
+  });
 
   const server = http.createServer(async (req, res) => {
     const method = req.method ?? 'GET';
