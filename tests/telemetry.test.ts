@@ -273,6 +273,39 @@ describe('Live CMD / OS AI Process Scanner', () => {
       })
     ).toBeNull();
 
+    // Desktop AI .exe detection (ChatGPT, Copilot, gh copilot, Cursor, Windsurf, LM Studio)
+    expect(
+      matchAiProcess({ pid: 110, name: 'ChatGPT.exe', commandLine: '"C:\\Apps\\ChatGPT.exe"' })
+        ?.label
+    ).toBe('ChatGPT');
+    expect(
+      matchAiProcess({ pid: 111, name: 'Copilot.exe', commandLine: '"C:\\Apps\\Copilot.exe"' })
+        ?.label
+    ).toBe('Copilot');
+    expect(
+      matchAiProcess({ pid: 112, name: 'gh.exe', commandLine: 'gh copilot suggest "find files"' })
+        ?.label
+    ).toBe('Copilot');
+    expect(
+      matchAiProcess({ pid: 113, name: 'Cursor.exe', commandLine: '"C:\\Apps\\Cursor.exe"' })
+        ?.label
+    ).toBe('Cursor');
+    expect(
+      matchAiProcess({ pid: 114, name: 'Windsurf.exe', commandLine: '"C:\\Apps\\Windsurf.exe"' })
+        ?.label
+    ).toBe('Windsurf');
+    expect(
+      matchAiProcess({ pid: 115, name: 'LM Studio.exe', commandLine: '"C:\\Apps\\LM Studio.exe"' })
+        ?.label
+    ).toBe('LM Studio');
+    expect(
+      matchAiProcess({
+        pid: 116,
+        name: 'ChatGPT.exe',
+        commandLine: '"C:\\Apps\\ChatGPT.exe" --type=gpu-process',
+      })
+    ).toBeNull();
+
     // Must ignore our own dashboard process!
     expect(
       matchAiProcess({ pid: 105, name: 'node.exe', commandLine: 'node dist/server/claude-pulse/index.js' })

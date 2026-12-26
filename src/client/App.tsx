@@ -91,7 +91,11 @@ import {
   hashString,
 } from './types/officeSettings';
 import { computeClientMetrics, formatDuration, formatTokens } from './utils/format';
-import { findDetectedProcessForCommand, findSessionForProcess } from './utils/processSessions';
+import {
+  findDetectedProcessForCommand,
+  findSessionForProcess,
+  isOfficeProcess,
+} from './utils/processSessions';
 
 type ActiveTab = 'office' | 'office2d' | 'graph' | 'timeline' | 'analytics' | 'events' | 'terminal' | 'history';
 
@@ -99,26 +103,22 @@ const ALL_SESSIONS_ID = '__ALL_LIVE__';
 
 type CustomizeTab = 'genel' | 'bolumler' | 'karakterler' | 'gorunum';
 
-function isOfficeProcess(process: DetectedAiProcess): boolean {
-  return (
-    process.active &&
-    process.provider !== 'custom' &&
-    typeof process.terminal === 'string' &&
-    !/--(output|input)-format\s+stream-json/i.test(process.commandLine)
-  );
-}
-
 function processTerminalName(process: DetectedAiProcess): string {
-  const terminal = process.terminal?.replace(/\.exe$/i, '').toLowerCase();
+  const raw = process.terminal?.replace(/\.exe$/i, '').trim();
+  const terminal = raw?.toLowerCase();
   if (terminal === 'cmd' || terminal === 'conhost') return 'CMD';
   if (terminal === 'powershell' || terminal === 'pwsh') return 'PowerShell';
   if (terminal === 'windowsterminal' || terminal === 'wt' || terminal === 'openconsole') {
     return 'Windows Terminal';
   }
-  if (terminal === 'code' || terminal === 'cursor' || terminal === 'windsurf') {
-    return terminal.toUpperCase();
-  }
-  return process.terminal?.replace(/\.exe$/i, '') ?? 'Terminal';
+  if (terminal === 'code') return 'CODE';
+  if (terminal === 'cursor') return 'Cursor';
+  if (terminal === 'windsurf') return 'Windsurf';
+  if (terminal === 'antigravity') return 'Antigravity';
+  if (terminal === 'chatgpt') return 'ChatGPT';
+  if (terminal === 'copilot') return 'Copilot';
+  if (terminal === 'lm studio') return 'LM Studio';
+  return raw || 'Terminal';
 }
 
 export default function App() {
