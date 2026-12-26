@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { DetectedAiProcess, SessionState } from '../src/shared/types';
-import { findDetectedProcessForCommand, findSessionForProcess } from '../src/client/utils/processSessions';
+import {
+  findDetectedProcessForCommand,
+  findSessionForProcess,
+  isOfficeProcess,
+} from '../src/client/utils/processSessions';
 
 const process = (startedAt: number, commandLine: string): DetectedAiProcess => ({
   pid: 42,
@@ -112,5 +116,42 @@ describe('process to session matching', () => {
         2_000_000
       )
     ).toBeUndefined();
+  });
+
+  it('treats active desktop AI .exe and user-registered custom .exe processes as office terminals', () => {
+    const customExe: DetectedAiProcess = {
+      ...process(1_000, '"D:\\AI\\goose.exe"'),
+      pid: 201,
+      name: 'goose.exe',
+      provider: 'custom',
+      label: 'Goose Agent',
+      terminal: 'Goose Agent',
+    };
+    const chatgptExe: DetectedAiProcess = {
+      ...process(2_000, '"C:\\Apps\\ChatGPT.exe"'),
+      pid: 202,
+      name: 'ChatGPT.exe',
+      provider: 'codex',
+      label: 'ChatGPT',
+      terminal: 'ChatGPT',
+    };
+    const backgroundChild: DetectedAiProcess = {
+      ...process(3_000, 'codex.exe'),
+      pid: 203,
+      name: 'codex.exe',
+      provider: 'codex',
+      label: 'OpenAI Codex',
+      terminal: null,
+    };
+    const streamWorker: DetectedAiProcess = {
+      ...process(4_000, 'claude --output-format stream-json'),
+      pid: 204,
+      terminal: 'cmd',
+    };
+
+    expect(isOfficeProcess(customExe)).toBe(true);
+    expect(isOfficeProcess(chatgptExe)).toBe(true);
+    expect(isOfficeProcess(backgroundChild)).toBe(false);
+    expect(isOfficeProcess(streamWorker)).toBe(false);
   });
 });

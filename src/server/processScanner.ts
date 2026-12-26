@@ -29,6 +29,16 @@ interface AiSignature {
 const SELF_EXCLUDE =
   /claude-pulse|claude-mem|hook-relay\.mjs|codex-notify-relay\.mjs|vitest|crashpad|applauncher|sandbox-service|__hermes_snap_tmp|chrome\.exe|msedge\.exe|firefox\.exe|\.gemini[/\\]antigravity[/\\](?:scratch|brain|builtin|mcp)/i;
 
+const ELECTRON_HELPER_EXCLUDE =
+  /--type=(?:renderer|gpu-process|utility|zygote|crashpad-handler|broker)|msedgewebview2/i;
+
+const DESKTOP_AI_EXE_PATTERN =
+  /^(?:antigravity|chatgpt|copilot|cursor|windsurf|lm\s*studio)(?:\.exe)?$/i;
+
+export function isDesktopAiExecutable(name: string): boolean {
+  return DESKTOP_AI_EXE_PATTERN.test(name.trim());
+}
+
 const AI_SIGNATURES: AiSignature[] = [
   {
     provider: 'claude',
@@ -45,6 +55,12 @@ const AI_SIGNATURES: AiSignature[] = [
     exclude: /codex-windows-sandbox-service/i,
   },
   {
+    provider: 'codex',
+    label: 'ChatGPT',
+    pattern: /(?:^|[\s/\\"'])chatgpt(?:\.exe)?(?:$|[\s"'`])/i,
+    exclude: ELECTRON_HELPER_EXCLUDE,
+  },
+  {
     provider: 'hermes',
     label: 'Hermes Agent',
     pattern:
@@ -55,8 +71,7 @@ const AI_SIGNATURES: AiSignature[] = [
     provider: 'gemini',
     label: 'Antigravity',
     pattern: /(?:^|[\s/\\"'])(?:antigravity|agy)(?:\.exe|\.cmd|\.ps1)?(?:$|[\s"'`])/i,
-    exclude:
-      /--type=(?:renderer|gpu-process|utility|zygote|crashpad-handler|broker)|\.gemini[/\\]antigravity[/\\](?:scratch|brain|builtin|mcp)/i,
+    exclude: ELECTRON_HELPER_EXCLUDE,
   },
   {
     provider: 'gemini',
@@ -64,6 +79,31 @@ const AI_SIGNATURES: AiSignature[] = [
     pattern:
       /(?:^|[\s/\\"'])gemini(?:\.exe|\.cmd|\.ps1|\.js|\.cjs|\.mjs|-cli)?(?:$|[\s/\\"'`])|@google[/\\]gemini-cli/i,
     exclude: /\.gemini[/\\]antigravity|GeminiAppLauncher|GeminiCrashpad/i,
+  },
+  {
+    provider: 'custom',
+    label: 'Copilot',
+    pattern:
+      /(?:^|[\s/\\"'])copilot(?:\.exe|\.cmd|\.ps1)?(?:$|[\s"'`])|(?:^|[\s/\\"'])gh(?:\.exe)?\s+copilot\b/i,
+    exclude: ELECTRON_HELPER_EXCLUDE,
+  },
+  {
+    provider: 'custom',
+    label: 'Cursor',
+    pattern: /(?:^|[\s/\\"'])cursor(?:\.exe)?(?:$|[\s"'`])/i,
+    exclude: ELECTRON_HELPER_EXCLUDE,
+  },
+  {
+    provider: 'custom',
+    label: 'Windsurf',
+    pattern: /(?:^|[\s/\\"'])windsurf(?:\.exe)?(?:$|[\s"'`])/i,
+    exclude: ELECTRON_HELPER_EXCLUDE,
+  },
+  {
+    provider: 'custom',
+    label: 'LM Studio',
+    pattern: /(?:^|[\s/\\"'])lm\s*studio(?:\.exe)?(?:$|[\s"'`])/i,
+    exclude: ELECTRON_HELPER_EXCLUDE,
   },
   {
     provider: 'custom',
@@ -168,8 +208,12 @@ async function listWindowsProcesses(
       ) {
         entries.push({ pid, name, commandLine: name });
         hasScriptHosts = true; // CIM sorgusu komut satırı + başlangıç zamanı için de gerekli
-      } else if (/^(?:antigravity|node|python|python3|py|uv|uvx|bun|deno)\.exe$/i.test(name)) {
-        // Antigravity.exe Electron yardımcı süreçlerini (--type=renderer/gpu-process) filtrelemek için CIM ile doğrulanır
+      } else if (
+        /^(?:antigravity|chatgpt|copilot|cursor|windsurf|lm\s*studio|gh|node|python|python3|py|uv|uvx|bun|deno)\.exe$/i.test(
+          name
+        )
+      ) {
+        // Masaüstü AI uygulamaları ve script hostları Electron yardımcı süreçlerini (--type=...) ayıklamak için CIM ile doğrulanır
         hasScriptHosts = true;
       }
     }
@@ -186,7 +230,7 @@ async function listWindowsProcesses(
     // Tüm süreçlerin pid/ppid/ad ağacı (pencere tespiti için) + yalnızca AI/script süreçleri için komut satırı ve başlangıç zamanı
     const extraRe = customSafeRegexParts.length > 0 ? `|${customSafeRegexParts.join('|')}` : '';
     const psScript =
-      `$re='^(claude|codex|hermes|gemini|antigravity|agy|aider|opencode|ollama|node|python|python3|py|uv|uvx|bun|deno${extraRe})\\.exe$'; ` +
+      `$re='^(claude|codex|hermes|gemini|antigravity|agy|chatgpt|copilot|cursor|windsurf|lm\\s*studio|gh|aider|opencode|ollama|node|python|python3|py|uv|uvx|bun|deno${extraRe})\\.exe$'; ` +
       "Get-CimInstance Win32_Process | ForEach-Object { $ai = $_.Name -match $re; " +
       "[pscustomobject]@{ p=[int]$_.ProcessId; pp=[int]$_.ParentProcessId; n=$_.Name; " +
       "c=$(if($ai){$_.CommandLine}else{$null}); " +
@@ -277,13 +321,16 @@ export function classifyByAncestry(
   let childOfSameAi = false;
   let cur = tree.get(pid)?.ppid ?? 0;
   const selfIsDesktopHost = desktopHostPids?.has(pid) ?? false;
+  const selfName = tree.get(pid)?.name.toLowerCase() ?? '';
   for (let depth = 0; depth < 12 && cur > 4; depth++) {
-    const ancestorIsDesktopHost = desktopHostPids?.has(cur) ?? false;
-    if (matchedProvider.get(cur) === provider && (!ancestorIsDesktopHost || selfIsDesktopHost)) {
-      childOfSameAi = true;
-    }
     const node = tree.get(cur);
     if (!node) break;
+    const ancestorIsDesktopHost = desktopHostPids?.has(cur) ?? false;
+    const sameDesktopBinary =
+      ancestorIsDesktopHost && selfIsDesktopHost && node.name.toLowerCase() === selfName;
+    if (matchedProvider.get(cur) === provider && (!ancestorIsDesktopHost || sameDesktopBinary)) {
+      childOfSameAi = true;
+    }
     if (!terminal && TERMINAL_HOSTS.test(node.name)) terminal = node.name.replace(/\.exe$/i, '');
     cur = node.ppid;
   }
@@ -305,19 +352,25 @@ export async function scanRunningAiProcesses(
   const rawMatches: Array<{
     matched: Omit<DetectedAiProcess, 'firstSeenAt' | 'lastSeenAt' | 'active'>;
     ppid?: number;
+    isCustomRegistered: boolean;
   }> = [];
 
   for (const entry of entries) {
+    const isCustomRegistered = Boolean(
+      customExecutables.length > 0 &&
+        !SELF_EXCLUDE.test(`${entry.name} ${entry.commandLine}`) &&
+        matchCustomExecutable(entry.name, entry.commandLine, customExecutables)
+    );
     const matched = matchAiProcess(entry, customExecutables);
     if (!matched) continue;
-    rawMatches.push({ matched, ppid: entry.ppid });
+    rawMatches.push({ matched, ppid: entry.ppid, isCustomRegistered });
   }
 
   const matchedPidProvider = new Map<number, AgentProvider>();
   const desktopHostPids = new Set<number>();
   for (const item of rawMatches) {
     matchedPidProvider.set(item.matched.pid, item.matched.provider);
-    if (/^antigravity(\.exe)?$/i.test(item.matched.name)) {
+    if (isDesktopAiExecutable(item.matched.name)) {
       desktopHostPids.add(item.matched.pid);
     }
   }
@@ -335,13 +388,16 @@ export async function scanRunningAiProcesses(
         matchedPidProvider,
         desktopHostPids
       );
-      // Aynı AI'nın alt süreci (ör. claude.exe -> claude.exe) ayrı pencere değildir
+      // Aynı AI'nın alt süreci (ör. claude.exe -> claude.exe veya ChatGPT.exe -> ChatGPT.exe) ayrı pencere değildir
       if (childOfSameAi) continue;
-      // Antigravity.exe kendi masaüstü penceresini açtığı için terminal yoksa kendini pencere olarak raporlar
-      item.matched.terminal =
-        terminal ?? (/^antigravity(\.exe)?$/i.test(item.matched.name) ? 'Antigravity' : null);
+      // Masaüstü AI .exe uygulamaları ve kullanıcının eklediği özel .exe'ler açık terminal gibi ofiste kendi masasında görünür
+      const actsAsStandaloneWindow =
+        isDesktopAiExecutable(item.matched.name) || item.isCustomRegistered;
+      item.matched.terminal = terminal ?? (actsAsStandaloneWindow ? item.matched.label : null);
     } else if (item.ppid && matchedPidProvider.get(item.ppid) === item.matched.provider) {
       continue;
+    } else if (isDesktopAiExecutable(item.matched.name) || item.isCustomRegistered) {
+      item.matched.terminal = item.matched.label;
     }
     seenPids.add(item.matched.pid);
     deduped.push(item.matched);

@@ -1,5 +1,18 @@
 import type { DetectedAiProcess, SessionState } from '../../shared/types';
 
+/**
+ * Determines whether a detected AI process (terminal CLI, standalone desktop AI .exe,
+ * or user-registered custom .exe) should appear as a seated office Team Manager.
+ */
+export function isOfficeProcess(process: DetectedAiProcess): boolean {
+  return (
+    process.active &&
+    typeof process.terminal === 'string' &&
+    process.terminal.trim().length > 0 &&
+    !/--(output|input)-format\s+stream-json/i.test(process.commandLine)
+  );
+}
+
 export function findDetectedProcessForCommand(
   command: string,
   processes: DetectedAiProcess[]
