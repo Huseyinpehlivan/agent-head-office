@@ -30,7 +30,7 @@ const SELF_EXCLUDE =
   /claude-pulse|claude-mem|hook-relay\.mjs|codex-notify-relay\.mjs|vitest|crashpad|applauncher|sandbox-service|__hermes_snap_tmp|chrome\.exe|msedge\.exe|firefox\.exe|\.gemini[/\\]antigravity[/\\](?:scratch|brain|builtin|mcp)/i;
 
 const ELECTRON_HELPER_EXCLUDE =
-  /--type=(?:renderer|gpu-process|utility|zygote|crashpad-handler|broker)|msedgewebview2/i;
+  /--type=(?:renderer|gpu-process|utility|zygote|crashpad-handler|broker|ppapi)|msedgewebview2/i;
 
 const DESKTOP_AI_EXE_PATTERN =
   /^(?:antigravity|chatgpt|copilot|cursor|windsurf|lm\s*studio)(?:\.exe)?$/i;
@@ -128,7 +128,9 @@ export function matchAiProcess(
 ): Omit<DetectedAiProcess, 'firstSeenAt' | 'lastSeenAt' | 'active'> | null {
   if (!entry.pid || entry.pid === process.pid) return null;
   const combined = `${entry.name} ${entry.commandLine}`.trim();
-  if (!combined || SELF_EXCLUDE.test(combined)) return null;
+  if (!combined || SELF_EXCLUDE.test(combined) || ELECTRON_HELPER_EXCLUDE.test(combined)) {
+    return null;
+  }
 
   const customMatch = matchCustomExecutable(entry.name, entry.commandLine, customExecutables);
   if (customMatch) {
@@ -202,18 +204,16 @@ async function listWindowsProcesses(
       const pid = Number(match[2]);
       allPids.add(pid);
 
-      if (
-        /^(?:claude|codex|hermes|gemini|agy|aider|opencode|ollama)\.exe$/i.test(name) ||
-        customExeNames.has(name.toLowerCase())
-      ) {
+      if (/^(?:claude|codex|hermes|gemini|agy|aider|opencode|ollama)\.exe$/i.test(name)) {
         entries.push({ pid, name, commandLine: name });
         hasScriptHosts = true; // CIM sorgusu komut satırı + başlangıç zamanı için de gerekli
       } else if (
         /^(?:antigravity|chatgpt|copilot|cursor|windsurf|lm\s*studio|gh|node|python|python3|py|uv|uvx|bun|deno)\.exe$/i.test(
           name
-        )
+        ) ||
+        customExeNames.has(name.toLowerCase())
       ) {
-        // Masaüstü AI uygulamaları ve script hostları Electron yardımcı süreçlerini (--type=...) ayıklamak için CIM ile doğrulanır
+        // Masaüstü AI uygulamaları, özel .exe'ler ve script hostları Electron yardımcı süreçlerini (--type=...) ayıklamak için CIM ile doğrulanır
         hasScriptHosts = true;
       }
     }
@@ -337,17 +337,56 @@ export function classifyByAncestry(
   return { terminal, childOfSameAi };
 }
 
+/**
+ * Collapses multi-process standalone desktop/Electron apps (not hosted inside separate
+ * CLI terminals) to a single canonical root instance per executable name, keeping the
+ * earliest-started process (lowest startedAt, then lowest PID).
+ * Terminal-hosted CLI instances (e.g. 3 separate cmd.exe windows running claude.exe)
+ * remain distinct 1-per-terminal.
+ */
+export function collapseStandaloneDesktopProcesses<
+  T extends Omit<DetectedAiProcess, 'firstSeenAt' | 'lastSeenAt' | 'active'>,
+>(items: Array<{ proc: T; standalone: boolean }>): T[] {
+  const result: T[] = [];
+  const standaloneByKey = new Map<string, T>();
+
+  for (const { proc, standalone } of items) {
+    if (!standalone) {
+      result.push(proc);
+      continue;
+    }
+    const key = proc.name.replace(/\.exe$/i, '').trim().toLowerCase() || proc.label.toLowerCase();
+    const existing = standaloneByKey.get(key);
+    if (!existing) {
+      standaloneByKey.set(key, proc);
+      continue;
+    }
+    const existingStart = existing.startedAt ?? Number.MAX_SAFE_INTEGER;
+    const candidateStart = proc.startedAt ?? Number.MAX_SAFE_INTEGER;
+    if (candidateStart < existingStart || (candidateStart === existingStart && proc.pid < existing.pid)) {
+      standaloneByKey.set(key, proc);
+    }
+  }
+
+  for (const proc of standaloneByKey.values()) {
+    result.push(proc);
+  }
+  return result;
+}
+
 export async function scanRunningAiProcesses(
   includeScriptHosts = true,
   customExecutables: CustomAiExecutable[] = []
 ): Promise<{
   matches: Array<Omit<DetectedAiProcess, 'firstSeenAt' | 'lastSeenAt' | 'active'>>;
   allPids: Set<number>;
+  authoritative: boolean;
 }> {
   const { entries, allPids, tree } =
     process.platform === 'win32'
       ? await listWindowsProcesses(includeScriptHosts, customExecutables)
       : await listUnixProcesses();
+  const authoritative = process.platform !== 'win32' || Boolean(tree && tree.size > 0);
 
   const rawMatches: Array<{
     matched: Omit<DetectedAiProcess, 'firstSeenAt' | 'lastSeenAt' | 'active'>;
@@ -356,9 +395,11 @@ export async function scanRunningAiProcesses(
   }> = [];
 
   for (const entry of entries) {
+    const combined = `${entry.name} ${entry.commandLine}`.trim();
     const isCustomRegistered = Boolean(
       customExecutables.length > 0 &&
-        !SELF_EXCLUDE.test(`${entry.name} ${entry.commandLine}`) &&
+        !SELF_EXCLUDE.test(combined) &&
+        !ELECTRON_HELPER_EXCLUDE.test(combined) &&
         matchCustomExecutable(entry.name, entry.commandLine, customExecutables)
     );
     const matched = matchAiProcess(entry, customExecutables);
@@ -370,16 +411,20 @@ export async function scanRunningAiProcesses(
   const desktopHostPids = new Set<number>();
   for (const item of rawMatches) {
     matchedPidProvider.set(item.matched.pid, item.matched.provider);
-    if (isDesktopAiExecutable(item.matched.name)) {
+    if (isDesktopAiExecutable(item.matched.name) || item.isCustomRegistered) {
       desktopHostPids.add(item.matched.pid);
     }
   }
 
-  const deduped: Array<Omit<DetectedAiProcess, 'firstSeenAt' | 'lastSeenAt' | 'active'>> = [];
+  const candidates: Array<{
+    proc: Omit<DetectedAiProcess, 'firstSeenAt' | 'lastSeenAt' | 'active'>;
+    standalone: boolean;
+  }> = [];
   const seenPids = new Set<number>();
 
   for (const item of rawMatches) {
     if (seenPids.has(item.matched.pid)) continue;
+    let standalone = false;
     if (tree && tree.size > 0) {
       const { terminal, childOfSameAi } = classifyByAncestry(
         item.matched.pid,
@@ -393,17 +438,27 @@ export async function scanRunningAiProcesses(
       // Masaüstü AI .exe uygulamaları ve kullanıcının eklediği özel .exe'ler açık terminal gibi ofiste kendi masasında görünür
       const actsAsStandaloneWindow =
         isDesktopAiExecutable(item.matched.name) || item.isCustomRegistered;
-      item.matched.terminal = terminal ?? (actsAsStandaloneWindow ? item.matched.label : null);
+      if (terminal === null && actsAsStandaloneWindow) {
+        standalone = true;
+        item.matched.terminal = item.matched.label;
+      } else {
+        item.matched.terminal = terminal;
+      }
     } else if (item.ppid && matchedPidProvider.get(item.ppid) === item.matched.provider) {
       continue;
     } else if (isDesktopAiExecutable(item.matched.name) || item.isCustomRegistered) {
+      standalone = true;
       item.matched.terminal = item.matched.label;
     }
     seenPids.add(item.matched.pid);
-    deduped.push(item.matched);
+    candidates.push({ proc: item.matched, standalone });
   }
 
-  return { matches: deduped, allPids };
+  return {
+    matches: collapseStandaloneDesktopProcesses(candidates),
+    allPids,
+    authoritative,
+  };
 }
 
 export class LiveProcessScanner {
@@ -461,11 +516,11 @@ export class LiveProcessScanner {
     if (this.scanning) return this.getDetectedProcesses();
     this.scanning = true;
     try {
-      const { matches, allPids } = await scanRunningAiProcesses(
+      const { matches, allPids, authoritative } = await scanRunningAiProcesses(
         includeScriptHosts,
         this.customExecutables
       );
-      return this.reconcile(matches, Date.now(), allPids);
+      return this.reconcile(matches, Date.now(), allPids, authoritative);
     } finally {
       this.scanning = false;
     }
@@ -478,7 +533,8 @@ export class LiveProcessScanner {
   reconcile(
     found: Array<Omit<DetectedAiProcess, 'firstSeenAt' | 'lastSeenAt' | 'active'>>,
     now = Date.now(),
-    aliveOsPids?: Set<number>
+    aliveOsPids?: Set<number>,
+    authoritative = false
   ): DetectedAiProcess[] {
     const currentPids = new Set<number>();
     let changed = false;
@@ -513,7 +569,7 @@ export class LiveProcessScanner {
 
     for (const [pid, proc] of this.tracked.entries()) {
       const stillAliveInOs = aliveOsPids ? aliveOsPids.has(pid) : false;
-      if (!currentPids.has(pid) && !stillAliveInOs) {
+      if (!currentPids.has(pid) && (authoritative || !stillAliveInOs)) {
         if (proc.active) changed = true;
         this.tracked.delete(pid);
       }

@@ -16,7 +16,11 @@ import {
   uninstallCodexHook,
   uninstallHooks,
 } from '../src/server/hooksInstaller.js';
-import { LiveProcessScanner, matchAiProcess } from '../src/server/processScanner.js';
+import {
+  collapseStandaloneDesktopProcesses,
+  LiveProcessScanner,
+  matchAiProcess,
+} from '../src/server/processScanner.js';
 import { parseClaudeStatusLinePayload } from '../src/server/quotaWatcher.js';
 
 describe('TelemetryStore & Metrics', () => {
@@ -305,6 +309,101 @@ describe('Live CMD / OS AI Process Scanner', () => {
         commandLine: '"C:\\Apps\\ChatGPT.exe" --type=gpu-process',
       })
     ).toBeNull();
+
+    // Even user-registered custom Electron executables must ignore Electron helper processes
+    expect(
+      matchAiProcess(
+        {
+          pid: 117,
+          name: 'Antigravity.exe',
+          commandLine: '"C:\\Apps\\Antigravity.exe" --type=renderer --lang=en',
+        },
+        [
+          {
+            id: 'custom-agy',
+            label: 'Antigravity',
+            executablePath: 'Antigravity.exe',
+            provider: 'custom',
+            addedAt: 1000,
+          },
+        ]
+      )
+    ).toBeNull();
+
+    // Standalone desktop apps collapse to 1 root PID per binary while CLI terminals remain distinct
+    const collapsed = collapseStandaloneDesktopProcesses([
+      {
+        standalone: true,
+        proc: {
+          pid: 9002,
+          name: 'Antigravity.exe',
+          provider: 'gemini',
+          label: 'Antigravity',
+          commandLine: 'Antigravity.exe',
+          terminal: 'Antigravity',
+          startedAt: 2000,
+        },
+      },
+      {
+        standalone: true,
+        proc: {
+          pid: 9001,
+          name: 'Antigravity.exe',
+          provider: 'gemini',
+          label: 'Antigravity',
+          commandLine: 'Antigravity.exe',
+          terminal: 'Antigravity',
+          startedAt: 1000,
+        },
+      },
+      {
+        standalone: false,
+        proc: {
+          pid: 9101,
+          name: 'claude.exe',
+          provider: 'claude',
+          label: 'Claude Code',
+          commandLine: 'claude',
+          terminal: 'cmd',
+          startedAt: 1500,
+        },
+      },
+      {
+        standalone: false,
+        proc: {
+          pid: 9102,
+          name: 'claude.exe',
+          provider: 'claude',
+          label: 'Claude Code',
+          commandLine: 'claude',
+          terminal: 'cmd',
+          startedAt: 1600,
+        },
+      },
+    ]);
+    expect(collapsed.map((p) => p.pid)).toEqual([9101, 9102, 9001]);
+
+    // Authoritative deep scan immediately evicts filtered helper PIDs even if OS PID is still alive
+    const scanner = new LiveProcessScanner();
+    scanner.reconcile(
+      [
+        { pid: 7001, name: 'Antigravity.exe', provider: 'gemini', label: 'Antigravity', commandLine: 'Antigravity.exe', terminal: 'Antigravity' },
+        { pid: 7002, name: 'Antigravity.exe', provider: 'gemini', label: 'Antigravity', commandLine: 'Antigravity.exe', terminal: 'Antigravity' },
+      ],
+      1000,
+      new Set([7001, 7002]),
+      false
+    );
+    expect(scanner.getDetectedProcesses()).toHaveLength(2);
+    scanner.reconcile(
+      [
+        { pid: 7001, name: 'Antigravity.exe', provider: 'gemini', label: 'Antigravity', commandLine: 'Antigravity.exe', terminal: 'Antigravity' },
+      ],
+      2000,
+      new Set([7001, 7002]),
+      true
+    );
+    expect(scanner.getDetectedProcesses().map((p) => p.pid)).toEqual([7001]);
 
     // Must ignore our own dashboard process!
     expect(
