@@ -52,6 +52,7 @@ Sadece ham terminal loglarına bakarak şu sorulara anında yanıt bulmak zordur
    - Monitörler çalışan araca göre renk değiştirir (`Read/Grep` camgöbeği, `Edit/Write` mor, `Bash` kehribar, hata kırmızı alarm); terminal komutlarında **Sunucu Rafı LED’leri** hızlanır.
 2. **Çoklu Görünümlerle Derin Gözlemlenebilirlik Sunar:**
    - **3D Ajan Ofisi (Three.js WebGL):** Aydınlık & Karanlık tema, özelleştirilebilir ofis tabelası (varsayılan `PehlivanCore HeadOffice`), Boss & Team Manager profilleri, dijital LEGO karakter stilleri (`Classic`, `Matrix`, `Jedi`, `Trooper`), ülke bayrağı, 2 renkli HEX bayrak ve 4 kamera modu.
+   - **2D Ajan Ofisi (WebGL'siz Sade Kat Planı):** Three.js/WebGL yüklemeden Boss, Team Managers, 4 ekip bölümü, canlı 8 LED'li Sunucu Rafı ve Kahve Köşesini gösteren hafif, yüksek kontrastlı mimari kat planı sekmesi.
    - **Ajan Akış Grafı (DAG):** Boss → Team Managers → Alt Ajanlar → Araç Çağrıları canlı akış ağı.
    - **Paralel Zaman Çizelgesi (Gantt):** Eşzamanlı ajan kulvarları, süreler ve hata işaretleri.
    - **Analizler, Canlı Kota Çubuğu & Görev Geçmişi:** Araç dağılımı, başarı oranı, token/maliyet hesabı, 5sa/7g/bağlam göstergeleri ve tamamlanan görev geçmişi.
@@ -68,6 +69,7 @@ Sadece ham terminal loglarına bakarak şu sorulara anında yanıt bulmak zordur
 | **Claude Code** (`claude.exe` / `claude`) | ✅ `~/.claude/settings.json` (10 olay) | ✅ `~/.claude/projects/**/*.jsonl` | ✅ `statusLine` aktarıcı | ✅ Otomatik algılanır |
 | **OpenAI Codex CLI** (`codex.exe` / `codex`) | ✅ `~/.codex/config.toml` (`notify`) | ✅ `~/.codex/sessions/**/*.jsonl` | — | ✅ Otomatik algılanır |
 | **Hermes Agent** (`hermes.exe` / Python) | ⚡ Webhook (`POST /api/events?provider=hermes`) | ✅ Salt okunur SQLite `state.db` + `~/.hermes/sessions/` | — | ✅ Otomatik algılanır |
+| **Antigravity** (`Antigravity.exe` / `agy.exe`) | ⚡ Webhook (`POST /api/events`) | — | — | ✅ Otomatik algılanır |
 | **Gemini CLI** (`gemini.exe` / `gemini`) | 🔜 Planlandı | 🔜 Planlandı | — | ✅ Otomatik algılanır |
 | **Aider / OpenCode / Ollama** (`.exe` / CLI) | 🔜 Planlandı | 🔜 Planlandı | — | ✅ Otomatik algılanır |
 | **Özel Yerel AI `.exe` / Program** (herhangi bir yol) | ⚡ Webhook (`POST /api/events`) | — | — | ✅ **Hook Kurulumu** içinden yol eklenebilir |
@@ -107,7 +109,7 @@ agent-head-office/
 ├── src/
 │   ├── shared/types.ts             # Ortak TypeScript tipleri
 │   ├── server/                     # Yerel HTTP/WS sunucusu, izleyiciler, süreç radarı, PTY
-│   └── client/                     # React 19 + Three.js 3D ofis, DAG, Gantt, Terminal
+│   └── client/                     # React 19 + lazy 3D/2D ofis, DAG, Gantt, Terminal
 ├── tests/                          # Vitest birim, düzen, süreç ve güvenlik testleri
 ├── .env.example                    # İsteğe bağlı ortam değişkeni şablonu
 ├── CHANGELOG.md                    # Sürüm geçmişi

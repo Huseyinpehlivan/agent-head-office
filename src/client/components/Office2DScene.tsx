@@ -173,7 +173,7 @@ export const Office2DScene: React.FC<Props> = ({
         tabIndex={agent ? 0 : undefined}
         onClick={() => agent && onSelect({ kind: 'agent', id: agent.id })}
         onKeyDown={(e) => {
-          if (agent && (e.key === 'Enter' || e.key === ' ')) {
+          if (e.target === e.currentTarget && agent && (e.key === 'Enter' || e.key === ' ')) {
             e.preventDefault();
             onSelect({ kind: 'agent', id: agent.id });
           }

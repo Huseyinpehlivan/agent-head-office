@@ -15,7 +15,9 @@ agent-head-office/
 ├── docs/
 │   ├── ARCHITECTURE.md           # System design, telemetry flow, security model
 │   ├── DEVELOPMENT.md            # This guide
-│   └── INSTALLATION.md           # Cross-platform installation & provider setup
+│   ├── GOOD_FIRST_ISSUES.md      # 15 scoped starter contribution tasks
+│   ├── INSTALLATION.md           # Cross-platform installation & provider setup
+│   └── RELEASING.md              # Tag-driven release & dual-registry runbook
 ├── launchers/
 │   ├── Agent-Head-Office.vbs     # Windows Start / Stop control window launcher
 │   ├── Agent-Head-Office-Start.vbs # Silent background starter
@@ -25,6 +27,7 @@ agent-head-office/
 ├── scripts/
 │   ├── control-panel.ps1         # Native Windows Start / Stop GUI
 │   ├── install-shortcut.mjs      # Cross-platform Desktop shortcut installer
+│   ├── package-smoke.mjs         # Isolated npm pack & CLI smoke test
 │   └── security-check.mjs        # Automated secret & tracked-file hygiene checker
 ├── src/
 │   ├── shared/
@@ -47,11 +50,13 @@ agent-head-office/
 │       │   └── officeSettings.ts # Persistent office/theme/desk/manager settings
 │       ├── utils/
 │       │   ├── agentGraph.ts     # DAG layout computation
+│       │   ├── office2dLayout.ts # Pure 2D floorplan model & seating invariants
 │       │   ├── officeTextures.ts # Procedural 3D canvas textures (signs, flags, screens)
 │       │   ├── processSessions.ts# Synthetic session projection for live CLI processes
 │       │   └── format.ts         # Duration, token, and currency formatting helpers
 │       └── components/
-│           ├── Office3DScene.tsx # Three.js WebGL 3D office scene & character rigs
+│           ├── Office3DScene.tsx # Three.js WebGL 3D office scene & character rigs (lazy)
+│           ├── Office2DScene.tsx # Zero-WebGL architectural 2D floorplan view (lazy)
 │           ├── OfficeQuotaBar.tsx# Live 5h/7d/context/$ quota monitor overlay
 │           ├── AgentFlowGraph.tsx# Interactive DAG graph view
 │           ├── SwimlaneTimeline.tsx # Parallel Gantt timeline view
@@ -65,11 +70,14 @@ agent-head-office/
     ├── telemetry.test.ts         # Store, parsers, hooks installer, quota & process radar
     ├── security.test.ts          # Origin validation & static path traversal checks
     ├── agentGraph.test.ts        # DAG layout tests
+    ├── customExecutables.test.ts # Custom .exe registry & matcher tests
+    ├── office2dLayout.test.ts    # 2D floorplan model & seating invariant tests
     ├── officeSettings.test.ts    # Office settings & migration tests
     ├── processOrder.test.ts      # Manager slot ordering tests
     ├── processSessions.test.ts   # Process-to-session projection tests
     ├── processWindows.test.ts    # Terminal ancestry classification tests
-    └── terminalManager.test.ts   # Interactive PTY smoke test (Windows)
+    ├── terminalManager.test.ts   # Interactive PTY smoke test (Windows)
+    └── updateChecker.test.ts     # Release version check & updater tests
 ```
 
 ---
@@ -91,6 +99,9 @@ npm run security:check
 
 # 5. Build production bundles (dist/client + dist/server)
 npm run build
+
+# 6. Run isolated npm tarball & CLI smoke test
+npm run test:package
 ```
 
 When testing production mode locally, remember to run `npm run build` before `npm start` so `dist/client` and `dist/server` reflect your latest changes.

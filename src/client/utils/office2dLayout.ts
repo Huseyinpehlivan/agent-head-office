@@ -127,19 +127,35 @@ export function buildOffice2DModel(
     }
   }
 
+  const managerTeamById = new Map<string, number>();
+  for (const mgr of managerAgents) {
+    if (typeof mgr.teamIndex === 'number' && mgr.teamIndex >= 0) {
+      managerTeamById.set(mgr.id, mgr.teamIndex);
+    }
+  }
+
   const sections = settings.teamSections.length > 0 ? settings.teamSections : [];
   const podBuckets: AgentNode[][] = sections.map(() => []);
   let fallbackCursor = 0;
 
   for (const worker of activePodWorkers) {
     if (sections.length === 0) break;
+    const managerTeam =
+      worker.managerId && managerTeamById.has(worker.managerId)
+        ? managerTeamById.get(worker.managerId)
+        : worker.parentAgentId && managerTeamById.has(worker.parentAgentId)
+          ? managerTeamById.get(worker.parentAgentId)
+          : undefined;
+    const resolvedIdx =
+      typeof managerTeam === 'number'
+        ? managerTeam
+        : typeof worker.teamIndex === 'number'
+          ? worker.teamIndex
+          : undefined;
+
     let targetIdx: number;
-    if (
-      typeof worker.teamIndex === 'number' &&
-      worker.teamIndex >= 0 &&
-      worker.teamIndex < sections.length
-    ) {
-      targetIdx = worker.teamIndex;
+    if (typeof resolvedIdx === 'number' && resolvedIdx >= 0 && resolvedIdx < sections.length) {
+      targetIdx = resolvedIdx;
     } else {
       targetIdx = fallbackCursor % sections.length;
       fallbackCursor++;
@@ -173,10 +189,12 @@ export function buildOffice2DModel(
   });
 
   const managers: Office2DDeskSlot[] = managerAgents.map((agent, idx) => {
-    const deskKey = managerDeskKey(idx);
+    const slotIndex =
+      typeof agent.teamIndex === 'number' && agent.teamIndex >= 0 ? agent.teamIndex : idx;
+    const deskKey = managerDeskKey(slotIndex);
     return {
       deskKey,
-      deskName: getDeskName(settings, deskKey, idx),
+      deskName: getDeskName(settings, deskKey, slotIndex),
       agent,
       latestTool: getLatestToolForAgent(agent, tools),
     };
