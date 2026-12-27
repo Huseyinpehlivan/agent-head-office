@@ -35,33 +35,33 @@ npm start
 
 Open **http://localhost:1453** in your browser.
 
-### Option B — Install the Published Package
+### Option B — Try the prebuilt release
 
-**From GitHub Packages** (requires a GitHub Personal Access Token with `read:packages` in your user `~/.npmrc`):
+Run in an empty directory with internet access. Review the version before accepting npm's installation prompt.
+
+```bash
+npx --package=https://github.com/Huseyinpehlivan/agent-head-office/releases/download/v1.1.1/huseyinpehlivan-agent-head-office-1.1.1.tgz agent-head-office start
+```
+
+Open **http://127.0.0.1:1453** and select **Office Simulation** to try sample data. Stop with Ctrl+C. If port 1453 is busy, append `--port 1454` and open **http://127.0.0.1:1454**. If the download fails, check the [release assets](https://github.com/Huseyinpehlivan/agent-head-office/releases/tag/v1.1.1) or use option A.
+
+### GitHub Packages
+
+For a persistent local installation, configure only the project scope in your user `~/.npmrc`. Set `GITHUB_PACKAGES_TOKEN` in your environment to a GitHub personal access token (classic) with `read:packages`. Keep credentials out of the repository.
 
 ```ini
-# ~/.npmrc (never commit this file)
 @huseyinpehlivan:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=YOUR_GITHUB_PAT
+//npm.pkg.github.com/:_authToken=${GITHUB_PACKAGES_TOKEN}
 ```
+
+In an empty directory, run `npm init -y` once, then install and start the compiled package.
 
 ```bash
-npm install @huseyinpehlivan/agent-head-office
+npm install @huseyinpehlivan/agent-head-office@1.1.1
+npx --no-install agent-head-office start
 ```
 
-**From public `npmjs.org`** (zero-login once published to `npmjs.org`):
-
-```bash
-npx @huseyinpehlivan/agent-head-office start --port 1453
-```
-
-Verify and start via the bundled CLI:
-
-```bash
-npx agent-head-office --version
-npx agent-head-office --help
-npx agent-head-office start --port 1453
-```
+Open **http://127.0.0.1:1453**. In this directory, prefix the commands below with `npx --no-install` to use the installed CLI. Build and development scripts apply only to option A.
 
 > **Tip:** To customize runtime options (such as `PORT`, `HOST`, `ENABLE_TERMINAL=false`, or `DISABLE_UPDATE_CHECK=true`), inspect [`.env.example`](../.env.example).
 
