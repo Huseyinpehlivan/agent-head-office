@@ -6,6 +6,14 @@ Welcome! Below are **15 scoped, beginner-to-intermediate contribution candidates
 
 ---
 
+## Three tasks to try with the [sample session](DEMO.md)
+
+Suggested label for each task below is `good first issue`. Check for an existing issue before opening one. Include English and Turkish labels in `src/client/i18n.ts`.
+
+- **#2 · Filter task history by provider** — In `src/client/components/HistoryTab.tsx`, add a provider selector and visible result count. After the simulation, choose Codex and verify that every visible row belongs to Codex. Choose All to restore the original count. Show a clear empty state when nothing matches.
+- **#3 · Show errors only** — In `src/client/components/EventStream.tsx`, keep the existing search and event-type filter. Add a toggle for events with an error. Run the simulation to completion and search for AssertionError. With the toggle on, verify the failed Bash call remains. Clear the search and toggle to restore the full stream.
+- **#4 · Copy a tool input** — In `src/client/components/InspectorPanel.tsx`, add a keyboard-accessible copy button next to the displayed input. Test a Bash command and a JSON object. Paste into a plain-text editor and compare with the displayed value. Deny clipboard access and check that the UI reports failure without losing the selection.
+
 ## UI, UX & Bilingual Polish
 
 ### 1. Add keyboard shortcuts overlay (`?` modal)
@@ -21,7 +29,7 @@ Welcome! Below are **15 scoped, beginner-to-intermediate contribution candidates
 ### 3. Add search & severity filter to Live Event Stream
 - **Area:** `src/client/components/EventStream.tsx`
 - **Difficulty:** Beginner
-- **Scope:** Add a text filter (tool name / file path) and an "Errors only" toggle so developers can isolate failed tool calls quickly.
+- **Scope:** Add an "Errors only" toggle alongside the existing text search so developers can isolate failed tool calls quickly.
 
 ### 4. Add copy-to-clipboard button on Inspector payloads
 - **Area:** `src/client/components/InspectorPanel.tsx`, `src/client/i18n.ts`

@@ -13,6 +13,8 @@
 [![Three.js WebGL](https://img.shields.io/badge/3D-Three.js%20WebGL-6366f1.svg)](https://threejs.org)
 [![100% Local](https://img.shields.io/badge/Privacy-100%25%20Localhost-14b8a6.svg)](SECURITY.md)
 
+[Watch the 30-second demo](docs/screenshots/agent-head-office.mp4) · [Try the simulation](docs/DEMO.md)
+
 <br /><br />
 
 <table>
@@ -151,28 +153,29 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the complete system design,
 - **Node.js `>= 20.0.0`** (Node.js `>= 22.5` recommended for Hermes `node:sqlite` support)
 - **npm** (bundled with Node.js)
 
-### 1. Clone & Install
+### 1. Try it with one command
+
+Run this in an empty folder. If npm asks for confirmation, check the package name and version. The first run requires internet access.
+
+```bash
+npx --package=https://github.com/Huseyinpehlivan/agent-head-office/releases/download/v1.1.1/huseyinpehlivan-agent-head-office-1.1.1.tgz agent-head-office start
+```
+
+Open **http://127.0.0.1:1453**. Press Ctrl+C in the terminal to stop. The package is prebuilt. For a persistent installation, see [GitHub Packages](docs/INSTALLATION.md#github-packages).
+
+### 2. Run from source (for contributors)
+
+To edit the code, skip step 1 and use these commands.
 
 ```bash
 git clone https://github.com/Huseyinpehlivan/agent-head-office.git
 cd agent-head-office
-npm install
-```
-
-Or install from **GitHub Packages** (`@huseyinpehlivan/agent-head-office`):
-
-```bash
-npm install @huseyinpehlivan/agent-head-office --registry=https://npm.pkg.github.com
-```
-
-### 2. Build & Run
-
-```bash
+npm ci
 npm run build
 npm start
 ```
 
-Open **http://localhost:1453** in your browser.
+Open **http://127.0.0.1:1453**. The npm scripts and launchers below run from the repository folder.
 
 - **Try immediately (no CLI required):** Click **Office Simulation** in the top bar to watch 9 Claude, Codex, and Hermes agents collaborate live in 3D.
 - **Development mode (Hot Reload):** Run `npm run dev` and open **http://localhost:5173**.
@@ -185,7 +188,7 @@ Open **http://localhost:1453** in your browser.
 
 ### 3. Connect Your AI CLIs
 
-Open **Hooks Setup** in the dashboard header, or run via CLI:
+Open **Hooks Setup** in the dashboard header, or run these commands from the repository folder.
 
 ```bash
 npm run hooks:install   # Safely installs Claude Code hooks (creates .bak backup first)
