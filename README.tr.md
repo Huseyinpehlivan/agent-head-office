@@ -13,6 +13,8 @@
 [![Three.js WebGL](https://img.shields.io/badge/3D-Three.js%20WebGL-6366f1.svg)](https://threejs.org)
 [![%100 Yerel](https://img.shields.io/badge/Gizlilik-%25100%20Yerel-14b8a6.svg)](SECURITY.md)
 
+[30 saniyelik demoyu izle](docs/screenshots/agent-head-office.mp4) · [Simülasyonu dene (İngilizce)](docs/DEMO.md)
+
 <br /><br />
 
 <table>
@@ -151,30 +153,31 @@ Detaylı sistem tasarımı için [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) do
 - **Node.js `>= 20.0.0`** (Hermes `node:sqlite` desteği için Node.js `>= 22.5` önerilir)
 - **npm** (Node.js ile birlikte gelir)
 
-### 1. Klonla ve Bağımlılıkları Kur
+### 1. Tek komutla dene
+
+Boş bir klasörde çalıştırın. npm onay isterse paket adını ve sürümünü kontrol edin. İlk çalıştırmada internet bağlantısı gerekir.
+
+```bash
+npx --package=https://github.com/Huseyinpehlivan/agent-head-office/releases/download/v1.1.1/huseyinpehlivan-agent-head-office-1.1.1.tgz agent-head-office start
+```
+
+**http://127.0.0.1:1453** adresini açın. Durdurmak için terminalde Ctrl+C tuşlarına basın. Paket hazır derlenmiştir. [GitHub Packages ile kalıcı kurulum](docs/INSTALLATION.md#github-packages) için ayrı yönergeyi izleyin.
+
+### 2. Kaynak koddan çalıştır (geliştiriciler için)
+
+Kodu değiştirecekseniz ilk adımı atlayıp şu komutları kullanın.
 
 ```bash
 git clone https://github.com/Huseyinpehlivan/agent-head-office.git
 cd agent-head-office
-npm install
-```
-
-Veya **GitHub Packages** üzerinden kurun (`@huseyinpehlivan/agent-head-office`):
-
-```bash
-npm install @huseyinpehlivan/agent-head-office --registry=https://npm.pkg.github.com
-```
-
-### 2. Derle ve Başlat
-
-```bash
+npm ci
 npm run build
 npm start
 ```
 
-Tarayıcıda **http://localhost:1453** adresini açın.
+Tarayıcıda **http://127.0.0.1:1453** adresini açın. Aşağıdaki npm betikleri ve başlatıcılar depo klasöründe çalışır.
 
-- **Kurulumsuz hemen dene:** Üst çubuktaki **Office Simulation** butonuna tıklayarak 9 ajanın (Claude + Codex + Hermes) 3D ofiste birlikte çalışmasını izleyin.
+- **Örnek verilerle dene:** Üst çubuktaki **Office Simulation** butonuna tıklayarak 9 ajanın (Claude + Codex + Hermes) 3D ofiste birlikte çalışmasını izleyin.
 - **Geliştirme modu (Hot Reload):** `npm run dev` çalıştırıp **http://localhost:5173** adresini açın.
 - **Dil geçişi:** Üst çubuktaki **`🇬🇧 EN | 🇹🇷 TR`** düğmesiyle dilediğiniz zaman Türkçe ve İngilizce arasında geçiş yapın.
 - **Masaüstü Başlat / Durdur Kısayolu (`HeadOffice`):** `npm run shortcut:install` çalıştırın (veya `launchers/Create-Desktop-Shortcut.bat` dosyasına çift tıklayın / **Hook Kurulumu** içinden **Kısayol Oluştur**’a basın); masaüstünüzde **Start / Stop / Panel Aç** butonlu pencereyi açan **HeadOffice** kısayolu oluşur.
@@ -185,7 +188,7 @@ Tarayıcıda **http://localhost:1453** adresini açın.
 
 ### 3. Yerel AI Araçlarını Bağla
 
-Arayüzdeki **Hooks Setup** penceresinden tek tıkla veya terminalden:
+Arayüzdeki **Hooks Setup** penceresinden tek tıkla veya depo klasöründe şu komutları çalıştırarak bağlanın.
 
 ```bash
 npm run hooks:install   # Claude Code hooklarını güvenle kurar (önce .bak yedeği alır)
