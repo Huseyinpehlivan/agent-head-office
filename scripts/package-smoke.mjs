@@ -188,7 +188,8 @@ try {
     for (const runtimeDep of ['ws', 'node-pty']) {
       const srcDep = path.join(repoNodeModules, runtimeDep);
       if (fs.existsSync(srcDep)) {
-        fs.cpSync(srcDep, path.join(linkedNodeModules, runtimeDep), { recursive: true });
+        // Node 24's native cpSync directory copy can fail with EIO on restricted Windows hosts.
+        await fs.promises.cp(srcDep, path.join(linkedNodeModules, runtimeDep), { recursive: true });
       }
     }
   }
