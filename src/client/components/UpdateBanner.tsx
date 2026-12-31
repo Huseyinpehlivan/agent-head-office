@@ -17,9 +17,11 @@ export const UpdateBanner: React.FC<Props> = ({ locale, isLight }) => {
 
   useEffect(() => {
     let active = true;
-    const check = async () => {
+    const check = async (force = false) => {
       try {
-        const res = await fetch('/api/version/check');
+        const res = await fetch(force ? '/api/version/check?force=1' : '/api/version/check', {
+          cache: 'no-store',
+        });
         if (!res.ok) return;
         const data = (await res.json()) as UpdateCheckInfo;
         if (active && data && typeof data.currentVersion === 'string') {
@@ -30,11 +32,13 @@ export const UpdateBanner: React.FC<Props> = ({ locale, isLight }) => {
       }
     };
 
-    const initialTimer = window.setTimeout(check, 2500);
-    const interval = window.setInterval(check, 20 * 60 * 1000);
+    // Always force a fresh update check immediately on every dashboard startup/open
+    void check(true);
+    const interval = window.setInterval(() => {
+      void check(false);
+    }, 15 * 60 * 1000);
     return () => {
       active = false;
-      window.clearTimeout(initialTimer);
       window.clearInterval(interval);
     };
   }, []);

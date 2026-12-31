@@ -111,6 +111,7 @@ export class UpdateManager {
       const res = await fetch(LATEST_RELEASE_API, {
         headers: {
           Accept: 'application/vnd.github+json',
+          'Cache-Control': 'no-cache',
           'User-Agent': `agent-head-office/${this.currentVersion}`,
         },
         signal: controller.signal,

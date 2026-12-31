@@ -1,5 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import { isNewerVersion, parseLatestReleasePayload, parseSemver } from '../src/server/updateChecker.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  isNewerVersion,
+  parseLatestReleasePayload,
+  parseSemver,
+  UpdateManager,
+} from '../src/server/updateChecker.js';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete process.env.DISABLE_UPDATE_CHECK;
+});
 
 describe('Update Checker & SemVer Comparison', () => {
   it('parses valid semver strings with or without leading v', () => {
@@ -43,5 +53,47 @@ describe('Update Checker & SemVer Comparison', () => {
     );
     expect(draftInfo.updateAvailable).toBe(false);
     expect(draftInfo.latestVersion).toBeNull();
+  });
+
+  it('bypasses cache when checkForUpdates(true) is called on startup/open', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          tag_name: 'v1.1.0',
+          html_url: 'https://github.com/Huseyinpehlivan/agent-head-office/releases/tag/v1.1.0',
+          draft: false,
+          prerelease: false,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          tag_name: 'v1.1.1',
+          html_url: 'https://github.com/Huseyinpehlivan/agent-head-office/releases/tag/v1.1.1',
+          draft: false,
+          prerelease: false,
+        }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const manager = new UpdateManager('1.1.0', process.cwd());
+
+    const first = await manager.checkForUpdates(false);
+    expect(first.latestVersion).toBe('1.1.0');
+    expect(first.updateAvailable).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Non-forced call reuses cache
+    const cached = await manager.checkForUpdates(false);
+    expect(cached.latestVersion).toBe('1.1.0');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Forced startup/open call bypasses cache and picks up the new release immediately
+    const forced = await manager.checkForUpdates(true);
+    expect(forced.latestVersion).toBe('1.1.1');
+    expect(forced.updateAvailable).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

@@ -121,6 +121,14 @@ function processTerminalName(process: DetectedAiProcess): string {
   return raw || 'Terminal';
 }
 
+function processHostTag(process: DetectedAiProcess): string {
+  const host = processTerminalName(process);
+  if (host.toLowerCase() === process.label.trim().toLowerCase()) {
+    return 'APP';
+  }
+  return host;
+}
+
 export default function App() {
   const [sessions, setSessions] = useState<SessionState[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string>(ALL_SESSIONS_ID);
@@ -1312,13 +1320,14 @@ const processedManagerRef = useRef<Set<string>>(new Set());
             >
               {officeProcesses.map((process) => {
                 const isSelected = activeSessionId === `proc-${process.pid}`;
+                const hostTag = processHostTag(process);
                 return (
                   <button
                     key={process.pid}
                     type="button"
                     onClick={() => selectOfficeProcess(process)}
                     aria-pressed={isSelected}
-                    aria-label={`${processTerminalName(process)} · ${process.label} · PID ${process.pid}`}
+                    aria-label={`${hostTag} · ${process.label} · PID ${process.pid}`}
                     className={`flex h-11 shrink-0 items-center gap-1.5 rounded-lg border px-2 transition-colors sm:h-8 ${
                       isSelected
                         ? isLight
@@ -1330,7 +1339,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                     }`}
                   >
                     <Monitor className={`h-3 w-3 shrink-0 ${isSelected ? 'text-cyan-400' : 'text-slate-400'}`} />
-                    <span className="font-mono text-[9px] font-semibold">{processTerminalName(process)}</span>
+                    <span className="font-mono text-[9px] font-semibold">{hostTag}</span>
                     <span className="max-w-[96px] truncate text-[10px]">{process.label}</span>
                     <span className={`font-mono text-[9px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                       {process.pid}
@@ -1354,7 +1363,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
                       {t(locale, 'processDetailsTitle')}
                     </p>
                     <h2 className="mt-1 truncate text-sm font-semibold">
-                      {processTerminalName(processDetails)} · {processDetails.label}
+                      {processHostTag(processDetails)} · {processDetails.label}
                     </h2>
                     <p className={`mt-0.5 font-mono text-[10px] ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
                       {processDetails.provider.toUpperCase()} · PID {processDetails.pid}
@@ -1737,7 +1746,7 @@ const processedManagerRef = useRef<Set<string>>(new Set());
               ))}
             </nav>
 
-            <div className="ml-auto hidden items-center gap-1.5 py-1 lg:flex">
+            <div className="ml-auto hidden items-center gap-1.5 py-1 2xl:flex">
               {[
                 {
                   icon: Bot,
